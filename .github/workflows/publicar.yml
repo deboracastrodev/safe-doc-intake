@@ -1,0 +1,34 @@
+name: publicar
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGEM: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar o uv
+        run: pipx install uv
+      - name: Instalar as dependências travadas
+        run: uv sync --frozen
+      - name: Testes e ponta a ponta no código da versão
+        run: uv run pytest
+      - name: Construir a imagem da versão
+        run: docker build -t "$IMAGEM:$GITHUB_REF_NAME" .
+      - name: Isolamento e ponta a ponta na imagem que vai ser publicada
+        run: uv run python ferramentas/validar_imagem.py "$IMAGEM:$GITHUB_REF_NAME"
+      - name: Publicar
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGEM:$GITHUB_REF_NAME"

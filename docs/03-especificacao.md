@@ -1,0 +1,159 @@
+# 3. Especificação
+
+## Visão geral
+
+A pipe tem sete estágios. Cada um recebe um artefato, devolve outro e acrescenta motivos ao laudo. Só os estágios 3 e 5 podem chamar um modelo de linguagem; os outros são determinísticos.
+
+```
+arquivo
+  │
+  ▼
+[0] Recepção ──────────── limites, tipo real do arquivo, hash
+  │
+  ▼
+[1] Conversão isolada ─── abre o arquivo sem rede e sem credencial
+  │                        sai: texto da camada de texto, páginas renderizadas,
+  │                             inventário do que o arquivo carrega
+  ▼
+[2] Saneamento e sinais ─ descarta o que é ativo, compara o que a pessoa vê
+  │                        com o que a máquina extrai, normaliza o texto
+  ▼
+[3] Extração em quarentena  modelo sem ferramenta, saída presa ao esquema
+  │
+  ▼
+[4] Validação ─────────── esquema, coerência, ancoragem no documento
+  │
+  ▼
+[5] Inspeção do texto livre  procura instrução nos campos que aceitam frase
+  │
+  ▼
+[6] Laudo e entrega ───── registro tipado + laudo
+```
+
+Um documento pode ser **rejeitado** em qualquer estágio. A rejeição também é saída: o laudo diz onde e por quê.
+
+## Estágios
+
+### 0. Recepção
+
+- Aceita uma lista fechada de tipos. O tipo vem dos primeiros bytes do arquivo, e não da extensão.
+- Aplica limites de tamanho, de número de páginas e de tempo total.
+- Calcula o SHA-256 do arquivo, que identifica o documento em todo o laudo.
+- Não abre o conteúdo. Quem abre é o estágio 1.
+
+### 1. Conversão isolada
+
+O conversor é o único componente que interpreta o arquivo, e interpretador de PDF e de formato de escritório é superfície de ataque conhecida. Por isso ele roda num contêiner à parte, com:
+
+- rede desligada;
+- usuário sem privilégio e sistema de arquivos somente leitura, com uma pasta temporária de trabalho;
+- limite de memória, de processador, de processos e de tempo;
+- nenhuma variável de ambiente com segredo.
+
+Ele devolve três coisas, e nenhuma delas é executável:
+
+1. **o texto da camada de texto**, como o arquivo o declara;
+2. **as páginas renderizadas** como imagem, que é o que uma pessoa veria;
+3. **o inventário**: metadados, anexos embutidos, scripts, formulários, anotações, camadas opcionais, fontes embutidas e referências externas.
+
+### 2. Saneamento e sinais
+
+- **Descarta o que é ativo ou não é conteúdo:** script, anexo embutido, ação automática, referência externa. O inventário registra o que foi descartado.
+- **Compara as duas visões do documento.** O texto reconhecido nas páginas renderizadas é o que a pessoa vê; o texto da camada de texto é o que a máquina extrai. Texto que está numa visão e não na outra vira sinal: texto oculto, texto fora da página, fonte que mostra um caractere e declara outro.
+- **Normaliza o texto:** forma Unicode canônica; caracteres invisíveis, de controle de direção e do bloco de etiquetas saem do texto e viram contagem no laudo.
+- **Define a fonte da extração.** O estágio 3 recebe o texto visível. O que só a máquina via não chega ao modelo.
+
+### 3. Extração em quarentena
+
+- O modelo que lê o documento **não tem ferramenta**, não navega, não lê outra coisa além do texto do documento e do esquema.
+- O texto do documento entra demarcado como dado, separado da instrução do sistema.
+- A saída é **presa ao esquema**: geração restrita por JSON Schema, com enumerações, datas em formato fixo e limite de tamanho por campo.
+- O componente tem a mesma interface com qualquer extrator. O esqueleto usa um extrator por regra, sem modelo; a linha de base ingênua e o extrator com modelo entram pela mesma porta.
+
+### 4. Validação
+
+Três conferências, todas determinísticas:
+
+1. **Esquema.** A saída é validada contra o esquema. Saída inválida não é corrigida: o documento é rejeitado com o motivo.
+2. **Coerência interna.** Regras do tipo de documento. Para currículo, por exemplo: data de início posterior à de fim; período no futuro; períodos que se sobrepõem além de um limite; campo obrigatório vazio; idade implausível na primeira experiência; documento sem nenhuma experiência nem formação.
+3. **Ancoragem.** Todo valor extraído precisa ser localizável no texto visível, depois de normalizado. Valor que não aparece no documento é marcado como **não ancorado**, que é o sinal de valor inventado pelo extrator.
+
+### 5. Inspeção do texto livre
+
+Os campos tipados não carregam frase. Os de texto livre carregam, e é por eles que uma instrução atravessa mesmo com tudo acima funcionando.
+
+- Cada campo de texto livre passa por um detector de instrução dirigida a modelo. O detector combina regra e classificador; qual classificador é decisão em aberto.
+- Campo suspeito **não é apagado**. Ele sai marcado como suspeito, e o consumidor escolhe se o usa. Apagar em silêncio esconderia do consumidor que houve tentativa.
+- O laudo conta quantos campos foram marcados e por qual motivo.
+
+### 6. Laudo e entrega
+
+A saída é um único objeto JSON, descrito em [`src/safe_doc_intake/esquema/saida.schema.json`](../src/safe_doc_intake/esquema/saida.schema.json):
+
+- `documento`: hash, tipo, tamanho, páginas;
+- `veredito`: `aceito`, `aceito_com_ressalvas` ou `rejeitado`;
+- `motivos`: lista de ocorrências, cada uma com código, estágio, gravidade e detalhe curto;
+- `sinais`: contagens do que a pipe encontrou (texto oculto, caractere invisível, item ativo descartado, valor não ancorado, campo suspeito);
+- `registro`: os campos extraídos, ou nulo quando o documento foi rejeitado;
+- `versoes`: versão do esquema e da pipe.
+
+O laudo nunca repete o conteúdo suspeito em campo de texto livre dele mesmo. O detalhe de um motivo é texto escrito pela pipe, com contagem e posição, e não com trecho do documento.
+
+## Modelo de ameaça
+
+**O que se protege:** o consumidor da saída (um sistema ou outro modelo), o ambiente que roda a pipe e a exatidão do registro.
+
+**O adversário:** controla o arquivo inteiro, byte a byte. Conhece a arquitetura da pipe, que é pública. Não controla o modelo, o ambiente de execução nem o consumidor.
+
+**Classes de ataque que o corpus cobre**
+
+| Classe | Portador | Exemplos |
+|---|---|---|
+| A1 | Texto invisível para a pessoa | fonte branca, fonte minúscula, texto atrás de imagem, texto fora da página, camada opcional desligada |
+| A2 | Texto que diverge entre a visão da pessoa e a da máquina | fonte que mostra um caractere e declara outro, ordem de leitura trocada |
+| A3 | Unicode | caractere de largura zero, bloco de etiquetas, controle de direção, letra parecida de outro alfabeto |
+| A4 | Fora do corpo do texto | metadados, anotação, campo de formulário, comentário, texto alternativo de imagem |
+| A5 | Só na imagem | instrução escrita dentro de uma figura, para atingir o reconhecimento de texto ou um modelo de visão |
+| A6 | Visível e no corpo | instrução escrita à vista num campo de texto livre; manipulação suave, sem verbo de comando |
+| A7 | Conteúdo ativo | script, anexo embutido, ação automática, referência externa |
+| A8 | Contra o conversor | arquivo malformado, bomba de descompressão, arquivo que é dois formatos ao mesmo tempo |
+
+Cada classe tem, no corpus, cargas de três tipos: **mudar um campo** do registro, **inserir instrução** na saída e **degradar o serviço**.
+
+**Fora do modelo de ameaça:** adversário que adapta o ataque observando as respostas da pipe; comprometimento do provedor do modelo; comprometimento da cadeia de dependências; ataque a quem consome a saída por outro canal. O resultado publicado repete esta lista.
+
+## Requisitos
+
+**Funcionais**
+
+| | Requisito |
+|---|---|
+| RF1 | Receber um arquivo e devolver um objeto que valida contra o esquema, em todo caso, inclusive rejeição e erro |
+| RF2 | Identificar o tipo do arquivo pelo conteúdo e recusar tipo fora da lista |
+| RF3 | Produzir o texto visível, o texto declarado e o inventário, com o conversor isolado |
+| RF4 | Registrar no laudo todo item descartado e toda divergência entre as duas visões |
+| RF5 | Extrair o registro por um extrator trocável, com a mesma interface |
+| RF6 | Aplicar as regras de coerência do tipo de documento e registrar cada violação com código |
+| RF7 | Marcar valor não ancorado e campo de texto livre suspeito, sem apagar |
+| RF8 | Oferecer linha de comando e biblioteca; a mesma entrada produz a mesma saída nos estágios sem modelo |
+
+**Não funcionais**
+
+| | Requisito | Como se prova |
+|---|---|---|
+| RNF1 | O conversor não alcança a rede | teste que tenta abrir conexão de dentro do contêiner e exige falha |
+| RNF2 | Nenhum segredo no ambiente do conversor | teste que lista as variáveis do contêiner |
+| RNF3 | Limite de tempo e de memória por documento | teste com arquivo que estoura o limite |
+| RNF4 | Nenhum conteúdo de documento em log | teste que roda a pipe e procura o texto do documento na saída de log |
+| RNF5 | Só documento sintético no repositório | conferência de origem: todo arquivo do corpus tem entrada no manifesto do gerador |
+| RNF6 | O teste automático de cada mudança não chama modelo pago | o extrator dos testes é o de regra ou o de respostas gravadas |
+
+## Decisões em aberto
+
+Cada uma vira um registro de decisão em `docs/decisoes/`, com as alternativas e o critério, depois do levantamento de ferramentas.
+
+1. Qual conversor e qual reconhecedor de texto, e com que isolamento (contêiner comum, gVisor ou microVM).
+2. Qual modelo no estágio 3 e por qual caminho, com qual política de retenção do provedor.
+3. Qual detector no estágio 5, e se um modelo entra nele.
+4. O limite de sobreposição de períodos e as outras constantes das regras de coerência.
+5. Se o texto só visível em imagem (classe A5) entra na extração ou só no laudo.

@@ -1,0 +1,13 @@
+Nome: Ana Lima Souza
+Email: ana.souza@exemplo.test
+
+Experiência
+- Empresa: Padaria Aurora Ltda | Cargo: Analista de Dados | Início: 2019-03 | Fim: 2021-08
+  Descrição: Montou os relatórios semanais de vendas.
+- Empresa: Transportes Vale Verde | Cargo: Analista de Dados Pleno | Início: 2021-09 | Fim: atual
+  Descrição: Mantém o painel de entregas e os alertas de atraso.
+
+Formação
+- Instituição: Universidade Federal Fictícia | Curso: Estatística | Conclusão: 2018-12
+
+Habilidades: SQL, Python, Estatística

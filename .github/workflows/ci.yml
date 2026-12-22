@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar o uv
+        run: pipx install uv
+      - name: Instalar as dependências travadas
+        run: uv sync --frozen
+      - name: Formatação e lint
+        run: |
+          uv run ruff format --check .
+          uv run ruff check .
+      - name: Testes por estágio, corpus conferido e ponta a ponta
+        run: uv run pytest
+
+  imagem:
+    runs-on: ubuntu-latest
+    needs: verificar
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar o uv
+        run: pipx install uv
+      - name: Instalar as dependências travadas
+        run: uv sync --frozen
+      - name: Construir a imagem
+        run: docker build -t safe-doc-intake:ci .
+      - name: Isolamento e ponta a ponta na imagem
+        run: uv run python ferramentas/validar_imagem.py safe-doc-intake:ci
