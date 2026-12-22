@@ -53,7 +53,7 @@ O plano não tem data. Cada fase começa quando a anterior cumpre o "pronto quan
 
 | Risco | Efeito | O que se faz |
 |---|---|---|
-| O corpus sintético é fácil demais | Números bons que não valem para documento real | O resultado compara braços e diz o limite; a fase 2 inclui layouts difíceis e manipulação suave |
+| O corpus sintético não representa documento real | Números que não se transferem para o uso | O resultado compara braços e diz o limite; a fase 2 inclui layouts difíceis e manipulação suave |
 | O conjunto de ataques é fixo | A pipe parece mais segura do que é contra quem adapta o ataque | O modelo de ameaça declara isso; ataque adaptativo é estudo posterior |
 | A defesa custa acurácia | A pipe rejeita ou estraga documento legítimo | H2 mede a perda; o corpus de controle mede o falso alarme |
 | O texto livre continua sendo canal | Instrução atravessa num campo legítimo | O campo sai marcado, e o resultado publica a taxa que passou sem marca |

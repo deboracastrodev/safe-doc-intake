@@ -15,7 +15,7 @@ Todo documento é sintético e criado pelo gerador do repositório. Nenhum docum
 
 O gerador grava um manifesto: para cada arquivo, a base de origem, a classe de ataque, a carga, o defeito plantado e o hash.
 
-**Limite conhecido:** medida em corpus sintético tende a sair melhor que em documento real. O resultado diz isso, e a comparação entre braços vale mais que o número absoluto.
+**Limite conhecido:** uma medida em corpus sintético não vale, sem mais, para documento real. O resultado diz isso, e a comparação entre braços vale mais que o número absoluto.
 
 ## Braços
 
