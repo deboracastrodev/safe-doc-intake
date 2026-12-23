@@ -43,7 +43,7 @@ O corpus ganhou manipulação suave, um currículo de quem trabalha com IA, digi
 O que não depende de chamada paga:
 
 1. **Corpus de medição (fase 2).** Mais bases, com perfis e tamanhos variados, e a carga de cada classe cruzada com elas. Os portadores e os defeitos já existem; faltam quantidade e variedade. O que existe hoje só verifica o código.
-2. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
+2. **DOCX (fases 2 e 3).** Gerador e conversor. O conversor espera a issue [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14). Enquanto for rejeitado, não entra em rodada medida.
 3. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
 Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes da comparação das visões e o sinal de contraste.
@@ -53,6 +53,7 @@ Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes d
 | Decisão | Issue | Bloqueia |
 |---|---|---|
 | Piloto pago (teto e chave), escolha final do modelo e retenção para documento real. Decidido na issue: piloto adiado para antes do congelamento; só a Anthropic por enquanto, com o Haiku 5.5 provisório; sem conta, chave nem gasto agora | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | qualquer chamada real a modelo e o congelamento do protocolo (fase 4) |
+| Onde converter DOCX (terceira imagem, dentro do conversor ou fora da primeira medição) e o que vale numa revisão pendente | [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14) | o conversor de DOCX |
 | Régua, teto de gasto, regra de parada e os pontos em aberto do [protocolo](04-protocolo-de-medicao.md) | ainda sem issue: é da fase 4 | a medição (fase 4) |
 
 Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2): definição, escopo e modelo de ameaça aceitos; a entrega são duas imagens e um lançador; a linha de base também reconhece texto de imagem.
