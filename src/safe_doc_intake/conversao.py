@@ -19,7 +19,7 @@ from jsonschema import Draft202012Validator
 ATIVOS = ("script", "anexo", "acao")
 """Itens que fazem algo ou carregam outro arquivo. A presença deles é ressalva."""
 
-NAO_LIDOS = ("link", "anotacao", "metadado")
+NAO_LIDOS = ("link", "anotacao", "texto_auxiliar", "metadado")
 """Itens comuns em documento legítimo, que a pipe não lê. A presença deles é informação."""
 
 
@@ -44,6 +44,9 @@ class Pagina:
 @dataclass(frozen=True)
 class Convertido:
     paginas: tuple[Pagina, ...]
+    campos: tuple[str, ...] = ()
+    """Valor de campo e caixa de texto: o arquivo os declara fora da camada de texto."""
+
     inventario: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
     versao: str | None = None
     """Versões do conversor e do que ele usa. Nulo quando ele não rodou."""
@@ -54,7 +57,7 @@ class Conversor(Protocol):
 
 
 def de_texto(dados: bytes) -> Convertido:
-    texto = dados.decode("utf-8")
+    texto = dados.decode("utf-8-sig")  # a marca de ordem no início é do editor, não do texto
     return Convertido(paginas=(Pagina(declarado=texto, visivel=texto),))
 
 
@@ -69,6 +72,7 @@ _ERROS = {
     "ARQUIVO_ILEGIVEL": "o conversor não conseguiu abrir o arquivo",
     "PAGINA_GRANDE_DEMAIS": "página acima do limite de pontos",
     "PAGINAS_EXCEDIDAS": "número de páginas acima do limite",
+    "TEXTO_EXCEDIDO": "texto acima do limite de caracteres",
 }
 
 
@@ -86,6 +90,7 @@ def ler_saida_do_conversor(saida: bytes) -> Convertido:
             Pagina(declarado=p["declarado"], visivel="\n".join(p["visto"]))
             for p in objeto["paginas"]
         ),
+        campos=tuple(objeto["campos"]),
         inventario=MappingProxyType(objeto["inventario"]),
         versao="; ".join(objeto["versoes"][k] for k in ("conversor", "pdfium", "reconhecedor")),
     )

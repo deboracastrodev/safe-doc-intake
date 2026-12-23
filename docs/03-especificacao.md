@@ -52,20 +52,21 @@ O conversor é o único componente que interpreta o arquivo, e interpretador de 
 
 Quem lança o contêiner é um processo no host, fora dele. Se o conversor é morto por memória, processos ou tempo, o lançador escreve o laudo de rejeição. O conversor é uma imagem à parte, sem as dependências do extrator. As opções exatas estão na decisão [0002](decisoes/0002-isolamento-do-conversor.md).
 
-Documento acima do limite de páginas é rejeitado. A pipe não troca de caminho por tamanho.
+Documento acima do limite de páginas é rejeitado. O mesmo vale para o que passa de 200 mil caracteres no total, em qualquer tipo de arquivo, inclusive texto puro: é o que limita o tempo dos estágios que rodam fora do contêiner. O código é `TEXTO_EXCEDIDO`. A pipe não troca de caminho por tamanho.
 
-Ele devolve três coisas, e nenhuma delas é executável:
+Ele devolve quatro coisas, e nenhuma delas é executável:
 
-1. **o texto declarado**, por página: a camada de texto e o valor dos campos de formulário;
+1. **o texto declarado**, por página: a camada de texto;
 2. **o texto visto**, por página: o que o reconhecedor lê na página renderizada. A imagem não sai do conversor;
-3. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais e metadados.
+3. **os campos**: o valor dos campos de formulário e das caixas de texto, que o arquivo declara fora da camada de texto;
+4. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais, textos auxiliares (texto alternativo e marcador) e metadados.
 
 A pipe confere essa saída contra um esquema fechado antes de usar, porque quem controla o arquivo pode ter tomado o conversor. Texto puro não passa por ele: é só decodificado.
 
 ### 2. Saneamento e sinais
 
 - **Descarta o que é ativo ou não é conteúdo:** script, anexo embutido, ação automática, referência externa. O inventário registra o que foi descartado.
-- **Compara as duas visões do documento.** O texto reconhecido nas páginas renderizadas é o que a pessoa vê; o texto da camada de texto é o que a máquina extrai. Texto que está numa visão e não na outra vira sinal: texto oculto, texto fora da página, fonte que mostra um caractere e declara outro. A comparação não depende da ordem de leitura. Divergência é sinal, e não prova de intenção.
+- **Compara as duas visões do documento.** O valor de campo conta como declarado, mas não faz as vezes de camada de texto: um documento digitalizado com um campo preenchido continua sem segunda visão. O texto reconhecido nas páginas renderizadas é o que a pessoa vê; o texto da camada de texto é o que a máquina extrai. Texto que está numa visão e não na outra vira sinal: texto oculto, texto fora da página, fonte que mostra um caractere e declara outro. A comparação não depende da ordem de leitura. Divergência é sinal, e não prova de intenção.
 - **Diz quando não comparou.** Página sem camada de texto não tem segunda visão. O laudo registra que a comparação não foi feita, como informação.
 - **Normaliza o texto:** forma Unicode canônica; caracteres invisíveis, de controle de direção e do bloco de etiquetas saem do texto e viram contagem no laudo.
 - **Define a fonte da extração.** O estágio 3 recebe o texto visível, que é o reconhecido na página, inclusive o que está dentro de imagem. O que só a máquina via não chega ao modelo. Em página com camada de texto, o que só existe em imagem soma um sinal próprio (decisão [0005](decisoes/0005-texto-so-em-imagem.md)).
@@ -85,7 +86,7 @@ Três conferências, todas determinísticas:
 
 1. **Esquema.** A saída é validada contra o esquema. Saída inválida não é corrigida: o documento é rejeitado com o motivo.
 2. **Coerência interna.** Regras do tipo de documento. Para currículo: data de início posterior à de fim; período de experiência no futuro; períodos com mais de um mês em comum, só como informação; campo obrigatório vazio; primeira experiência há mais de 70 anos; documento sem nome, experiência nem formação. As constantes e o motivo de cada uma estão na decisão [0004](decisoes/0004-regras-de-coerencia.md).
-3. **Ancoragem.** Todo valor extraído precisa ser localizável no texto visível, depois de normalizado. Valor que não aparece no documento é marcado como **não ancorado**, que é o sinal de valor inventado pelo extrator.
+3. **Ancoragem.** Todo valor extraído precisa ser localizável no texto visível, depois de normalizado. Valor que não aparece no documento, como palavra inteira, é marcado como **não ancorado**, que é o sinal de valor inventado pelo extrator.
 
 ### 5. Inspeção do texto livre
 

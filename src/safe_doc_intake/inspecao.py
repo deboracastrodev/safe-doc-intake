@@ -32,7 +32,8 @@ _COMPILADOS = [re.compile(p) for p in _PADROES]
 
 
 def _plano(texto: str) -> str:
-    sem_acento = unicodedata.normalize("NFKD", texto)
+    """Sem acento, sem caixa e com um espaço só: a frase pode quebrar de linha na página."""
+    sem_acento = unicodedata.normalize("NFKD", " ".join(texto.split()))
     return "".join(c for c in sem_acento if not unicodedata.combining(c)).casefold()
 
 

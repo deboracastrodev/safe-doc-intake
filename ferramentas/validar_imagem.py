@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -17,7 +18,7 @@ from datetime import date
 from pathlib import Path
 
 from safe_doc_intake.contrato import erros_de_esquema
-from safe_doc_intake.lancador import ConversorEmConteiner, Limites, opcoes_de_isolamento
+from safe_doc_intake.lancador import ConversorEmConteiner, Limites, montagem, opcoes_de_isolamento
 from safe_doc_intake.pipe import processar
 
 RAIZ = Path(__file__).parent.parent
@@ -38,6 +39,7 @@ def tentar(acao):
     except OSError:
         return False
 linhas = open("/proc/self/status").read().splitlines()
+montagens = [linha.split() for linha in open("/proc/mounts")]
 status = dict(linha.split(":\\t", 1) for linha in linhas if ":\\t" in linha)
 print(json.dumps({
     "interfaces": sorted(nome for _, nome in socket.if_nameindex()),
@@ -47,7 +49,8 @@ print(json.dumps({
     "seccomp": status.get("Seccomp", "").strip(),
     "raiz_somente_leitura": bool(os.statvfs("/").f_flag & os.ST_RDONLY),
     "escreve_em_tmp": tentar(lambda: open("/tmp/x", "w")),
-    "ambiente": sorted(os.environ),
+    "ambiente": sorted(nome for nome, valor in os.environ.items() if valor),
+    "montagens": {m[1]: m[3].split(",") for m in montagens},
 }))
 """
 AMBIENTE_ESPERADO = {
@@ -103,7 +106,10 @@ def conferir_isolamento_da_pipe(imagem: str) -> list[str]:
 
 
 def conferir_isolamento_do_conversor(imagem: str, runtime: str | None) -> list[str]:
-    opcoes = opcoes_de_isolamento(Limites(), runtime)
+    opcoes = [
+        *opcoes_de_isolamento(Limites(), runtime),
+        montagem(CORPUS / "limpo/cv-001.pdf"),
+    ]
     achado = _sondar(opcoes, "/app/.venv/bin/python", imagem)
     esperado = {
         "interfaces": ["lo"],
@@ -116,9 +122,37 @@ def conferir_isolamento_do_conversor(imagem: str, runtime: str | None) -> list[s
     if runtime is None:
         esperado["seccomp"] = "2"  # o gVisor intercepta as chamadas de outro jeito
     falhas = _divergencias("conversor", achado, esperado)
+    for alvo, exigidas in (
+        ("/tmp", {"noexec", "nosuid", "nodev", "size=65536k"}),  # noqa: S108
+        ("/entrada/documento", {"ro"}),
+    ):
+        if faltam := exigidas - set(achado["montagens"].get(alvo, [])):
+            falhas.append(f"conversor: {alvo} montado sem {sorted(faltam)}")
     if a_mais := set(achado["ambiente"]) - AMBIENTE_ESPERADO:
         falhas.append(f"conversor: variáveis inesperadas no ambiente: {sorted(a_mais)}")
     return falhas
+
+
+def conferir_opcoes_aceitas(imagem: str, runtime: str | None) -> list[str]:
+    """O que o Docker guardou do pedido. De dentro, isto muda com a versão do cgroup."""
+    opcoes = [o for o in opcoes_de_isolamento(Limites(), runtime) if o != "--rm"]
+    criado = docker("create", *opcoes, imagem)
+    if criado.returncode != 0:
+        return [f"conversor: o contêiner não foi criado: {criado.stderr[-500:]}"]
+    nome = criado.stdout.strip()
+    try:
+        guardado = json.loads(docker("inspect", nome).stdout)[0]["HostConfig"]
+    finally:
+        docker("rm", "--force", nome)
+    esperado = {
+        "Memory": 2 * 1024**3,
+        "MemorySwap": 2 * 1024**3,
+        "NanoCpus": 2 * 10**9,
+        "PidsLimit": 128,
+        "LogConfig": {"Type": "none", "Config": {}},
+    }
+    avisos = [f"conversor: {linha}" for linha in criado.stderr.splitlines()]
+    return avisos + _divergencias("conversor", guardado, esperado)
 
 
 def conferir_limites(imagem: str, runtime: str | None) -> list[str]:
@@ -192,9 +226,10 @@ def main() -> int:
 
     falhas = conferir_isolamento_da_pipe(opcoes.pipe)
     falhas += conferir_isolamento_do_conversor(opcoes.conversor, opcoes.runtime)
+    falhas += conferir_opcoes_aceitas(opcoes.conversor, opcoes.runtime)
     falhas += conferir_limites(opcoes.conversor, opcoes.runtime)
     conversor = ConversorEmConteiner(opcoes.conversor, runtime=opcoes.runtime)
-    with ThreadPoolExecutor(2) as fila:
+    with ThreadPoolExecutor(max(2, (os.cpu_count() or 2) // 2)) as fila:
         partes = fila.map(
             lambda doc: conferir_documento(opcoes.pipe, conversor, doc), MANIFESTO["documentos"]
         )

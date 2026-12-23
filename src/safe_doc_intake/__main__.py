@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
 from datetime import date
 from pathlib import Path
 
 from .lancador import ConversorEmConteiner
-from .pipe import processar
+from .pipe import processar_arquivo
 
 
 def main(argumentos: list[str] | None = None) -> int:
@@ -27,11 +28,13 @@ def main(argumentos: list[str] | None = None) -> int:
     conversor = (
         ConversorEmConteiner(opcoes.conversor, runtime=opcoes.runtime) if opcoes.conversor else None
     )
-    saida = processar(opcoes.arquivo.read_bytes(), conversor=conversor, hoje=opcoes.hoje)
+    saida = processar_arquivo(opcoes.arquivo, conversor=conversor, hoje=opcoes.hoje)
     json.dump(saida, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     return 0
 
 
 if __name__ == "__main__":
+    # Sem isto, um SIGTERM mataria o processo e deixaria o contêiner do conversor rodando
+    signal.signal(signal.SIGTERM, lambda numero, _: sys.exit(128 + numero))
     raise SystemExit(main())

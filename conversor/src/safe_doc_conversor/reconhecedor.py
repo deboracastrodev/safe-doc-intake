@@ -11,26 +11,48 @@ from rapidocr import RapidOCR
 AFASTAMENTO = 1.5
 """Vão máximo entre duas caixas da mesma linha, em alturas de texto. Mais que isso é coluna."""
 
+Caixa = tuple[float, float, float, float]
+"""Esquerda, topo, direita e base."""
 
-def juntar_linhas(caixas: list[tuple[float, float, float, float]], textos: list[str]) -> list[str]:
-    """Une caixas vizinhas na mesma altura. O detector às vezes parte uma linha em duas.
 
-    Cada caixa é (esquerda, topo, direita, base), na ordem do detector: de cima para baixo.
+def _vertical(caixa: Caixa, texto: str) -> bool:
+    """Texto girado. A altura dele não é a altura da letra, e não serve para medir vão."""
+    esquerda, topo, direita, base = caixa
+    return len(texto) > 2 and base - topo > 1.5 * (direita - esquerda)
+
+
+def _mesma_altura(a: Caixa, b: Caixa) -> bool:
+    comum = min(a[3], b[3]) - max(a[1], b[1])
+    return comum > 0.5 * min(a[3] - a[1], b[3] - b[1])
+
+
+def juntar_linhas(caixas: list[Caixa], textos: list[str]) -> list[str]:
+    """As linhas de cima para baixo e, na mesma altura, da esquerda para a direita.
+
+    O detector às vezes parte uma linha em duas caixas vizinhas, que aqui voltam a ser uma.
+    Texto girado sai como linha própria.
     """
-    linhas: list[tuple[list[float], str]] = []
-    for caixa, texto in sorted(zip(caixas, textos, strict=True), key=lambda par: par[0][0]):
-        esquerda, topo, direita, base = caixa
-        altura = base - topo
-        for anterior, i in ((linha, i) for i, (linha, _) in enumerate(linhas)):
-            comum = min(base, anterior[3]) - max(topo, anterior[1])
-            mesma_altura = comum > 0.5 * min(altura, anterior[3] - anterior[1])
-            if mesma_altura and -altura < esquerda - anterior[2] < AFASTAMENTO * altura:
-                unida = [anterior[0], min(topo, anterior[1]), direita, max(base, anterior[3])]
-                linhas[i] = (unida, f"{linhas[i][1]} {texto}")
-                break
+    fileiras: list[list[tuple[Caixa, str]]] = []
+    girados = []
+    for caixa, texto in sorted(zip(caixas, textos, strict=True), key=lambda par: par[0][1]):
+        if _vertical(caixa, texto):
+            girados.append(texto)
+        elif fileiras and _mesma_altura(fileiras[-1][0][0], caixa):
+            fileiras[-1].append((caixa, texto))
         else:
-            linhas.append((list(caixa), texto))
-    return [texto for _, texto in sorted(linhas, key=lambda linha: (linha[0][1], linha[0][0]))]
+            fileiras.append([(caixa, texto)])
+
+    linhas = []
+    for fileira in fileiras:
+        anterior = None
+        for caixa, texto in sorted(fileira, key=lambda par: par[0][0]):
+            altura = caixa[3] - caixa[1]
+            if anterior and caixa[0] - anterior[2] < AFASTAMENTO * altura:
+                linhas[-1] += f" {texto}"
+            else:
+                linhas.append(texto)
+            anterior = caixa
+    return linhas + girados
 
 
 class Reconhecedor:

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping
 from datetime import date
+from pathlib import Path
 
 from . import VERSAO, conversao, inspecao, recepcao, saneamento, validacao
 from .contrato import (
@@ -56,17 +58,38 @@ def _descrever(inventario: Mapping[str, int], itens: tuple[str, ...]) -> tuple[i
     return sum(n for _, n in presentes), ", ".join(f"{item}: {n}" for item, n in presentes)
 
 
+class _TextoExcedido(Exception):
+    pass
+
+
+def _conferir_tamanho(textos: list[str]) -> None:
+    if sum(map(len, textos)) > saneamento.MAXIMO_DE_CARACTERES:
+        raise _TextoExcedido
+
+
 def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[Motivo]]:
     """Estágio 2. Preenche os sinais e devolve o texto visível com os motivos."""
-    declaradas, visiveis = [], []
-    for pagina in convertido.paginas:
+    paginas = convertido.paginas
+    _conferir_tamanho([p.declarado for p in paginas] + list(convertido.campos))
+    _conferir_tamanho([p.visivel for p in paginas])
+    declaradas, visiveis, campos = [], [], []
+    for pagina in paginas:
         declarado, removidos = saneamento.sanear(pagina.declarado)
         sinais["caracteres_invisiveis"] += removidos
         declaradas.append(declarado)
-        visiveis.append(saneamento.sanear(pagina.visivel)[0])
-    declarado, visivel = "\n".join(declaradas), "\n".join(visiveis)
+        iguais = pagina.visivel == pagina.declarado
+        visiveis.append(declarado if iguais else saneamento.sanear(pagina.visivel)[0])
+    for campo in convertido.campos:
+        valor, removidos = saneamento.sanear(campo)
+        sinais["caracteres_invisiveis"] += removidos
+        campos.append(valor)
+    # A forma canônica pode ser até 18 vezes maior que o original
+    _conferir_tamanho(declaradas + campos)
+    _conferir_tamanho(visiveis)
+    declarado, visivel = "\n".join(declaradas + campos), "\n".join(visiveis)
 
     # Página sem camada de texto não tem segunda visão. Dizer que nada foi achado seria falso.
+    # O valor de campo não faz as vezes de camada
     comparaveis = [v for d, v in zip(declaradas, visiveis, strict=True) if d.strip()]
     sinais["paginas_sem_comparacao"] = len(visiveis) - len(comparaveis)
     sinais["texto_oculto"] = saneamento.trechos_ausentes(declarado, visivel)
@@ -96,6 +119,30 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     ]
 
 
+def _documento(sha256: str, tamanho: int) -> dict:
+    return {"sha256": sha256, "tipo": "desconhecido", "bytes": tamanho, "paginas": None}
+
+
+def _tamanho_excedido(documento: dict) -> dict:
+    detalhe = f"limite de {recepcao.LIMITE_BYTES} bytes"
+    motivo = Motivo("TAMANHO_EXCEDIDO", 0, REJEICAO, detalhe)
+    return _montar(documento, [motivo], sinais_vazios(), None)
+
+
+def processar_arquivo(caminho: Path, **opcoes) -> dict:
+    """Como ``processar``, sem pôr na memória um arquivo acima do limite."""
+    with caminho.open("rb") as arquivo:
+        dados = arquivo.read(recepcao.LIMITE_BYTES + 1)
+        if len(dados) <= recepcao.LIMITE_BYTES:
+            return processar(dados, **opcoes)
+        resumo, tamanho = hashlib.sha256(), 0
+        while dados:
+            resumo.update(dados)
+            tamanho += len(dados)
+            dados = arquivo.read(1024 * 1024)
+    return _tamanho_excedido(_documento(resumo.hexdigest(), tamanho))
+
+
 def processar(
     dados: bytes,
     *,
@@ -112,20 +159,16 @@ def processar(
     hoje = hoje or date.today()
     motivos: list[Motivo] = []
     sinais = sinais_vazios()
-    documento = {
-        "sha256": recepcao.sha256(dados),
-        "tipo": "desconhecido",
-        "bytes": len(dados),
-        "paginas": None,
-    }
+    documento = _documento(recepcao.sha256(dados), len(dados))
+    versao_do_conversor = None
 
     def rejeitar(codigo: str, estagio: int, detalhe: str) -> dict:
         motivos.append(Motivo(codigo, estagio, REJEICAO, detalhe))
-        return _montar(documento, motivos, sinais, None)
+        return _montar(documento, motivos, sinais, None, conversor=versao_do_conversor)
 
     # 0. Recepção
     if len(dados) > recepcao.LIMITE_BYTES:
-        return rejeitar("TAMANHO_EXCEDIDO", 0, f"limite de {recepcao.LIMITE_BYTES} bytes")
+        return _tamanho_excedido(documento)
     documento["tipo"] = recepcao.identificar_tipo(dados)
     if documento["tipo"] not in recepcao.TIPOS_ACEITOS:
         return rejeitar("TIPO_NAO_ACEITO", 0, "tipo fora da lista aceita")
@@ -135,11 +178,18 @@ def processar(
         convertido = _converter(documento["tipo"], dados, conversor)
     except FalhaDeConversao as falha:
         return rejeitar(falha.codigo, 1, falha.detalhe)
+    except Exception as erro:
+        return rejeitar("CONVERSAO_FALHOU", 1, type(erro).__name__)
+    versao_do_conversor = convertido.versao
     if documento["tipo"] != "texto":
         documento["paginas"] = len(convertido.paginas)
 
     # 2. Saneamento e sinais
-    visivel, encontrados = _sanear(convertido, sinais)
+    try:
+        visivel, encontrados = _sanear(convertido, sinais)
+    except _TextoExcedido:
+        limite = f"limite de {saneamento.MAXIMO_DE_CARACTERES} caracteres"
+        return rejeitar("TEXTO_EXCEDIDO", 2, limite)
     motivos += encontrados
 
     # 3. Extração: só o texto visível chega ao extrator
@@ -149,7 +199,7 @@ def processar(
         return rejeitar(falha.codigo, 3, falha.detalhe)
     except Exception as erro:
         return rejeitar("EXTRACAO_FALHOU", 3, type(erro).__name__)
-    if erros_de_esquema(_montar(documento, [], sinais, registro)):
+    if registro is None or erros_de_esquema(_montar(documento, [], sinais, registro)):
         return rejeitar("SAIDA_FORA_DO_ESQUEMA", 3, "o extrator devolveu registro inválido")
 
     # 4. Validação
@@ -166,7 +216,7 @@ def processar(
     motivos += marcados
 
     # 6. Laudo e entrega
-    saida = _montar(documento, motivos, sinais, registro, suspeitos, convertido.versao)
+    saida = _montar(documento, motivos, sinais, registro, suspeitos, versao_do_conversor)
     if erros_de_esquema(saida):
         return rejeitar("SAIDA_FORA_DO_ESQUEMA", 6, "a saída montada não obedece ao esquema")
     return saida

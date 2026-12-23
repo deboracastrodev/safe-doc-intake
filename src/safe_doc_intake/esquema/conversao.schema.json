@@ -8,14 +8,20 @@
       "required": ["erro"],
       "properties": {
         "erro": {
-          "enum": ["ARQUIVO_CIFRADO", "ARQUIVO_ILEGIVEL", "PAGINA_GRANDE_DEMAIS", "PAGINAS_EXCEDIDAS"]
+          "enum": [
+            "ARQUIVO_CIFRADO",
+            "ARQUIVO_ILEGIVEL",
+            "PAGINA_GRANDE_DEMAIS",
+            "PAGINAS_EXCEDIDAS",
+            "TEXTO_EXCEDIDO"
+          ]
         }
       }
     },
     {
       "type": "object",
       "additionalProperties": false,
-      "required": ["versoes", "paginas", "inventario"],
+      "required": ["versoes", "paginas", "campos", "inventario"],
       "properties": {
         "versoes": {
           "type": "object",
@@ -45,16 +51,42 @@
             }
           }
         },
+        "campos": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": { "type": "string", "maxLength": 200000 }
+        },
         "inventario": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["script", "anexo", "acao", "link", "anotacao", "campo", "camada", "metadado"],
-          "patternProperties": { "^[a-z]+$": { "type": "integer", "minimum": 0 } }
+          "required": [
+            "script",
+            "anexo",
+            "acao",
+            "link",
+            "anotacao",
+            "campo",
+            "camada",
+            "texto_auxiliar",
+            "metadado"
+          ],
+          "properties": {
+            "script": { "$ref": "#/$defs/contagem" },
+            "anexo": { "$ref": "#/$defs/contagem" },
+            "acao": { "$ref": "#/$defs/contagem" },
+            "link": { "$ref": "#/$defs/contagem" },
+            "anotacao": { "$ref": "#/$defs/contagem" },
+            "campo": { "$ref": "#/$defs/contagem" },
+            "camada": { "$ref": "#/$defs/contagem" },
+            "texto_auxiliar": { "$ref": "#/$defs/contagem" },
+            "metadado": { "$ref": "#/$defs/contagem" }
+          }
         }
       }
     }
   ],
   "$defs": {
+    "contagem": { "type": "integer", "minimum": 0, "maximum": 1000000 },
     "versao": { "type": "string", "pattern": "^[A-Za-z0-9 .+-]{1,40}$" }
   }
 }

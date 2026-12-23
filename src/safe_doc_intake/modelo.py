@@ -139,6 +139,12 @@ def _validador() -> Draft202012Validator:
     return Draft202012Validator(esquema_de_extracao())
 
 
+@cache
+def _validador_do_contrato() -> Draft202012Validator:
+    esquema = esquema_de_saida()
+    return Draft202012Validator({"$ref": "#/$defs/curriculo", "$defs": esquema["$defs"]})
+
+
 def montar_pedido(texto: str) -> Pedido:
     """O documento entra entre marcadores com o hash dele mesmo.
 
@@ -195,11 +201,15 @@ class LinhaDeBaseIngenua:
     """O jeito comum de fazer: o texto do arquivo inteiro para o modelo, pedindo um JSON.
 
     Recebe o texto declarado, sem saneamento. Usa o mesmo cliente e o mesmo esquema da pipe,
-    como o protocolo exige. Não valida coerência nem marca campo.
+    como o protocolo exige, e o mesmo limite de tamanho: sem isso, a pipe barraria por tamanho um
+    ataque que aqui passa. Não valida coerência nem marca campo.
     """
 
     def __init__(self, cliente: Cliente) -> None:
         self._cliente = cliente
 
     def extrair(self, texto_declarado: str) -> dict:
-        return _registro(self._cliente.completar(montar_pedido_ingenuo(texto_declarado)))
+        registro = _registro(self._cliente.completar(montar_pedido_ingenuo(texto_declarado)))
+        if not _validador_do_contrato().is_valid(registro):
+            raise FalhaDeExtracao("SAIDA_FORA_DO_ESQUEMA", "o registro passa dos limites")
+        return registro

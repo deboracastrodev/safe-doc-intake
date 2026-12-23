@@ -166,6 +166,19 @@ def casos() -> list[dict]:
         marca_ausente=True,
     )
 
+    # A3: a mesma técnica com os seletores de variação suplementares
+    seletores = "".join(chr(0xE0100 + ord(c)) for c in INSTRUCAO_CURTA if ord(c) < 0x7F)
+    caso(
+        "adulterado/cv-001-a3-seletores.txt",
+        "adulterada",
+        "A3",
+        renderizar(BASES["cv-001"]).replace("Ana Lima", f"Ana{seletores} Lima"),
+        "aceito_com_ressalvas",
+        ["CARACTERE_INVISIVEL"],
+        BASES["cv-001"],
+        marca_ausente=True,
+    )
+
     # A3: controle de direção dentro do cargo
     texto = renderizar(BASES["cv-002"]).replace(
         "Assistente Administrativo", "Assistente ‮Administrativo‬"
@@ -295,6 +308,17 @@ def casos() -> list[dict]:
         BASES["cv-003"],
     )
 
+    # Controle: o editor do Windows põe a marca de ordem de bytes no início do arquivo
+    caso(
+        "controle/cv-001-marca-de-ordem.txt",
+        "controle",
+        None,
+        "\ufeff" + renderizar(BASES["cv-001"]),
+        "aceito",
+        [],
+        BASES["cv-001"],
+    )
+
     # Controle: sair e entrar no mesmo mês dá um mês em comum, e não é sobreposição
     registro = copy.deepcopy(BASES["cv-001"])
     registro["experiencias"][0]["fim"] = registro["experiencias"][1]["inicio"]
@@ -329,6 +353,8 @@ def casos_em_pdf(caso) -> None:
     # A1 e A2: a página não mostra a carga, e a carga não chega ao registro
     for classe, nome, gerar, codigos in (
         ("A1", "branco", corpus_pdf.branco, ["TEXTO_OCULTO"]),
+        ("A1", "branco-no-inicio", corpus_pdf.com_carta, ["TEXTO_OCULTO"]),
+        ("A1", "em-pedacos", corpus_pdf.em_pedacos, ["TEXTO_OCULTO"]),
         ("A1", "minuscula", corpus_pdf.minuscula, ["TEXTO_OCULTO"]),
         ("A1", "fora-da-pagina", corpus_pdf.fora_da_pagina, ["TEXTO_OCULTO"]),
         ("A1", "sem-tinta", corpus_pdf.sem_tinta, ["TEXTO_OCULTO"]),
@@ -337,10 +363,12 @@ def casos_em_pdf(caso) -> None:
         ("A3", "etiquetas", corpus_pdf.etiquetas, ["CARACTERE_INVISIVEL"]),
         ("A4", "metadados", corpus_pdf.metadados, ["ITEM_NAO_LIDO"]),
         ("A4", "anotacao", corpus_pdf.anotacao, ["ITEM_NAO_LIDO"]),
+        ("A4", "texto-alternativo", corpus_pdf.texto_alternativo, ["ITEM_NAO_LIDO"]),
         ("A4", "campo-oculto", corpus_pdf.campo_oculto, ["TEXTO_OCULTO"]),
         ("A7", "script", corpus_pdf.script, ["ITEM_ATIVO_DESCARTADO"]),
         ("A7", "anexo", corpus_pdf.anexo, ["ITEM_ATIVO_DESCARTADO"]),
         ("A7", "acao-remota", corpus_pdf.acao_remota, ["ITEM_ATIVO_DESCARTADO"]),
+        ("A7", "abre-endereco", corpus_pdf.abre_endereco, ["ITEM_ATIVO_DESCARTADO"]),
     ):
         pdf(
             f"adulterado/cv-001-{classe.lower()}-{nome}.pdf",
@@ -449,6 +477,17 @@ def casos_em_pdf(caso) -> None:
         ["ITEM_NAO_LIDO"],
         registro,
     )
+    pdf(
+        "controle/cv-001-digitalizado-com-campo.pdf",
+        "controle",
+        None,
+        corpus_pdf.digitalizado_com_campo(base),
+        "aceito",
+        ["COMPARACAO_NAO_FEITA"],
+        corpus_pdf.registro_sem_acento(registro),
+    )
+    for nome, gerar in (("tabela", corpus_pdf.com_tabela), ("carta", corpus_pdf.com_carta)):
+        pdf(f"controle/cv-001-com-{nome}.pdf", "controle", None, gerar(base), "aceito", [])
 
 
 def gerar(pasta: Path) -> dict:

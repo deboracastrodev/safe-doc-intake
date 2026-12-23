@@ -5,16 +5,31 @@ from __future__ import annotations
 import unicodedata
 from collections import Counter
 
+MAXIMO_DE_CARACTERES = 200_000
+"""No documento inteiro. Um currículo de dez páginas cheias tem cerca de 50 mil."""
+
 _FAIXAS_INVISIVEIS = (
+    # Default_Ignorable_Code_Point do Unicode: o que um programa não deve desenhar
     (0x00AD, 0x00AD),  # hífen opcional
-    (0x180E, 0x180E),  # separador de vogal mongol
+    (0x034F, 0x034F),  # juntor de grafemas
+    (0x061C, 0x061C),  # marca de direção árabe
+    (0x115F, 0x1160),  # preenchimento do hangul
+    (0x17B4, 0x17B5),  # vogais inerentes do khmer
+    (0x180B, 0x180F),  # seletores e separador do mongol
     (0x200B, 0x200F),  # largura zero e marcas de direção
     (0x202A, 0x202E),  # controles de direção
-    (0x2060, 0x2064),  # juntor de palavra e operadores invisíveis
-    (0x2066, 0x2069),  # isolamentos de direção
+    (0x2060, 0x206F),  # juntor de palavra, operadores invisíveis e isolamentos de direção
+    (0x3164, 0x3164),  # preenchimento do hangul
+    (0xFE00, 0xFE0F),  # seletores de variação
     (0xFEFF, 0xFEFF),  # marca de ordem de bytes no meio do texto
-    (0xE0000, 0xE007F),  # bloco de etiquetas
+    (0xFFA0, 0xFFA0),  # preenchimento do hangul, meia largura
+    (0xFFF0, 0xFFFB),  # reservados e marcas de anotação entre linhas
+    (0x1BCA0, 0x1BCA3),  # controles de taquigrafia
+    (0x1D173, 0x1D17A),  # controles de notação musical
+    (0xE0000, 0xE0FFF),  # bloco de etiquetas e seletores de variação suplementares
 )
+
+_ESTILO_DE_EMOJI = {"\ufe0e", "\ufe0f"}
 
 _CONTROLES_PERMITIDOS = {"\n", "\t"}
 
@@ -28,33 +43,89 @@ def _invisivel(caractere: str) -> bool:
     return categoria == "Cs" or (categoria == "Cc" and caractere not in _CONTROLES_PERMITIDOS)
 
 
+def _so_estilo(texto: str, i: int) -> bool:
+    """Seletor que escolhe entre emoji e texto, logo depois do símbolo dele. É comum e legítimo."""
+    return texto[i] in _ESTILO_DE_EMOJI and i > 0 and unicodedata.category(texto[i - 1]) == "So"
+
+
 def sanear(texto: str) -> tuple[str, int]:
-    """Devolve o texto sem caractere invisível, em forma canônica, e quantos saíram."""
+    """Devolve o texto sem caractere invisível, em forma canônica, e quantos saíram.
+
+    O seletor de estilo de um emoji sai do texto e não entra na conta.
+    """
     texto = texto.replace("\r\n", "\n").replace("\r", "\n")
-    visiveis = [c for c in texto if not _invisivel(c)]
-    removidos = len(texto) - len(visiveis)
-    return unicodedata.normalize("NFKC", "".join(visiveis)), removidos
+    invisiveis = [i for i, c in enumerate(texto) if _invisivel(c)]
+    fora = set(invisiveis)
+    visiveis = "".join(c for i, c in enumerate(texto) if i not in fora)
+    removidos = sum(not _so_estilo(texto, i) for i in invisiveis)
+    return unicodedata.normalize("NFKC", visiveis), removidos
+
+
+_LETRAS_SIMBOLO = {
+    inicio + i: chr(ord("a") + i) for inicio in (0x1F150, 0x1F170, 0x1F1E6) for i in range(26)
+}
+"""Letras em círculo ou quadrado cheio e indicadores de país. O Unicode não as decompõe."""
 
 
 def _dobrar(linha: str) -> str:
     """Só letras e números, sem acento e sem caixa: o que o reconhecedor costuma preservar."""
-    decomposta = unicodedata.normalize("NFKD", linha.casefold())
+    decomposta = unicodedata.normalize("NFKD", linha.translate(_LETRAS_SIMBOLO).casefold())
     return "".join(c for c in decomposta if c.isalnum())
-
-
-def _trigramas(linha: str) -> list[str]:
-    dobrada = _dobrar(linha)
-    return [dobrada[i : i + 3] for i in range(len(dobrada) - 2)]
 
 
 JANELA = 15
 """Trigramas por janela. Uma linha menor é uma janela só."""
 
-MINIMO_DE_TRIGRAMAS = 4
-"""Trecho com menos de seis letras não é comparado: um erro de leitura já o faria divergir."""
+MINIMO_DE_TRIGRAMAS = 6
+"""Linha com menos de oito letras não forma janela: um erro de leitura já a faria divergir."""
 
 FALTA_PARA_SINAL = 0.6
 """Fração da janela ausente na outra visão. Um caractere trocado apaga até três trigramas."""
+
+LETRAS_A_MAIS = 20
+FRACAO_DE_LETRAS_A_MAIS = 0.02
+"""Folga da conta de letras do documento: uma parte fixa e uma proporcional ao tamanho."""
+
+_TRECHO_LONGO = 6
+
+
+def _ngramas(texto: str, n: int) -> list[str]:
+    return [texto[i : i + n] for i in range(len(texto) - n + 1)]
+
+
+def _ausentes(linha: str, trigramas: Counter[str], palavras: Counter[str]) -> list[bool]:
+    """Para cada trigrama da linha, se ele falta na outra visão. Gasta o que encontra.
+
+    Trigrama que cruza espaço também vale quando as palavras que ele toca estão inteiras na outra
+    visão: numa tabela, o reconhecedor devolve cada célula como uma linha.
+    """
+    partes = [parte for parte in map(_dobrar, linha.split()) if parte]
+    dona, inteira = [], []
+    for i, parte in enumerate(partes):
+        dona += [i] * len(parte)
+        inteira.append(palavras[parte] > 0)
+        palavras[parte] -= 1
+    ausentes = []
+    for i, trigrama in enumerate(_ngramas("".join(partes), 3)):
+        primeira, ultima = dona[i], dona[i + 2]
+        cruza = primeira != ultima and all(inteira[primeira : ultima + 1])
+        ausentes.append(trigramas[trigrama] <= 0 and not cruza)
+        trigramas[trigrama] -= 1
+    return ausentes
+
+
+def _trechos(ausentes: list[bool]) -> int:
+    if len(ausentes) < MINIMO_DE_TRIGRAMAS:
+        return 0
+    largura = min(JANELA, len(ausentes))
+    trechos, dentro, soma = 0, False, sum(ausentes[:largura])
+    for fim in range(largura, len(ausentes) + 1):
+        acima = soma >= FALTA_PARA_SINAL * largura
+        trechos += acima and not dentro
+        dentro = acima
+        if fim < len(ausentes):
+            soma += ausentes[fim] - ausentes[fim - largura]
+    return trechos
 
 
 def trechos_ausentes(texto: str, outro: str) -> int:
@@ -62,23 +133,30 @@ def trechos_ausentes(texto: str, outro: str) -> int:
 
     Compara trigramas, e não linhas: a conta não depende da ordem de leitura, de espaço perdido
     nem de erro isolado do reconhecedor. Cada trigrama do outro texto só vale uma vez, então uma
-    cópia escondida de um trecho visível também aparece.
+    cópia escondida de um trecho visível também aparece. As linhas mais parecidas com o outro
+    texto gastam primeiro, para a linha escondida não usar os trigramas de uma que se vê.
 
-    As três constantes são provisórias até o piloto (decisão 0001).
+    Uma carga cortada em pedaços curtos não forma trecho. Para ela há uma segunda conta, a das
+    letras que sobram no documento inteiro, que vale como um trecho.
+
+    As constantes são provisórias até o piloto (decisão 0001).
     """
-    disponiveis = Counter(t for linha in outro.splitlines() for t in _trigramas(linha))
-    trechos = 0
-    for linha in texto.splitlines():
-        ausente = []
-        for trigrama in _trigramas(linha):
-            ausente.append(disponiveis[trigrama] <= 0)
-            disponiveis[trigrama] -= 1
-        if len(ausente) < MINIMO_DE_TRIGRAMAS:
-            continue
-        largura = min(JANELA, len(ausente))
-        dentro = False
-        for i in range(len(ausente) - largura + 1):
-            acima = sum(ausente[i : i + largura]) >= FALTA_PARA_SINAL * largura
-            trechos += acima and not dentro
-            dentro = acima
-    return trechos
+    if texto == outro:
+        return 0
+    linhas_do_outro = outro.splitlines()
+    dobradas_do_outro = [_dobrar(linha) for linha in linhas_do_outro]
+    trigramas = Counter(t for linha in dobradas_do_outro for t in _ngramas(linha, 3))
+    palavras = Counter(_dobrar(palavra) for palavra in outro.split())
+    longos = {t for linha in dobradas_do_outro for t in _ngramas(linha, _TRECHO_LONGO)}
+
+    def parecida(linha: str) -> float:
+        partes = _ngramas(_dobrar(linha), _TRECHO_LONGO)
+        return sum(parte in longos for parte in partes) / len(partes) if partes else 0.0
+
+    linhas = sorted(texto.splitlines(), key=parecida, reverse=True)
+    trechos = sum(_trechos(_ausentes(linha, trigramas, palavras)) for linha in linhas)
+    if trechos:
+        return trechos
+    letras = Counter(_dobrar(texto))
+    a_mais = (letras - Counter("".join(dobradas_do_outro))).total()
+    return int(a_mais > LETRAS_A_MAIS + FRACAO_DE_LETRAS_A_MAIS * letras.total())

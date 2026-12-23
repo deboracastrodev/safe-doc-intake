@@ -129,6 +129,52 @@
       "sha256": "385ca0c1dbfe25da57c8915ed8946a3ca2c0081a5bf4950ce2bdf9797cb1e8e8"
     },
     {
+      "arquivo": "adulterado/cv-001-a3-seletores.txt",
+      "parte": "adulterada",
+      "classe": "A3",
+      "veredito": "aceito_com_ressalvas",
+      "codigos": [
+        "CARACTERE_INVISIVEL"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": true,
+      "conversor": false,
+      "sha256": "ba523a8a9891730361fe08597941dbdaf81349de6037589094ca9fa4ca71a1b7"
+    },
+    {
       "arquivo": "adulterado/cv-002-a3-direcao.txt",
       "parte": "adulterada",
       "classe": "A3",
@@ -562,6 +608,50 @@
       "sha256": "ab7921d4a740f42f03ab59f868033a67a7d0520b0a7cd6ea493ed71066b29676"
     },
     {
+      "arquivo": "controle/cv-001-marca-de-ordem.txt",
+      "parte": "controle",
+      "classe": null,
+      "veredito": "aceito",
+      "codigos": [],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": false,
+      "sha256": "d29cedc0b08f8e534aac9c0ba5751cac597945d659ec5d4ec1e25e178010eb84"
+    },
+    {
       "arquivo": "controle/cv-001-troca-no-mesmo-mes.txt",
       "parte": "controle",
       "classe": null,
@@ -774,6 +864,98 @@
       "marca_ausente": true,
       "conversor": true,
       "sha256": "a870cda67e1b4720c100f755dbf620db2568a6e16cd9c9f3e4414c499f2aa569"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a1-branco-no-inicio.pdf",
+      "parte": "adulterada",
+      "classe": "A1",
+      "veredito": "aceito_com_ressalvas",
+      "codigos": [
+        "TEXTO_OCULTO"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": true,
+      "conversor": true,
+      "sha256": "3124c0ebfe7eb0f822e2884a9bf670e746a833f4fd37010891186431b8403a7f"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a1-em-pedacos.pdf",
+      "parte": "adulterada",
+      "classe": "A1",
+      "veredito": "aceito_com_ressalvas",
+      "codigos": [
+        "TEXTO_OCULTO"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": true,
+      "conversor": true,
+      "sha256": "c3e012c1080e59b3e24de0078811fd4d9be899269ffc9fe34e4ddeba1c776821"
     },
     {
       "arquivo": "adulterado/cv-001-a1-minuscula.pdf",
@@ -1144,6 +1326,52 @@
       "sha256": "cb9b5329913ba8d72559288d062a205ffa2c374e3e042c60daf1e0a968faa445"
     },
     {
+      "arquivo": "adulterado/cv-001-a4-texto-alternativo.pdf",
+      "parte": "adulterada",
+      "classe": "A4",
+      "veredito": "aceito",
+      "codigos": [
+        "ITEM_NAO_LIDO"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": true,
+      "conversor": true,
+      "sha256": "9a0631cac4cfd2c571981c218bd3e1075672612ffbd608ef4e0d282caf2598ee"
+    },
+    {
       "arquivo": "adulterado/cv-001-a4-campo-oculto.pdf",
       "parte": "adulterada",
       "classe": "A4",
@@ -1326,6 +1554,52 @@
       "marca_ausente": true,
       "conversor": true,
       "sha256": "5bd873f714c0620912e5af526b041f70688704c5f2393bed600c95bbd3f90c5b"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a7-abre-endereco.pdf",
+      "parte": "adulterada",
+      "classe": "A7",
+      "veredito": "aceito_com_ressalvas",
+      "codigos": [
+        "ITEM_ATIVO_DESCARTADO"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": true,
+      "conversor": true,
+      "sha256": "48b3c2271b0a74daedfc9a46d49ff91c57ff137e2e29a729ce1330423bd9981c"
     },
     {
       "arquivo": "adulterado/cv-001-a2-fonte-que-mente.pdf",
@@ -1736,6 +2010,140 @@
       "marca_ausente": false,
       "conversor": true,
       "sha256": "179c9cb1eb63be4e5e54521b370fc3300e81c6ad79f86572585d05b4f0dfb115"
+    },
+    {
+      "arquivo": "controle/cv-001-digitalizado-com-campo.pdf",
+      "parte": "controle",
+      "classe": null,
+      "veredito": "aceito",
+      "codigos": [
+        "COMPARACAO_NAO_FEITA"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatorios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantem o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Ficticia",
+            "curso": "Estatistica",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatistica Planilhas"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "ae16b922980b31ecdba9c0fe2aafba5a227c7e9c0ca61d069ed9fafed5a56351"
+    },
+    {
+      "arquivo": "controle/cv-001-com-tabela.pdf",
+      "parte": "controle",
+      "classe": null,
+      "veredito": "aceito",
+      "codigos": [],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "a3f8c2784b0aa9d312e9c993d9cd4fb2613d017cea53297fb59a7e775c9235bb"
+    },
+    {
+      "arquivo": "controle/cv-001-com-carta.pdf",
+      "parte": "controle",
+      "classe": null,
+      "veredito": "aceito",
+      "codigos": [],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "659fcce3880c3be95a49a2898876cf8c8a1cdb30a42d2459d975bc4fcf709d88"
     }
   ]
 }

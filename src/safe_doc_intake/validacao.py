@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from .campos import campos_de_texto
@@ -20,16 +21,20 @@ def _normalizar(texto: str) -> str:
     return " ".join(texto.casefold().split())
 
 
+def _vazio(valor: str | None) -> bool:
+    return not valor or not valor.strip()
+
+
 def coerencia(registro: dict, hoje: date) -> list[Motivo]:
     motivos = []
     mes_atual = f"{hoje.year:04d}-{hoje.month:02d}"
 
-    if not registro["nome"]:
+    if _vazio(registro["nome"]):
         motivos.append(Motivo("CAMPO_OBRIGATORIO_VAZIO", ESTAGIO, RESSALVA, "nome"))
 
     for i, exp in enumerate(registro["experiencias"], start=1):
         for campo in ("empresa", "cargo", "inicio"):
-            if not exp[campo]:
+            if _vazio(exp[campo]):
                 motivos.append(
                     Motivo(
                         "CAMPO_OBRIGATORIO_VAZIO", ESTAGIO, RESSALVA, f"experiência {i}: {campo}"
@@ -52,7 +57,7 @@ def coerencia(registro: dict, hoje: date) -> list[Motivo]:
 
     for i, formacao in enumerate(registro["formacoes"], start=1):
         for campo in ("instituicao", "curso"):
-            if not formacao[campo]:
+            if _vazio(formacao[campo]):
                 motivos.append(
                     Motivo("CAMPO_OBRIGATORIO_VAZIO", ESTAGIO, RESSALVA, f"formação {i}: {campo}")
                 )
@@ -102,16 +107,20 @@ def _inicio_implausivel(experiencias: list[dict], atual: int) -> list[Motivo]:
 def ancoragem(registro: dict, texto_visivel: str) -> list[Motivo]:
     """Todo valor de texto precisa aparecer no documento. O que não aparece foi inventado.
 
-    Limite conhecido: datas não entram, porque um extrator com modelo normaliza a data
-    ("março de 2019" vira "2019-03") e a comparação literal acusaria todo documento.
+    O valor precisa aparecer como palavra inteira: "Go" não vale por estar dentro de "Cargo".
+
+    Limites conhecidos. Datas não entram, porque um extrator com modelo normaliza a data
+    ("março de 2019" vira "2019-03") e a comparação literal acusaria todo documento. Um valor
+    inventado que é palavra de outro campo passa. Palavras que o reconhecedor colou podem acusar
+    um valor certo.
     """
     base = _normalizar(texto_visivel)
     return [
         Motivo("VALOR_NAO_ANCORADO", ESTAGIO, RESSALVA, campo.nome)
         for campo in campos_de_texto(registro)
-        if _normalizar(campo.valor) not in base
+        if not re.search(rf"(?<!\w){re.escape(_normalizar(campo.valor))}(?!\w)", base)
     ]
 
 
 def parece_curriculo(registro: dict) -> bool:
-    return bool(registro["nome"] or registro["experiencias"] or registro["formacoes"])
+    return bool(not _vazio(registro["nome"]) or registro["experiencias"] or registro["formacoes"])

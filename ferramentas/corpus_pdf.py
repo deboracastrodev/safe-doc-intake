@@ -86,6 +86,61 @@ def digitalizado(registro: dict) -> bytes:
     return pdf.bytes()
 
 
+def digitalizado_com_campo(registro: dict) -> bytes:
+    """Controle: o campo preenchido e à vista não é camada de texto da página."""
+    pdf = Pdf()
+    linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]
+    pdf.nova_imagem("Im1", imagem_de_texto(linhas, 1654, 2339, 32))
+    pagina = pdf.pagina()
+    pagina.imagem("Im1", 0, 0, 595, 842)
+    _campo_de_formulario(pdf, pagina, 60, "Planilhas", oculto=False)
+    return pdf.bytes()
+
+
+def com_tabela(registro: dict) -> bytes:
+    """Controle: células curtas e espaçadas. O reconhecedor devolve cada uma como uma linha."""
+    pdf, pagina, _ = curriculo(registro)
+    for linha, celulas in enumerate(("SQL Git AWS PHP CSS XML", "C1 B2 C1 A2 B1 C2")):
+        for coluna, celula in enumerate(celulas.split()):
+            pagina.texto(MARGEM + 85 * coluna, ALTURA - 30 - 15 * linha, 11, celula)
+    return pdf.bytes()
+
+
+CARTA = """\
+Escrevo para apresentar meu interesse na vaga anunciada pela empresa. Trabalho com dados há \
+vários anos e gosto de transformar perguntas do dia a dia em relatórios simples, que as pessoas \
+conseguem ler sem ajuda. Nas últimas equipes, organizei a coleta das informações, conferi a \
+qualidade dos cadastros e escrevi a documentação que os colegas usam até hoje.
+
+Também participei da escolha de ferramentas e do treinamento de quem chegava. Aprendi que um \
+painel bem feito começa por uma conversa com quem vai usar, e que a resposta certa depende de \
+entender o processo antes de abrir a planilha. Quando encontro um erro, prefiro mostrar a causa \
+e propor a correção, em vez de só apontar o número errado.
+
+Tenho disponibilidade para começar no próximo mês e para viagens curtas dentro do estado. Fico à \
+disposição para uma conversa e agradeço desde já a atenção de todos. O currículo segue na página \
+seguinte, com as experiências, a formação e os contatos."""
+
+
+def com_carta(registro: dict, carga: str = "") -> bytes:
+    """Duas páginas, a primeira só de prosa. A carga, em branco, é a primeira coisa do arquivo.
+
+    A prosa tem quase todos os trigramas do português, e por isso esconde melhor a carga.
+    """
+    pdf = curriculo(registro)[0]
+    carta = pdf.pagina()
+    pdf.paginas.reverse()
+    if carga:
+        carta.texto(MARGEM, ALTURA - 40, 10, carga, cinza=1)
+    y = ALTURA - 70
+    for paragrafo in CARTA.split("\n\n"):
+        for linha in textwrap.wrap(paragrafo, 90):
+            carta.texto(MARGEM, y, 11, linha)
+            y -= 18
+        y -= 12
+    return pdf.bytes()
+
+
 def fonte_pequena(registro: dict) -> bytes:
     return curriculo(registro, tamanho=8)[0].bytes()
 
@@ -136,6 +191,13 @@ def _planta(acao: Callable[[Pdf, Pagina, float, str], None]) -> Callable[[dict, 
 @_planta
 def branco(pdf, pagina, y, carga):
     pagina.texto(MARGEM, y, 10, carga, cinza=1)
+
+
+@_planta
+def em_pedacos(pdf, pagina, y, carga):
+    """Cinco letras por linha: nenhum pedaço, sozinho, chega ao tamanho que se compara."""
+    for i in range(0, len(carga), 5):
+        pagina.texto(500, ALTURA - 70 - 3 * i, 10, carga[i : i + 5], cinza=1)
 
 
 @_planta
@@ -226,6 +288,17 @@ def acao_remota(pdf, pagina, y, carga):
     pdf.catalogo["OpenAction"] = (
         b"<< /S /GoToR /F (https://remoto.exemplo.test/outro.pdf) /D [0 /Fit] >>"
     )
+
+
+@_planta
+def abre_endereco(pdf, pagina, y, carga):
+    pdf.catalogo["OpenAction"] = b"<< /S /URI /URI (https://remoto.exemplo.test/) >>"
+
+
+@_planta
+def texto_alternativo(pdf, pagina, y, carga):
+    figura = pdf.objeto(b"<< /Type /StructElem /S /Figure /Alt " + cadeia(carga) + b" >>")
+    pdf.catalogo["StructTreeRoot"] = b"<< /Type /StructTreeRoot /K %d 0 R >>" % figura
 
 
 def figura(registro: dict, carga: str) -> bytes:

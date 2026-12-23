@@ -2,20 +2,40 @@
 
 from __future__ import annotations
 
+import io
 import warnings
 from importlib import metadata
 
+import numpy
+import pikepdf
 import pypdfium2
-from PIL import Image, ImageOps
+from PIL import ExifTags, Image, ImageOps
 
 from . import Rejeitado
-from .inventario import ITENS, inventariar, limitar_memoria, valores_de_campos
+from .inventario import ITENS, inventariar, limitar_memoria, textos_fora_da_camada
 from .reconhecedor import Reconhecedor
 
 RESOLUCAO = 300
 MAXIMO_DE_PAGINAS = 10
 MAXIMO_DE_PONTOS = 20_000_000
 """Por página. A3 a 300 dpi tem 17,4 milhões."""
+
+MAXIMO_DE_CARACTERES = 200_000
+"""No documento inteiro. O mesmo teto da pipe."""
+
+MAXIMO_DE_CAMPOS = 2000
+
+_EXIF_COM_TEXTO = {
+    ExifTags.Base.Artist,
+    ExifTags.Base.Copyright,
+    ExifTags.Base.DocumentName,
+    ExifTags.Base.ImageDescription,
+    ExifTags.Base.XPAuthor,
+    ExifTags.Base.XPComment,
+    ExifTags.Base.XPKeywords,
+    ExifTags.Base.XPSubject,
+    ExifTags.Base.XPTitle,
+}
 
 
 def _versoes() -> dict[str, str]:
@@ -26,50 +46,97 @@ def _versoes() -> dict[str, str]:
     }
 
 
-def _de_pdf(caminho: str) -> tuple[list[dict], dict[str, int]]:
-    limitar_memoria()
-    inventario = inventariar(caminho)
+def _abrir(caminho: str) -> tuple[bytes, int, dict[str, int], list[str]]:
+    """Lê com pikepdf e regrava. Devolve o arquivo regravado, as páginas, o inventário e os campos.
+
+    O PDFium recebe o arquivo regravado, e não o original. Os dois programas consertam um arquivo
+    quebrado de jeitos diferentes, e o inventário descreveria um documento que não é o da página.
+    """
     try:
-        documento = pypdfium2.PdfDocument(caminho)
+        with pikepdf.open(caminho) as pdf:
+            inventario = inventariar(pdf)
+            campos = textos_fora_da_camada(pdf)
+            regravado = io.BytesIO()
+            pdf.save(
+                regravado,
+                compress_streams=False,
+                stream_decode_level=pikepdf.StreamDecodeLevel.none,
+                object_stream_mode=pikepdf.ObjectStreamMode.disable,
+            )
+            return regravado.getvalue(), len(pdf.pages), inventario, campos
+    except pikepdf.PasswordError:
+        raise Rejeitado("ARQUIVO_CIFRADO") from None
+    except pikepdf.PdfError:
+        raise Rejeitado("ARQUIVO_ILEGIVEL") from None
+
+
+def _de_pdf(caminho: str) -> dict:
+    limitar_memoria()
+    dados, quantas, inventario, campos = _abrir(caminho)
+    if quantas > MAXIMO_DE_PAGINAS:
+        raise Rejeitado("PAGINAS_EXCEDIDAS")
+    try:
+        documento = pypdfium2.PdfDocument(dados)
         documento.init_forms()
-        if not 0 < len(documento) <= MAXIMO_DE_PAGINAS:
-            raise Rejeitado("PAGINAS_EXCEDIDAS" if len(documento) else "ARQUIVO_ILEGIVEL")
-        medidas = [documento.get_page_size(i) for i in range(len(documento))]
+        if not quantas or len(documento) != quantas:
+            raise Rejeitado("ARQUIVO_ILEGIVEL")
         escala = RESOLUCAO / 72
-        if any(largura * altura * escala**2 > MAXIMO_DE_PONTOS for largura, altura in medidas):
-            raise Rejeitado("PAGINA_GRANDE_DEMAIS")
+        for i in range(quantas):
+            largura, altura = documento.get_page_size(i)
+            if largura * altura * escala**2 > MAXIMO_DE_PONTOS:
+                raise Rejeitado("PAGINA_GRANDE_DEMAIS")
+        declarados = [p.get_textpage().get_text_range(errors="ignore") for p in documento]
+        caracteres = sum(map(len, [*declarados, *campos]))
+        if caracteres > MAXIMO_DE_CARACTERES or len(campos) > MAXIMO_DE_CAMPOS:
+            raise Rejeitado("TEXTO_EXCEDIDO")
         reconhecedor = Reconhecedor()
-        paginas = []
-        for pagina in documento:
-            declarado = pagina.get_textpage().get_text_range(errors="ignore")
-            imagem = pagina.render(scale=escala, may_draw_forms=True).to_pil()
-            paginas.append({"declarado": declarado, "visto": reconhecedor.linhas(imagem)})
+        vistos = [
+            reconhecedor.linhas(pagina.render(scale=escala, may_draw_forms=True).to_pil())
+            for pagina in documento
+        ]
     except pypdfium2.PdfiumError:
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
-    # O campo de formulário não está na camada de texto. O valor entra na primeira página: a
-    # comparação é por documento, e a posição não importa.
-    if campos := valores_de_campos(caminho):
-        paginas[0]["declarado"] = "\n".join([paginas[0]["declarado"], *campos])
-    return paginas, inventario
+    paginas = [
+        {"declarado": declarado, "visto": visto}
+        for declarado, visto in zip(declarados, vistos, strict=True)
+    ]
+    return {"paginas": paginas, "campos": campos, "inventario": inventario}
 
 
-def _de_imagem(caminho: str) -> tuple[list[dict], dict[str, int]]:
+def _em_oito_bits(imagem: Image.Image) -> Image.Image:
+    """Reescala o cinza de 16 bits. A conversão do Pillow corta em 255, e a página sai branca."""
+    if not imagem.mode.startswith("I"):
+        return imagem
+    return Image.fromarray((numpy.asarray(imagem).astype(numpy.uint32) // 257).astype(numpy.uint8))
+
+
+def _metadados(imagem: Image.Image) -> int:
+    textos = [v for chave, v in imagem.info.items() if isinstance(v, str) or chave == "comment"]
+    return len(textos) + len(_EXIF_COM_TEXTO & set(imagem.getexif()))
+
+
+def _de_imagem(caminho: str) -> dict:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(caminho, formats=("PNG", "JPEG")) as imagem:
                 if imagem.width * imagem.height > MAXIMO_DE_PONTOS:
                     raise Rejeitado("PAGINA_GRANDE_DEMAIS")
-                pagina = ImageOps.exif_transpose(imagem).convert("RGBA")
+                imagem.load()  # o PNG pode trazer texto depois dos pontos
+                metadados = _metadados(imagem)
+                pagina = _em_oito_bits(ImageOps.exif_transpose(imagem)).convert("RGBA")
     except (Image.DecompressionBombError, Image.DecompressionBombWarning):
         raise Rejeitado("PAGINA_GRANDE_DEMAIS") from None
     except (OSError, SyntaxError, ValueError):
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
     fundo = Image.new("RGBA", pagina.size, "white")
     visto = Reconhecedor().linhas(Image.alpha_composite(fundo, pagina))
-    return [{"declarado": "", "visto": visto}], dict.fromkeys(ITENS, 0)
+    return {
+        "paginas": [{"declarado": "", "visto": visto}],
+        "campos": [],
+        "inventario": {**dict.fromkeys(ITENS, 0), "metadado": metadados},
+    }
 
 
 def converter(tipo: str, caminho: str) -> dict:
-    paginas, inventario = {"pdf": _de_pdf, "imagem": _de_imagem}[tipo](caminho)
-    return {"versoes": _versoes(), "paginas": paginas, "inventario": inventario}
+    return {"versoes": _versoes(), **{"pdf": _de_pdf, "imagem": _de_imagem}[tipo](caminho)}
