@@ -1,10 +1,10 @@
 # Estado do projeto
 
-Atualizado em 22/12/2026. Quem trabalha no repositório atualiza este arquivo no fim de cada sessão.
+Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no fim de cada sessão.
 
 ## Fase atual
 
-**Fase 1: levantamento conferido e decisões.** A fase 0 está entregue, menos o aceite de quem responde pelo projeto.
+**Fase 1: levantamento conferido e decisões. Ainda aberta.** Cinco registros de decisão estão escritos, e a escolha do modelo está preparada e pendente. A fase 0 está entregue, menos o aceite de quem responde pelo projeto.
 
 ## O que já entrou
 
@@ -13,30 +13,35 @@ Atualizado em 22/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 0 | Definição, objetivos, especificação, protocolo em rascunho, estrutura de entrega e plano | `docs/01` a `docs/06` |
 | 0 | Esqueleto da pipe, com os sete estágios, extrator por regra e contrato de saída | 40 testes; trabalho `verificar` verde |
 | 0 | Imagem de contêiner validada sem rede, sem privilégio e sem escrita | trabalho `imagem` verde |
-| 1 | Levantamento de ferramentas, ataques, defesas e medidas, com uma passada de conferência nas fontes | [`00-levantamento.md`](00-levantamento.md) |
+| 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
+| 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
+| 1 | Opções de modelo e provedor, com custo e retenção, sem decidir | [`0006`](decisoes/0006-modelo-e-provedor.md) |
+| 1 | Especificação alinhada às decisões. **O código ainda não acompanha**: é da fase 3 | [`03-especificacao.md`](03-especificacao.md) |
+
+A prova da execução do Actions está no pull request desta entrega.
 
 ## Próximo passo
 
-Fechar a fase 1, nesta ordem:
+**Na fase 1**, o que não depende de resposta:
 
-1. **Terminar a conferência do levantamento.** A seção "O que ficou sem verificar" do `00-levantamento.md` lista o que falta. A primeira passada leu as páginas por resumo automático; o que sustenta uma decisão precisa ser lido na fonte inteira. Priorize o que as decisões abaixo usam.
-2. **Escrever um registro de decisão para cada item em aberto** da especificação, em `docs/decisoes/`, com as alternativas, o critério e a fonte:
-   - conversor e reconhecedor de texto;
-   - isolamento do conversor (contêiner comum, gVisor ou microVM);
-   - detector do texto livre, e se um modelo entra nele;
-   - constantes das regras de coerência;
-   - o que fazer com texto que só existe em imagem.
-3. **Preparar, sem decidir, a escolha de modelo e provedor**: as opções, o custo estimado por documento e a política de retenção de cada caminho. Essa escolha é ponto de decisão.
+1. Conferir a licença do dicionário do RapidOCR, a única pendência de licença da decisão 0001.
+2. Ler o que resta do levantamento. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Boa parte do que falta está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`. Liberar cada um depende de quem responde pelo ambiente.
 
-A fase 2 (corpus de medição e linha de base ingênua) pode começar em paralelo no que não depende das decisões: o gerador de PDF e de DOCX sintéticos e as variantes por classe de ataque.
+**Na fase 2**, que já pode começar em paralelo:
+
+1. Gerador de PDF sintético, reproduzível byte a byte, com pelo menos uma variante por classe de ataque.
+2. Casos que as decisões pediram: página em duas colunas, fonte pequena, e-mail e URL, página digitalizada, texto só em imagem, sobreposição de períodos no limite, e negativos difíceis para o detector.
+3. Gerador de DOCX sintético, depois do PDF.
+
+A linha de base ingênua depende do modelo, que está pendente.
 
 ## Decisões pendentes de quem responde pelo projeto
 
-| Decisão | Bloqueia |
-|---|---|
-| Aceitar a definição, o que fica fora do escopo e o modelo de ameaça (`docs/01`, `02` e `03`) | o fechamento da fase 0; nada da fase 1 |
-| Modelo de linguagem e provedor, com a política de retenção | o extrator com modelo (fase 3) |
-| Régua, teto de gasto e regra de parada | a medição (fase 4) |
+| Decisão | Issue | Bloqueia |
+|---|---|---|
+| Modelo, provedor, retenção e piloto pago | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | a linha de base com modelo (fase 2), o fechamento da fase 1 e o extrator com modelo (fase 3) |
+| Aceitar a definição, o escopo e o modelo de ameaça; forma da entrega; classe A5 em H1 | [2](https://github.com/deboracastrodev/safe-doc-intake/issues/2) | o fechamento da fase 0 |
+| Régua, teto de gasto, regra de parada e os pontos em aberto do [protocolo](04-protocolo-de-medicao.md) | ainda sem issue: é da fase 4 | a medição (fase 4) |
 
 ## Configuração do repositório que ainda falta
 
@@ -45,4 +50,4 @@ A fase 2 (corpus de medição e linha de base ingênua) pode começar em paralel
 
 ## Em que ponto a última sessão parou
 
-Fase 0 entregue e publicada. A fase 1 tem o levantamento com uma passada de conferência; nenhum registro de decisão foi escrito.
+Sessão de 23/12/2026: decisões 0001 a 0005 escritas, a 0006 preparada e as issues 1 e 2 abertas. Nenhum código da pipe mudou, nenhum modelo foi chamado e nenhuma medição foi feita. Os números de sondagem nos registros são teste de viabilidade e não entram em resultado.
