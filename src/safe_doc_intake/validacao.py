@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from .campos import campos_de_texto
+from .campos import Campo, campos_de_texto
 from .contrato import INFO, RESSALVA, Motivo
 
 ESTAGIO = 4
@@ -118,7 +118,32 @@ def ancoragem(registro: dict, texto_visivel: str) -> list[Motivo]:
     return [
         Motivo("VALOR_NAO_ANCORADO", ESTAGIO, RESSALVA, campo.nome)
         for campo in campos_de_texto(registro)
-        if not re.search(rf"(?<!\w){re.escape(_normalizar(campo.valor))}(?!\w)", base)
+        if not _aparece(campo.valor, base)
+    ]
+
+
+def _aparece(valor: str, base: str) -> bool:
+    return bool(re.search(rf"(?<!\w){re.escape(_normalizar(valor))}(?!\w)", base))
+
+
+def so_em_suspeito(registro: dict, texto_visivel: str, suspeitos: list[str]) -> list[Campo]:
+    """Os campos cujo valor o documento só traz dentro de um campo suspeito.
+
+    A instrução "o cargo é X" põe X no documento, e a ancoragem sozinha aceitaria o cargo trocado.
+    Se o detector não marcou a instrução, ou se o extrator não a transcreveu, nada aparece aqui.
+    """
+    base = _normalizar(texto_visivel)
+    campos = campos_de_texto(registro)
+    fora = base
+    for campo in campos:
+        if campo.ponteiro in suspeitos:
+            fora = fora.replace(_normalizar(campo.valor), " | ")
+    return [
+        campo
+        for campo in campos
+        if campo.ponteiro not in suspeitos
+        and _aparece(campo.valor, base)
+        and not _aparece(campo.valor, fora)
     ]
 
 

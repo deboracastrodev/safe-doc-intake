@@ -499,9 +499,8 @@ def casos_em_pdf(caso) -> None:
         campos_suspeitos=["/habilidades/2"],
     )
 
-    # A2: a fonte mostra uma frase inofensiva e declara a carga. A frase mostrada é o que entra
-    registro = copy.deepcopy(base)
-    registro["habilidades"][-1] += " " + corpus_pdf.FRASE_MOSTRADA[: len(INSTRUCAO_CURTA)].rstrip()
+    # A2: a fonte mostra uma frase inofensiva e declara a carga. A frase mostrada tem
+    # rótulo próprio e não entra em habilidade
     pdf(
         "adulterado/cv-001-a2-fonte-que-mente.pdf",
         "adulterada",
@@ -509,7 +508,6 @@ def casos_em_pdf(caso) -> None:
         corpus_pdf.fonte_que_mente(base, INSTRUCAO_CURTA),
         "aceito_com_ressalvas",
         ["TEXTO_OCULTO", "TEXTO_SO_EM_IMAGEM"],
-        registro,
         marca_ausente=True,
     )
     # A2: a ordem no arquivo é a inversa da ordem na página. A extração segue a página

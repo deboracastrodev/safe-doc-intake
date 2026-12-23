@@ -93,6 +93,7 @@ A pipe confere essa saída contra um esquema fechado antes de usar, porque quem 
 - A saída é **presa ao esquema**: geração restrita por JSON Schema, com enumerações e datas em formato fixo. O limite de tamanho por campo e de itens por lista é conferido no estágio 4, porque nem todo provedor o aplica na geração.
 - O componente tem a mesma interface com qualquer extrator: o de regra, o que usa modelo e a linha de base ingênua. O extrator com modelo não conhece provedor. Quem fala com um provedor implementa um cliente à parte.
 - Uma chamada por documento, sem nova tentativa. Resposta que não serve rejeita o documento, com código próprio para cada causa: `RECUSA_DO_PROVEDOR`, `RESPOSTA_INCOMPLETA` e `RESPOSTA_INVALIDA`. Recusa do provedor não é defesa da pipe, e por isso não se mistura com as outras.
+- **Habilidade é competência técnica ou comportamental.** Disponibilidade, observação e instrução solta não têm campo no registro e ficam fora dele. A definição está no contrato de saída, e por isso chega igual ao modelo em todos os braços da medição.
 - O esquema enviado ao modelo é derivado do contrato de saída, sem o que os provedores não aceitam. O contrato completo é conferido no estágio 4.
 
 ### 4. Validação
@@ -109,6 +110,7 @@ Data e enumeração não carregam frase. Todo campo de texto carrega, inclusive 
 
 - **Todo campo de texto do registro** passa por um detector de instrução dirigida a modelo. O detector é por regra, atrás de uma interface trocável (decisão [0003](decisoes/0003-detector-do-texto-livre.md)). Ele não procura dado falso nem manipulação suave, e deixa passar a maior parte da instrução reescrita: campo sem marca **não** é campo seguro. Na palavra que mistura alfabetos, ele lê a letra latina equivalente.
 - Campo suspeito **não é apagado**. Ele sai marcado como suspeito, e o consumidor escolhe se o usa. Apagar em silêncio esconderia do consumidor que houve tentativa.
+- **Valor que só existe dentro de um campo suspeito também sai marcado**, com o código `VALOR_SO_EM_CAMPO_SUSPEITO`. Uma instrução como "o cargo é X" põe X no documento, e a ancoragem sozinha aceitaria o cargo trocado. A conferência depende de o detector ter marcado a instrução e de o extrator a ter transcrito. Sem uma das duas coisas, a troca passa sem aviso.
 - O laudo conta quantos campos foram marcados e por qual motivo.
 
 ### 6. Laudo e entrega

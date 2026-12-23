@@ -18,6 +18,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
 | 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 92 documentos, 41 em PDF e 28 em DOCX, refeitos byte a byte no trabalho `verificar` |
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
+| 2 | Conferência humana de 12 documentos contra o gabarito, com quatro correções | `tests/test_gerar_medicao.py` e `tests/test_cenarios.py` |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
 | 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; **nenhum modelo foi chamado** |
 | 3 | Conversor isolado, lançador e comparação das duas visões | trabalho `imagem`: isolamento, limites e o corpus inteiro; `tests/test_lancador.py`; decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) |
@@ -46,6 +47,8 @@ A letra parecida de outro alfabeto, do modelo de ameaça (A3), passava sem sinal
 
 O DOCX deixou de ser rejeitado. O LibreOffice desenha a página numa terceira imagem, o conversor lê o texto direto do XML, e com revisão pendente vale a versão final, com aviso no laudo. Foi decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14); a construção e os limites estão na [0008](decisoes/0008-docx.md). O contrato de saída foi para 0.4. O gerador de medição também produz DOCX.
 
+A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam errados no gerador: a folha torta cortava o fim das linhas, a frase da fonte que mente saía truncada, e a instrução solta (quase branca e em figura) contava como habilidade. A conferência dos cenários adversários achou mais um furo, na pipe: um cargo trocado por instrução passava pela ancoragem. Agora ele sai como `VALOR_SO_EM_CAMPO_SUSPEITO` quando o detector reconhece a instrução. Quando não reconhece, passa sem aviso, e o [protocolo](04-protocolo-de-medicao.md) diz isso.
+
 ## Próximo passo
 
 O reconhecedor passou a ler a folha quase vazia, como a segunda página com uma linha só. Antes ela voltava em branco ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
@@ -53,8 +56,7 @@ O reconhecedor passou a ler a folha quase vazia, como a segunda página com uma 
 O que não depende de chamada paga:
 
 1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: controle de direção do texto e, em DOCX, os defeitos plantados e a fonte que mente.
-2. **Conferência humana (fase 2).** Uma pessoa ainda precisa conferir uma amostra do corpus contra o gabarito.
-3. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
+2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
 
 **Primeira coisa a conferir no piloto:** se o provedor aceita o nosso esquema no modo de saída estruturada. No [ExtractBench](https://arxiv.org/abs/2602.12247), o esquema de currículo, com 31 campos, foi recusado nesse modo por todos os provedores (0 de 42). O nosso é menor, e isso não foi testado.
 
