@@ -30,7 +30,7 @@ O limite de 300 MB descompactados, conferido na entrada do conversor, entrou pel
 
 A linha de base com texto de imagem e os textos ajustados à decisão da issue 2 entraram pelo pull request [7](https://github.com/deboracastrodev/safe-doc-intake/pull/7).
 
-O trabalho `gvisor`, não obrigatório, está no pull request @@PR@@. Ele repete a validação inteira sob a `release-20261221.0`. O que apareceu está na [0002](decisoes/0002-isolamento-do-conversor.md).
+O trabalho `gvisor`, não obrigatório, está no pull request [8](https://github.com/deboracastrodev/safe-doc-intake/pull/8). Ele repete a validação inteira sob a `release-20261221.0`. O que apareceu está na [0002](decisoes/0002-isolamento-do-conversor.md).
 
 ## Próximo passo
 
