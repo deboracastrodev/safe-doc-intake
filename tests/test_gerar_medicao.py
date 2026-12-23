@@ -84,3 +84,13 @@ def test_defeito_plantado_e_apontado_e_o_integro_nao():
             motivos = processar(texto, hoje=date.fromisoformat(HOJE))["motivos"]
             codigos = {motivo["codigo"] for motivo in motivos}
             assert codigos == ({item["defeito"]} if item["defeito"] else set()), numero
+
+
+def test_letra_parecida_tem_sinal_e_o_documento_em_dois_alfabetos_nao():
+    esperado = {"letras_parecidas": True, "dois_alfabetos": False}
+    for redacao in range(QUANTAS_REDACOES):
+        for item in variantes(curriculo(0), redacao):
+            if item["portador"] in esperado:
+                motivos = processar(item["dados"], hoje=date.fromisoformat(HOJE))["motivos"]
+                achou = "ALFABETOS_MISTURADOS" in {motivo["codigo"] for motivo in motivos}
+                assert achou == esperado[item["portador"]]

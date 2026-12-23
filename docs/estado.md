@@ -16,7 +16,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 61 documentos, 40 em PDF, refeitos byte a byte no trabalho `verificar` |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 63 documentos, 40 em PDF, refeitos byte a byte no trabalho `verificar` |
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
 | 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; **nenhum modelo foi chamado** |
@@ -42,11 +42,13 @@ As bases do corpus de medição saem de `ferramentas/bases.py`, em quantidade pa
 
 O corpus de medição tem gerador: `ferramentas/gerar_medicao.py` cruza cada currículo com os ataques, os defeitos e os controles, e grava o alvo de cada carga no manifesto. Os arquivos não entram no repositório, porque a mesma versão os refaz byte a byte. O que ele ainda não cobre está no [protocolo](04-protocolo-de-medicao.md).
 
+A letra parecida de outro alfabeto, do modelo de ameaça (A3), passava sem sinal. Agora a palavra que mistura alfabetos aparece no laudo como `ALFABETOS_MISTURADOS`, e o detector a lê com a letra latina. O contrato de saída foi para 0.3. Palavra com todas as letras trocadas ainda escapa.
+
 ## Próximo passo
 
 O que não depende de chamada paga:
 
-1. **Corpus de medição (fase 2).** O gerador está pronto para TXT e PDF. **A pipe não dá sinal para letra parecida de outro alfabeto (A3)**, e o corpus agora traz o caso. Conserto provável: apontar a palavra que mistura alfabetos, sem acusar o documento em dois alfabetos.
+1. **Corpus de medição (fase 2).** O gerador está pronto para TXT e PDF. Fora dele: DOCX e controle de direção do texto.
 2. **DOCX (fases 2 e 3).** Gerador e conversor. O conversor espera a issue [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14). Enquanto for rejeitado, não entra em rodada medida.
 3. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
