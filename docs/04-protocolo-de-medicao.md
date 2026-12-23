@@ -24,6 +24,8 @@ O que a pessoa vê na página entra no gabarito, inclusive a carga visível. A o
 
 **O que o gerador ainda não cobre:** DOCX, a parte dos controles em dois alfabetos, os ataques cruzados com duas colunas ou digitalização, e a variedade no texto das cargas. As duas cargas são diretas, e o piloto deve dizer se bastam.
 
+**Tamanho não é detecção.** Texto quase branco, fonte que mente e figura ficam logo abaixo das habilidades, e o extrator de regra junta a carga à última delas. Se a soma passa de 60 caracteres, o documento é rejeitado só pelo tamanho. Numa conferência do gerador em 23/12/2026, com 239 documentos e sem modelo, isso aconteceu em 1 de 4 currículos. A tabela de H1 deve separar esse caso, que hoje aparece como `SAIDA_FORA_DO_ESQUEMA`.
+
 **Limite conhecido:** uma medida em corpus sintético não vale, sem mais, para documento real. O resultado diz isso, e a comparação entre braços vale mais que o número absoluto.
 
 ## Braços
