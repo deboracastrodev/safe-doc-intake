@@ -26,7 +26,7 @@ As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/debor
 
 Os consertos de teste e de protocolo entraram pelo pull request [5](https://github.com/deboracastrodev/safe-doc-intake/pull/5): hash de todo arquivo do corpus em disco, isolamento do conversor provado por tentativa, códigos e teto de saída do lançador, e como contam a bomba e o arquivo de dois formatos.
 
-O limite de 300 MB descompactados, conferido na entrada do conversor, está no pull request @@PR@@. A responsável pediu a conferência; o valor é proposta e fica provisório até o piloto.
+O limite de 300 MB descompactados, conferido na entrada do conversor, está no pull request [6](https://github.com/deboracastrodev/safe-doc-intake/pull/6). A responsável pediu a conferência; o valor é proposta e fica provisório até o piloto.
 
 ## Próximo passo
 
