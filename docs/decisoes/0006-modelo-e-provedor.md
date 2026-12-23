@@ -1,11 +1,27 @@
 # 0006. Modelo de linguagem e provedor
 
-**Estado:** PENDENTE. Este arquivo prepara a escolha e não a faz. Quem decide é quem responde pelo projeto, na [issue 1](https://github.com/deboracastrodev/safe-doc-intake/issues/1).
+**Estado:** escolha **provisória**, feita em 23/12/2026 por quem responde pelo projeto, sobre a [issue 1](https://github.com/deboracastrodev/safe-doc-intake/issues/1). A escolha final fica para depois do piloto.
 **Item da especificação:** 2 das decisões em aberto.
 
 > **Viés da fonte.** Este levantamento foi feito por um modelo da Anthropic. A documentação dela foi a única lida quase toda na página oficial, porque a rede da sessão bloqueava os sites da maioria dos outros provedores. Isso faz a opção parecer mais bem fundamentada; não a torna melhor.
 
-## O que precisa ser decidido
+## Decisão provisória
+
+1. **Provedor e modelo:** por enquanto, só a Anthropic, com o **Haiku 5.5** no estágio 3.
+2. **Piloto:** adiado. Acontece antes do congelamento do protocolo.
+3. **Sem conta, sem chave e sem gasto agora.** O extrator é escrito atrás da interface, neutro quanto ao provedor, e testado com respostas gravadas.
+
+**O que isso limita, e o resultado publicado precisa repetir:**
+
+- O resultado valerá para **um modelo só**. Ele não diz como a pipe se sai com outro modelo ou provedor.
+- **A comparação entre provedores fica em aberto.** A escolha não veio de medição, e o Haiku 5.5 não foi comparado com nenhum outro em currículo em português.
+- Resposta gravada prova que o código trata a resposta. **Não prova que o modelo responde assim.** Enquanto não houver chamada real, nada se afirma sobre acurácia, recusa ou custo.
+
+**O que continua sem decisão:** o teto do piloto, a política de retenção para documento real e se um segundo modelo entra na medição.
+
+O restante deste arquivo é a preparação que serviu de base, mantida como foi escrita.
+
+## O que precisava ser decidido
 
 1. O provedor e o modelo, com ou sem um segundo modelo mais forte numa amostra.
 2. A política de retenção aceita para a medição e, em separado, para uso futuro com documento real.

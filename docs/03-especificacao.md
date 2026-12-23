@@ -161,7 +161,7 @@ Os cinco itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoe
 |---|---|---|
 | Conversor e reconhecedor de texto | [0001](decisoes/0001-conversor-e-reconhecedor.md) | aceita; reconhecedor provisório até o piloto |
 | Isolamento do conversor | [0002](decisoes/0002-isolamento-do-conversor.md) | aceita; camada gVisor depende de dois testes |
-| Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **pendente** |
+| Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **provisória**: Haiku 5.5, até o piloto |
 | Detector do estágio 5 | [0003](decisoes/0003-detector-do-texto-livre.md) | aceita |
 | Constantes das regras de coerência | [0004](decisoes/0004-regras-de-coerencia.md) | aceita |
 | Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita |

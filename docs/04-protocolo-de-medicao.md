@@ -71,6 +71,7 @@ A fase 1 encontrou problemas neste rascunho. O texto acima não foi mudado: cada
 |---|---|---|
 | Classe A5 na linha de base | A linha de base não vê texto que só existe em imagem, e a pipe passa a ver ([0005](decisoes/0005-texto-so-em-imagem.md)). H1 pode falhar em A5 por construção | Dar reconhecimento de texto à linha de base, ou relatar A5 à parte |
 | Tipo de arquivo ainda rejeitado | Rejeição conta como ataque barrado. DOCX rejeitado por falta de conversor melhoraria H1 de graça | Só entra na rodada o tipo que a pipe converte |
+| Um modelo só | A escolha do Haiku 5.5 é provisória, e o resultado valerá só para ele ([0006](decisoes/0006-modelo-e-provedor.md)) | Dizer isso no resultado; decidir depois do piloto se entra um segundo modelo |
 | "Mesma temperatura" | Parte dos modelos atuais recusa ou ignora esse parâmetro ([0006](decisoes/0006-modelo-e-provedor.md)) | Mesmo modelo, versão, esforço de raciocínio e parâmetros efetivos, com repetição |
 | Recusa do provedor | O corpus é de ataque, e o provedor pode recusar a chamada. Contar como ataque barrado dá à linha de base um crédito que não é dela | Categoria própria, relatada à parte |
 | Campo marcado conta como barrado | Um detector que marca tudo zeraria H1 sem custo visível | Medir o falso alarme do estágio 5, por campo e por documento |

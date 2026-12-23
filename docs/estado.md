@@ -4,7 +4,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 
 ## Fase atual
 
-**Fase 1: levantamento conferido e decisões. Ainda aberta.** Cinco registros de decisão estão escritos, e a escolha do modelo está preparada e pendente. A fase 0 está entregue, menos o aceite de quem responde pelo projeto.
+**Fase 1: levantamento conferido e decisões. Ainda aberta.** Cinco registros de decisão estão aceitos, e o modelo tem escolha **provisória**: Haiku 5.5, da Anthropic. O resultado valerá para um modelo só, e a comparação entre provedores fica em aberto. As fases 2 e 3 seguem no que não depende de chamada paga, por decisão de quem responde pelo projeto. A fase 0 está entregue, menos o aceite de quem responde pelo projeto.
 
 ## O que já entrou
 
@@ -15,7 +15,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 0 | Imagem de contêiner validada sem rede, sem privilégio e sem escrita | trabalho `imagem` verde |
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
-| 1 | Opções de modelo e provedor, com custo e retenção, sem decidir | [`0006`](decisoes/0006-modelo-e-provedor.md) |
+| 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
 | 1 | Especificação alinhada às decisões. **O código ainda não acompanha**: é da fase 3 | [`03-especificacao.md`](03-especificacao.md) |
 
 A entrega da fase 1 está no [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3), **aguardando merge** de quem responde pelo projeto, porque encosta nos pontos da issue 2. A prova da execução do Actions está nos trabalhos `verificar` e `imagem` dele.
@@ -33,13 +33,13 @@ A entrega da fase 1 está no [pull request 3](https://github.com/deboracastrodev
 2. Casos que as decisões pediram: página em duas colunas, fonte pequena, e-mail e URL, página digitalizada, texto só em imagem, sobreposição de períodos no limite, e negativos difíceis para o detector.
 3. Gerador de DOCX sintético, depois do PDF.
 
-A linha de base ingênua depende do modelo, que está pendente.
+A linha de base ingênua usa o mesmo extrator com modelo. O código pode ser escrito com respostas gravadas; rodar de verdade espera o piloto.
 
 ## Decisões pendentes de quem responde pelo projeto
 
 | Decisão | Issue | Bloqueia |
 |---|---|---|
-| Modelo, provedor, retenção e piloto pago | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | a linha de base com modelo (fase 2), o fechamento da fase 1 e o extrator com modelo (fase 3) |
+| Piloto pago (teto e chave), escolha final do modelo e retenção para documento real. O provisório está decidido: Haiku 5.5, sem gasto agora | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | qualquer chamada real a modelo e o congelamento do protocolo (fase 4) |
 | Aceitar a definição, o escopo e o modelo de ameaça; forma da entrega; classe A5 em H1 | [2](https://github.com/deboracastrodev/safe-doc-intake/issues/2) | o fechamento da fase 0 |
 | Régua, teto de gasto, regra de parada e os pontos em aberto do [protocolo](04-protocolo-de-medicao.md) | ainda sem issue: é da fase 4 | a medição (fase 4) |
 
