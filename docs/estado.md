@@ -50,7 +50,9 @@ O que não depende de chamada paga:
 
 1. **Corpus de medição (fase 2).** O gerador está pronto para TXT e PDF. Fora dele: DOCX e controle de direção do texto.
 2. **DOCX (fases 2 e 3).** Gerador e conversor. O conversor espera a issue [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14). Enquanto for rejeitado, não entra em rodada medida.
-3. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
+3. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
+
+**Primeira coisa a conferir no piloto:** se o provedor aceita o nosso esquema no modo de saída estruturada. No [ExtractBench](https://arxiv.org/abs/2602.12247), o esquema de currículo, com 31 campos, foi recusado nesse modo por todos os provedores (0 de 42). O nosso é menor, e isso não foi testado.
 
 Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes da comparação das visões e o sinal de contraste.
 
