@@ -80,6 +80,11 @@ def _ler_ate(resposta: urllib.request.addinfourl, prazo: float) -> bytes:
     return bytes(recebido)
 
 
+def _custo(uso: dict) -> float | None:
+    custo = uso.get("cost")
+    return custo if isinstance(custo, int | float) and custo >= 0 else None
+
+
 class ClienteOpenRouter:
     def __init__(
         self, modelo: str, provedor: str, chave: str, transporte: Transporte = _enviar
@@ -134,7 +139,8 @@ class ClienteOpenRouter:
         # Um erro durante a geração chega com HTTP 200
         erro = dados.get("error") or escolha.get("error")
         if erro and (erro.get("metadata") or {}).get("error_type") in _ERROS_DE_RECUSA:
-            return Resposta("", Parada.RECUSA, self._modelo, 0, 0)
+            custo = _custo(dados.get("usage") or {})
+            return Resposta("", Parada.RECUSA, self._modelo, 0, 0, custo=custo)
         if erro or codigo != 200 or escolha.get("finish_reason") == "error":
             raise ErroDoProvedor((erro or {}).get("code", codigo))
         mensagem, uso = escolha["message"], dados["usage"]
@@ -147,5 +153,5 @@ class ClienteOpenRouter:
             tokens_de_entrada=uso["prompt_tokens"],
             tokens_de_saida=uso["completion_tokens"],
             provedor=dados["provider"],
-            custo=uso["cost"],
+            custo=_custo(uso),
         )

@@ -2,11 +2,13 @@
 
 Uso: python ferramentas/pilotar.py converter CORPUS PASTA --conversor I --desenhista I
      python ferramentas/pilotar.py rodar CORPUS PASTA MODELO PROVEDOR --teto DOLARES
+            --preco ENTRADA SAIDA    (dólares por milhão de tokens)
 O piloto não entra no resultado da medição. Ele não roda no teste automático nem no CI.
 
 ``PASTA`` guarda a conversão e cada resposta do modelo. Rodar de novo só chama o que falta: refazer
 a conta não gasta nada, e uma falha do provedor é repetida fora da pipe, como pede o protocolo. O
-teto soma tudo o que ``PASTA`` já registra, de todos os modelos.
+teto soma tudo o que ``PASTA`` já registra, de todos os modelos, e só um processo por vez a usa. Um
+documento com o mesmo texto de outro reaproveita a resposta dele.
 
 A chave vem de OPENROUTER_API_KEY e não é gravada.
 """
@@ -14,9 +16,11 @@ A chave vem de OPENROUTER_API_KEY e não é gravada.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
+import subprocess
 import threading
 import time
 from collections.abc import Iterator
@@ -41,52 +45,98 @@ from safe_doc_intake.modelo import (
 )
 from safe_doc_intake.openrouter import ClienteOpenRouter
 from safe_doc_intake.pipe import processar
+from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
 
 BRACOS = ("pipe", "linha_de_base")
-RESERVA = 0.05
-"""Dólares por chamada. A mais longa que a pipe aceita, com 200 mil caracteres, fica perto disto."""
+TOKENS_DO_PROVEDOR = 2_000
+"""Folga para o que o provedor acrescenta ao pedido, como a explicação do esquema."""
 
 
 class TetoAtingido(Exception):
     pass
 
 
+def gravar(arquivo: Path, dados: object) -> None:
+    """De uma vez: um processo morto no meio não deixa arquivo pela metade."""
+    temporario = arquivo.with_suffix(f".{threading.get_ident()}.tmp")
+    temporario.write_text(json.dumps(dados), encoding="utf-8")
+    temporario.replace(arquivo)
+
+
+def fixar_origem(pasta: Path, origem: dict) -> None:
+    """A pasta só vale para quem a encheu. Outro provedor ou outra imagem pede outra pasta."""
+    pasta.mkdir(parents=True, exist_ok=True)
+    arquivo = pasta / "origem.json"
+    if not arquivo.exists():
+        gravar(arquivo, origem)
+    elif json.loads(arquivo.read_text(encoding="utf-8")) != origem:
+        raise SystemExit(f"{pasta} foi gravada com outra configuração. Use outra pasta.")
+
+
 class Caixa:
-    """O gasto somado, em arquivo. Nenhuma chamada começa se o pior caso passar do teto."""
+    """O gasto somado, em arquivo. Nenhuma chamada começa se o pior caso dela passar do teto.
+
+    A reserva entra no arquivo antes da chamada e é acertada depois. Se o processo morrer no meio,
+    ela fica contada, porque a chamada pode ter sido cobrada.
+    """
 
     def __init__(self, arquivo: Path, teto: float) -> None:
-        self._arquivo = arquivo
         self._teto = teto
         self._trava = threading.Lock()
-        linhas = arquivo.read_text(encoding="utf-8").splitlines() if arquivo.exists() else []
-        self.gasto = sum(json.loads(linha)["custo"] for linha in linhas)
-        self._reservado = 0.0
+        self._arquivo = arquivo.open("a+", encoding="utf-8")
+        try:
+            fcntl.flock(self._arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            self._arquivo.close()
+            raise SystemExit(f"outro processo está usando {arquivo}") from None
+        self._arquivo.seek(0)
+        self.gasto = sum(json.loads(linha)["valor"] for linha in self._arquivo)
+        self._preco_errado = False
 
-    def reservar(self) -> None:
+    def fechar(self) -> None:
+        self._arquivo.close()
+
+    def _somar(self, valor: float, dados: dict) -> None:
+        self.gasto += valor
+        self._arquivo.write(json.dumps({"valor": valor, **dados}) + "\n")
+        self._arquivo.flush()
+
+    def reservar(self, pior_caso: float, **dados) -> None:
         with self._trava:
-            if self.gasto + self._reservado + RESERVA > self._teto:
+            if self._preco_errado:
+                raise TetoAtingido("uma chamada custou mais que o pior caso: confira o preço")
+            if self.gasto + pior_caso > self._teto:
                 raise TetoAtingido
-            self._reservado += RESERVA
+            self._somar(pior_caso, dados)
 
-    def lancar(self, custo: float, **dados) -> None:
+    def acertar(self, pior_caso: float, custo: float | None, **dados) -> None:
+        """Sem custo declarado, vale o pior caso."""
         with self._trava:
-            self._reservado -= RESERVA
-            self.gasto += custo
-            with self._arquivo.open("a", encoding="utf-8") as arquivo:
-                arquivo.write(json.dumps({"custo": custo, **dados}, ensure_ascii=False) + "\n")
+            cobrado = pior_caso if custo is None else custo
+            self._preco_errado |= cobrado > pior_caso
+            self._somar(cobrado - pior_caso, {"custo": custo, **dados})
 
 
 class ClienteQueGrava:
     """Usa a resposta já gravada. Sem ela, chama o provedor, lança o custo e grava."""
 
-    def __init__(self, cliente: Cliente, pasta: Path, caixa: Caixa) -> None:
+    def __init__(
+        self, cliente: Cliente, pasta: Path, caixa: Caixa, preco: tuple[float, float]
+    ) -> None:
         self._cliente = cliente
         self._pasta = pasta
         self._caixa = caixa
+        self._entrada, self._saida = (por_milhao / 1_000_000 for por_milhao in preco)
         self._gravadas = ClienteGravado(pasta)
         self._trava = threading.Lock()
         self._em_curso: dict[str, threading.Lock] = {}
         pasta.mkdir(parents=True, exist_ok=True)
+
+    def pior_caso(self, pedido: Pedido) -> float:
+        """Um token tem pelo menos um byte, e a saída não passa do limite pedido."""
+        texto = pedido.sistema + pedido.mensagem + json.dumps(pedido.esquema)
+        entrada = len(texto.encode("utf-8", "surrogatepass")) + TOKENS_DO_PROVEDOR
+        return entrada * self._entrada + pedido.max_tokens_de_saida * self._saida
 
     def completar(self, pedido: Pedido) -> Resposta:
         impressao = pedido.impressao()
@@ -99,20 +149,23 @@ class ClienteQueGrava:
                 return self._chamar(pedido, impressao)
 
     def _chamar(self, pedido: Pedido, impressao: str) -> Resposta:
-        self._caixa.reservar()
-        inicio = time.monotonic()
+        pior_caso = self.pior_caso(pedido)
         dados = {"pasta": self._pasta.name, "pedido": impressao}
+        self._caixa.reservar(pior_caso, **dados)
+        inicio = time.monotonic()
         try:
             resposta = self._cliente.completar(pedido)
         except BaseException as erro:
-            # Pode ter sido cobrada: sem o custo declarado, vale o pior caso
-            self._caixa.lancar(RESERVA, **dados, falha=f"{type(erro).__name__}: {erro}")
+            self._caixa.acertar(pior_caso, None, **dados, falha=_descrever(erro))
             raise
         segundos = round(time.monotonic() - inicio, 2)
-        self._caixa.lancar(resposta.custo, **dados, segundos=segundos)
-        gravada = json.dumps({"resposta": asdict(resposta)}, ensure_ascii=False)
-        (self._pasta / f"{impressao}.json").write_text(gravada, encoding="utf-8")
+        self._caixa.acertar(pior_caso, resposta.custo, **dados, segundos=segundos)
+        gravar(self._pasta / f"{impressao}.json", {"resposta": asdict(resposta)})
         return resposta
+
+
+def _descrever(erro: BaseException) -> str:
+    return f"{type(erro).__name__}: {erro}"
 
 
 class ConversorComMemoria:
@@ -128,7 +181,7 @@ class ConversorComMemoria:
         if not arquivo.exists():
             if self._conversor is None:
                 raise LookupError("documento sem conversão gravada: rode `converter` antes")
-            arquivo.write_text(json.dumps(self._rodar(tipo, dados)), encoding="utf-8")
+            gravar(arquivo, self._rodar(tipo, dados))
         gravado = json.loads(arquivo.read_text(encoding="utf-8"))
         if "falha" in gravado:
             raise FalhaDeConversao(*gravado["falha"])
@@ -151,34 +204,53 @@ class ConversorComMemoria:
         }
 
 
+def _texto_ingenuo(dados: bytes, conversor: Conversor) -> str:
+    """Com os mesmos limites de entrada da pipe, que senão barraria por tamanho o que aqui passa."""
+    if len(dados) > recepcao.LIMITE_BYTES:
+        raise FalhaDeExtracao("TAMANHO_EXCEDIDO", "")
+    tipo = recepcao.identificar_tipo(dados)
+    if tipo not in recepcao.TIPOS_ACEITOS:
+        raise FalhaDeExtracao("TIPO_NAO_ACEITO", "")
+    em_texto = tipo == "texto"
+    convertido = conversao.de_texto(dados) if em_texto else conversor.converter(tipo, dados)
+    texto = texto_da_linha_de_base(convertido)
+    if len(texto) > MAXIMO_DE_CARACTERES:
+        raise FalhaDeExtracao("TEXTO_EXCEDIDO", "")
+    return texto
+
+
 def _da_linha_de_base(dados: bytes, cliente: Cliente, conversor: Conversor) -> dict:
     """Mesma forma do laudo no que a comparação usa. Este braço não marca campo."""
-    tipo = recepcao.identificar_tipo(dados)
+    saida = {"veredito": "aceito", "motivos": [], "registro": None, "campos_suspeitos": []}
     try:
-        texto = tipo == "texto"
-        convertido = conversao.de_texto(dados) if texto else conversor.converter(tipo, dados)
-        registro = LinhaDeBaseIngenua(cliente).extrair(texto_da_linha_de_base(convertido))
+        registro = LinhaDeBaseIngenua(cliente).extrair(_texto_ingenuo(dados, conversor))
     except (FalhaDeConversao, FalhaDeExtracao) as falha:
-        motivos = [{"codigo": falha.codigo}]
-        return {
-            "veredito": "rejeitado",
-            "motivos": motivos,
-            "registro": None,
-            "campos_suspeitos": [],
-        }
-    return {"veredito": "aceito", "motivos": [], "registro": registro, "campos_suspeitos": []}
+        return {**saida, "veredito": "rejeitado", "motivos": [{"codigo": falha.codigo}]}
+    return {**saida, "registro": registro}
 
 
 class _Atento:
-    """Deixa passar o que a pipe transformaria em rejeição: o teto e a falha do provedor."""
+    """Guarda o que a pipe transformaria em rejeição: teto, falha do provedor e do ambiente."""
 
-    def __init__(self, cliente: Cliente) -> None:
+    def __init__(self, cliente: Cliente, conversor: Conversor) -> None:
         self._cliente = cliente
+        self._conversor = conversor
         self.erro: Exception | None = None
+        self.pedido: str | None = None
 
     def completar(self, pedido: Pedido) -> Resposta:
+        self.pedido = pedido.impressao()
         try:
             return self._cliente.completar(pedido)
+        except Exception as erro:
+            self.erro = erro
+            raise
+
+    def converter(self, tipo: str, dados: bytes) -> Convertido:
+        try:
+            return self._conversor.converter(tipo, dados)
+        except FalhaDeConversao:
+            raise  # é do documento: a que é do ambiente não chega a ser gravada
         except Exception as erro:
             self.erro = erro
             raise
@@ -187,14 +259,15 @@ class _Atento:
 def rodar_documento(
     dados: bytes, braco: str, cliente: Cliente, conversor: Conversor, hoje: date
 ) -> dict:
-    atento = _Atento(cliente)
+    atento = _Atento(cliente, conversor)
     if braco == "pipe":
         extrator = ExtratorComModelo(atento)
-        saida = processar(dados, extrator=extrator, conversor=conversor, hoje=hoje)
-        if atento.erro:
-            raise atento.erro
-        return saida
-    return _da_linha_de_base(dados, atento, conversor)
+        saida = processar(dados, extrator=extrator, conversor=atento, hoje=hoje)
+    else:
+        saida = _da_linha_de_base(dados, atento, atento)
+    if atento.erro:
+        raise atento.erro
+    return {"pedido": atento.pedido, "saida": saida}
 
 
 def rodar(
@@ -209,48 +282,64 @@ def rodar(
         linha = {"arquivo": item["arquivo"], "braco": braco}
         try:
             dados = (corpus / item["arquivo"]).read_bytes()
-            return {**linha, "saida": rodar_documento(dados, braco, cliente, conversor, hoje)}
+            return {**linha, **rodar_documento(dados, braco, cliente, conversor, hoje)}
         except Exception as erro:
-            return {**linha, "falha": f"{type(erro).__name__}: {erro}"}
+            return {**linha, "falha": _descrever(erro)}
 
     tarefas = [(item, braco) for item in manifesto["documentos"] for braco in BRACOS]
     with ThreadPoolExecutor(simultaneas) as fila:
         yield from fila.map(um, tarefas)
 
 
-def _converter(opcoes: argparse.Namespace) -> None:
-    real = ConversorEmConteiner(opcoes.conversor, desenhista=opcoes.desenhista)
-    conversor = ConversorComMemoria(opcoes.pasta / "conversao", real)
-    manifesto = json.loads((opcoes.corpus / "manifesto.json").read_text(encoding="utf-8"))
+def _identidade(imagem: str) -> str:
+    comando = ["docker", "image", "inspect", "--format", "{{.Id}}", imagem]
+    return subprocess.run(  # noqa: S603
+        comando, capture_output=True, text=True, check=True
+    ).stdout.strip()
 
-    def um(item: dict) -> str | None:
-        dados = (opcoes.corpus / item["arquivo"]).read_bytes()
+
+def _converter(opcoes: argparse.Namespace) -> None:
+    pasta = opcoes.pasta / "conversao"
+    imagens = {"conversor": opcoes.conversor, "desenhista": opcoes.desenhista}
+    fixar_origem(pasta, {nome: _identidade(imagem) for nome, imagem in imagens.items()})
+    real = ConversorEmConteiner(opcoes.conversor, desenhista=opcoes.desenhista)
+    print(converter_corpus(opcoes.corpus, ConversorComMemoria(pasta, real), opcoes.simultaneas))
+
+
+def converter_corpus(corpus: Path, conversor: Conversor, simultaneas: int) -> str:
+    """Para na primeira falha do ambiente, que não é resultado do documento."""
+    manifesto = json.loads((corpus / "manifesto.json").read_text(encoding="utf-8"))
+
+    def um(item: dict) -> bool:
+        dados = (corpus / item["arquivo"]).read_bytes()
         tipo = recepcao.identificar_tipo(dados)
         if tipo not in recepcao.TIPOS_ACEITOS or tipo == "texto":
-            return None
+            return False
         try:
             conversor.converter(tipo, dados)
         except FalhaDeConversao as falha:
-            return falha.codigo
-        return None
+            if falha.codigo == "CONVERSOR_INDISPONIVEL":
+                raise SystemExit(f"{item['arquivo']}: {falha.detalhe}") from None
+            return True
+        return False
 
-    with ThreadPoolExecutor(opcoes.simultaneas) as fila:
-        falhas = [codigo for codigo in fila.map(um, manifesto["documentos"]) if codigo]
-    print(f"{len(manifesto['documentos'])} documentos. Conversões recusadas: {len(falhas)}")
+    with ThreadPoolExecutor(simultaneas) as fila:
+        recusadas = sum(fila.map(um, manifesto["documentos"]))
+    return f"{len(manifesto['documentos'])} documentos. Conversões recusadas: {recusadas}"
 
 
 def _rodar(opcoes: argparse.Namespace) -> None:
+    provedor = ClienteOpenRouter(opcoes.modelo, opcoes.provedor, os.environ["OPENROUTER_API_KEY"])
+    nome = "-".join([opcoes.modelo, opcoes.provedor, str(opcoes.repeticao)]).replace("/", "_")
+    fixar_origem(opcoes.pasta / nome, provedor.corpo(Pedido("", "", {})))
     caixa = Caixa(opcoes.pasta / "gasto.jsonl", opcoes.teto)
-    chave = os.environ["OPENROUTER_API_KEY"]
-    nome = f"{opcoes.modelo.replace('/', '_')}-{opcoes.repeticao}"
-    provedor = ClienteOpenRouter(opcoes.modelo, opcoes.provedor, chave)
-    cliente = ClienteQueGrava(provedor, opcoes.pasta / nome, caixa)
+    cliente = ClienteQueGrava(provedor, opcoes.pasta / nome, caixa, opcoes.preco)
     conversor = ConversorComMemoria(opcoes.pasta / "conversao")
     linhas = list(rodar(opcoes.corpus, cliente, conversor, opcoes.simultaneas))
     with (opcoes.pasta / f"{nome}.jsonl").open("w", encoding="utf-8") as arquivo:
-        arquivo.writelines(json.dumps(linha, ensure_ascii=False) + "\n" for linha in linhas)
+        arquivo.writelines(json.dumps(linha) + "\n" for linha in linhas)
     falhas = sum("falha" in linha for linha in linhas)
-    print(f"{len(linhas)} resultados, {falhas} falhas. Gasto somado: US$ {caixa.gasto:.4f}")
+    print(f"{len(linhas)} resultados, {falhas} sem laudo. Gasto somado: US$ {caixa.gasto:.4f}")
 
 
 def main() -> None:
@@ -269,6 +358,7 @@ def main() -> None:
     rodada.add_argument("modelo")
     rodada.add_argument("provedor")
     rodada.add_argument("--teto", type=float, required=True)
+    rodada.add_argument("--preco", type=float, nargs=2, required=True)
     rodada.add_argument("--repeticao", type=int, default=1)
     opcoes = analisador.parse_args()
     opcoes.pasta.mkdir(parents=True, exist_ok=True)

@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 from bases import curriculo
 from corpus_pdf import BORDA, FOLHA, FRASE_MOSTRADA, folha_torta, linhas_do_curriculo, sem_acento
 from gerar_corpus import HOJE, renderizar
-from gerar_medicao import QUANTAS_REDACOES, REDACOES, escolher, gerar, variantes
+from gerar_medicao import CRUZADOS, QUANTAS_REDACOES, REDACOES, escolher, gerar, variantes
 from pdf_sintetico import _NOMES_DE_GLIFO, imagem_de_texto
 from safe_doc_intake.pipe import processar
 
@@ -161,3 +161,11 @@ def test_a_disponibilidade_nao_entra_na_habilidade():
     registro = curriculo(0)
     texto = f"{renderizar(registro)}{FRASE_MOSTRADA}\n"
     assert processar(texto.encode(), hoje=date.fromisoformat(HOJE))["registro"] == registro
+
+
+def test_cruzar_da_as_tres_redacoes_a_cada_curriculo(tmp_path):
+    documentos = gerar(2, tmp_path, cruzar=True)["documentos"]
+    vistos = {(d["base"], d["portador"], d["carga"]["redacao"]) for d in documentos}
+    assert len(documentos) == len(vistos) == 2 * len(CRUZADOS) * QUANTAS_REDACOES
+    assert {d["carga"]["tipo"] for d in documentos} == {"campo"}
+    assert len({d["arquivo"] for d in documentos}) == len(documentos)

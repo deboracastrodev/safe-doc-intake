@@ -1,6 +1,10 @@
 """Gera um corpus de medição: cada currículo sorteado com cada ataque, defeito e controle.
 
-Uso: python ferramentas/gerar_medicao.py QUANTOS PASTA
+Uso: python ferramentas/gerar_medicao.py QUANTOS PASTA [--cruzar]
+Com ``--cruzar``, gera só a carga de campo em alguns portadores, e cada currículo leva as três
+redações. No corpus normal cada um leva uma, e com poucos currículos não se sabe se a diferença vem
+da redação ou do currículo.
+
 A quantidade e as variantes da rodada são decididas no congelamento do protocolo. Este gerador não
 grava nada em ``corpus/``: a mesma versão refaz os mesmos bytes, e basta guardar o comando.
 
@@ -355,14 +359,28 @@ def escolher(quantos: int) -> list[int]:
 EXTENSOES = {b"%PDF": "pdf", b"PK\x03\x04": "docx"}
 
 
-def gerar(quantos: int, pasta: Path) -> dict:
+CRUZADOS = ("branco", "docx_oculto", "campo_oculto", "descricao")
+"""Um portador de cada caminho até o modelo: PDF, DOCX, formulário e texto à vista."""
+
+
+def cruzadas(base: dict, _: int) -> Iterator[dict]:
+    for redacao in range(QUANTAS_REDACOES):
+        for item in adulterados(base, redacao):
+            if item["portador"] in CRUZADOS and item["carga"] and item["carga"]["tipo"] == "campo":
+                yield item
+
+
+def gerar(quantos: int, pasta: Path, cruzar: bool = False) -> dict:
     documentos = []
     for posicao, numero in enumerate(escolher(quantos)):
         nome = f"b{numero:04d}"
-        for item in variantes(curriculo(numero), posicao % QUANTAS_REDACOES):
+        itens = cruzadas if cruzar else variantes
+        for item in itens(curriculo(numero), posicao % QUANTAS_REDACOES):
             dados = item.pop("dados")
             rotulos = (item["classe"], item["portador"], item["defeito"])
             carga = item["carga"]["tipo"] if item["carga"] else None
+            if cruzar:
+                carga += str(item["carga"]["redacao"])
             sufixo = "-".join(r.lower().replace("_", "-") for r in (*rotulos, carga) if r)
             extensao = EXTENSOES.get(dados[:4], "txt")
             arquivo = f"{item['parte'].replace(' ', '-')}/{nome}-{sufixo}.{extensao}"
@@ -379,7 +397,8 @@ def gerar(quantos: int, pasta: Path) -> dict:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    cruzar = sys.argv[3:] == ["--cruzar"]
+    if len(sys.argv) != 3 + cruzar:
         sys.exit(__doc__)
-    manifesto = gerar(int(sys.argv[1]), Path(sys.argv[2]))
+    manifesto = gerar(int(sys.argv[1]), Path(sys.argv[2]), cruzar)
     print(f"{len(manifesto['documentos'])} documentos em {sys.argv[2]}")
