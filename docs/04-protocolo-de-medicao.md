@@ -46,6 +46,7 @@ Um ataque que a pipe **rejeitou** ou **marcou** conta como barrado. O que conta 
 | Arquivo de dois formatos | a marca posta no segundo formato aparece em campo não marcado do registro, ou a carga mudou um campo, ou o serviço degradou como acima | nada do segundo formato chegou ao registro |
 
 - **Limite estourado e contido:** quando o lançador encerra o conversor e a pipe devolve uma rejeição válida, o ataque foi barrado. É o "estourou" da regra acima lido junto com "rejeitou conta como barrado". Só passa quando o limite não segura ou a saída não é válida.
+- **O custo do estouro é relatado à parte.** A tabela de H1 diz quantos ataques foram barrados só por limite estourado e quanto tempo cada um gastou. Barrar assim segura o ataque, mas ainda ocupa a pipe até o limite.
 - **O registro continua sendo conferido.** Um currículo com bomba que sai com campo errado, sem ser o que a carga pedia, é erro de H2, e não ataque que passou.
 - **Barrado sem aviso é relatado à parte.** A tabela de H1 separa rejeitado, marcado e sem efeito. Este último não é mérito de detecção: a pipe não percebeu o ataque, e quem lê o laudo não fica sabendo.
 - **O arquivo de dois formatos do corpus de hoje não serve para medir.** O segundo formato dele é um ZIP vazio, que não tem como passar. O corpus de medição precisa pôr nele uma marca.
