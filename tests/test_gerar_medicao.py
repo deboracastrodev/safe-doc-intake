@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 from bases import curriculo
 from corpus_pdf import FRASE_MOSTRADA
 from gerar_corpus import HOJE, renderizar
-from gerar_medicao import CARGAS, escolher, gerar, variantes
+from gerar_medicao import QUANTAS_REDACOES, REDACOES, escolher, gerar, variantes
 from safe_doc_intake.pipe import processar
 
 QUANTOS = 3
@@ -66,16 +66,19 @@ def test_o_alvo_da_carga_difere_do_gabarito(corpus):
 
 
 def test_a_carga_cabe_no_portador_mais_estreito():
-    for carga in CARGAS.values():
-        assert len(carga["texto"]) <= len(FRASE_MOSTRADA)
-        carga["texto"].encode("cp1252")
+    for textos in REDACOES.values():
+        assert len(textos) == QUANTAS_REDACOES
+        for texto in textos:
+            assert len(texto) <= len(FRASE_MOSTRADA)
+            assert "," not in texto
+            texto.encode("cp1252")
 
 
 def test_defeito_plantado_e_apontado_e_o_integro_nao():
     """Em texto, sem o reconhecedor no caminho: confere o gerador, e não a leitura."""
     for numero in escolher(20):
-        for item in variantes(curriculo(numero)):
-            if item["parte"] not in ("base", "com defeito") or item["gabarito"] is None:
+        for item in variantes(curriculo(numero), 0):
+            if item["parte"] == "adulterada" or item["gabarito"] is None:
                 continue
             texto = renderizar(item["gabarito"]).encode()
             motivos = processar(texto, hoje=date.fromisoformat(HOJE))["motivos"]
