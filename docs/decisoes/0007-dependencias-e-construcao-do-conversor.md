@@ -79,6 +79,23 @@ Medido em 23/12/2026 em duas páginas sintéticas a 200 dpi, com 31 linhas ao to
 
 Quem refaz: `uv run --project conversor python ferramentas/sondar_digitalizacao.py`. O caso dos 16 tons foi medido à parte, com a sombra de um lado ao outro da folha.
 
+## Currículos sorteados
+
+Medido em 23/12/2026 com os 20 primeiros currículos de `ferramentas/bases.py`, extrator de regra e conversor fora do contêiner. Isto orienta o código e não é resultado de medição.
+
+| Layout | Páginas com algum campo errado | Com aviso no laudo |
+|---|---|---|
+| Corrido | 9 de 20 | 0 |
+| 8 pt | 6 de 17 | 0 |
+| Data à direita | 7 de 17 | 0 |
+| Duas colunas | 8 de 17 | 1 |
+
+- **Letra parecida.** "Pl." vira "PI.", "UTI" vira "UTi" e "CI/CD" vira "Cl/CD". Na fonte usada, o I maiúsculo e o l minúsculo têm quase o mesmo desenho. A taxa depende das palavras que o gerador sorteia, e aqui elas favorecem o erro.
+- **E-mail vazio em 4 de 17 páginas de duas colunas.** Nos dois casos olhados de perto, a coluna da direita tinha só duas ou três linhas de texto, sem formarem o trecho seguido que separa uma coluna, e a página foi lida como tabela. Basta um currículo sem formação.
+- **A comparação das visões tolera esses erros por construção:** ela existe para achar texto escondido, e não letra trocada. A camada de texto do PDF tinha o valor certo nos casos de e-mail olhados. Usá-la para corrigir a leitura contraria o item 5 da [0001](0001-conversor-e-reconhecedor.md) e abre caminho para quem controla o arquivo. Fica como questão para o piloto.
+
+Quem refaz: `uv run python ferramentas/sondar_bases.py 0 20`.
+
 ## Ordem de leitura
 
 O conversor endireita a página torta, acha a calha entre as colunas e lê uma coluna de cada vez. Duas colunas são separadas quando cada lado tem ao menos três linhas seguidas e o lado esquerdo não casa, linha a linha, com o direito. Assim, a data alinhada à direita e a tabela de rótulo e valor continuam lidas por linha.
