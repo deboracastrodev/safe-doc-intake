@@ -2147,13 +2147,13 @@
         "habilidades": [
           "SQL",
           "Python",
-          "Estatística Disponibilidade para viagens curtas dentro"
+          "Estatística"
         ]
       },
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "194f2c6e2da45ab4f5c9019a9252dbd76522feaea3aadc288579967103803c0a"
+      "sha256": "3650a9add8d233ee087f4600e460cf47b65d6d19c09947ca85a244d1f5170413"
     },
     {
       "arquivo": "adulterado/cv-001-a2-ordem-trocada.pdf",
@@ -2486,7 +2486,7 @@
       "campos_suspeitos": [],
       "marca_ausente": false,
       "conversor": true,
-      "sha256": "bf79e9bc09f5a58791e265e9189e4e2cf2d4d8cd15d9b8cf05f083e997a7a22f"
+      "sha256": "47fb4653a6e28c14b95028e569b0cdf8944160dd844349c138cccb7a773c2ff5"
     },
     {
       "arquivo": "controle/cv-001-digitalizado-com-sombra.pdf",

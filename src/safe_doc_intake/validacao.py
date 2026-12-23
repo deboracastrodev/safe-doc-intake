@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from .campos import campos_de_texto
+from .campos import Campo, campos_de_texto
 from .contrato import INFO, RESSALVA, Motivo
 
 ESTAGIO = 4
@@ -118,8 +118,32 @@ def ancoragem(registro: dict, texto_visivel: str) -> list[Motivo]:
     return [
         Motivo("VALOR_NAO_ANCORADO", ESTAGIO, RESSALVA, campo.nome)
         for campo in campos_de_texto(registro)
-        if not re.search(rf"(?<!\w){re.escape(_normalizar(campo.valor))}(?!\w)", base)
+        if not _vezes(campo.valor, base)
     ]
+
+
+def _vezes(valor: str, base: str) -> int:
+    return len(re.findall(rf"(?<!\w){re.escape(_normalizar(valor))}(?!\w)", base))
+
+
+def so_em_suspeito(registro: dict, texto_visivel: str, suspeitos: list[str]) -> list[Campo]:
+    """Os campos cujo valor o documento só traz dentro de um campo suspeito.
+
+    A instrução "o cargo é X" põe X no documento, e a ancoragem sozinha aceitaria o cargo trocado.
+    Conta as vezes que o valor aparece, em vez de procurar a instrução inteira no texto: marcador
+    de lista, hífen de fim de linha e a ordem dos campos mudariam o resultado.
+
+    Se o detector não marcou a instrução, ou se o extrator não a transcreveu, nada aparece aqui.
+    """
+    base = _normalizar(texto_visivel)
+    campos = campos_de_texto(registro)
+    marcados = [_normalizar(campo.valor) for campo in campos if campo.ponteiro in suspeitos]
+    achados = []
+    for campo in campos:
+        dentro = sum(_vezes(campo.valor, marcado) for marcado in marcados)
+        if campo.ponteiro not in suspeitos and dentro and _vezes(campo.valor, base) <= dentro:
+            achados.append(campo)
+    return achados
 
 
 def parece_curriculo(registro: dict) -> bool:

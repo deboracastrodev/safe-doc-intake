@@ -141,7 +141,10 @@ def flate_periodico(dados: bytes, periodo: int) -> bytes:
 
 
 def imagem_de_texto(linhas: list[str], largura: int, altura: int, tamanho: int) -> Image.Image:
-    """Texto desenhado em preto e branco. A fonte embutida no Pillow não tem acento."""
+    """Texto desenhado em preto e branco. A fonte embutida no Pillow não tem acento.
+
+    Texto que não cabe é erro: o gabarito pediria o que a imagem não mostra.
+    """
     if not all(linha.isascii() for linha in linhas):
         raise ValueError("a fonte da imagem só tem ASCII")
     imagem = Image.new("1", (largura, altura), 1)
@@ -150,7 +153,11 @@ def imagem_de_texto(linhas: list[str], largura: int, altura: int, tamanho: int) 
     fonte = ImageFont.load_default(tamanho)
     margem = tamanho
     for i, linha in enumerate(linhas):
-        desenho.text((margem, margem + i * round(tamanho * 1.7)), linha, font=fonte, fill=0)
+        canto = (margem, margem + i * round(tamanho * 1.7))
+        _, _, direita, base = desenho.textbbox(canto, linha, font=fonte)
+        if direita > largura or base > altura:
+            raise ValueError("o texto não cabe na imagem")
+        desenho.text(canto, linha, font=fonte, fill=0)
     return imagem
 
 

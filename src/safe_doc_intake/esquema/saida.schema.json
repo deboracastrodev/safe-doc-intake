@@ -134,6 +134,7 @@
           }
         },
         "habilidades": {
+          "description": "Competências técnicas ou comportamentais. Disponibilidade, observação e texto que não descreve competência ficam de fora.",
           "type": "array",
           "maxItems": 60,
           "items": { "type": "string", "maxLength": 60 }

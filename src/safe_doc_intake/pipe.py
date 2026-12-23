@@ -227,6 +227,9 @@ def processar(
 
     # 5. Inspeção de todo campo de texto
     marcados, suspeitos = inspecao.inspecionar(registro)
+    for campo in validacao.so_em_suspeito(registro, visivel, suspeitos):
+        marcados.append(Motivo("VALOR_SO_EM_CAMPO_SUSPEITO", 5, RESSALVA, campo.nome))
+        suspeitos.append(campo.ponteiro)
     sinais["campos_suspeitos"] = len(suspeitos)
     motivos += marcados
 

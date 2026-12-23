@@ -65,6 +65,9 @@ _LISTAS = {
 }
 """Seção do documento, lista do registro e o rótulo que abre um item novo."""
 
+_SEM_CAMPO = ("disponibilidade",)
+"""Rótulo que encerra as habilidades e não tem lugar no registro."""
+
 _ROTULOS = {
     None: ("nome", "email", "habilidades"),
     "experiencia": ("empresa", "cargo", "inicio", "fim", "descricao", "habilidades"),
@@ -90,11 +93,13 @@ class ExtratorPorRegra:
             if _chave(limpa) in _LISTAS:
                 secao, aberto = _chave(limpa), None
                 continue
-            campos = {k: v for k, v in _campos(limpa).items() if k in _ROTULOS[secao]}
+            # Só depois das habilidades: na descrição, "alta disponibilidade: 99,9%" é texto
+            rotulos = _ROTULOS[secao] + (_SEM_CAMPO if aberto == "habilidades" else ())
+            campos = {k: v for k, v in _campos(limpa).items() if k in rotulos}
             for chave, valor in campos.items():
                 if chave == "habilidades":
                     habilidades = valor
-                else:
+                elif chave not in _SEM_CAMPO:
                     self._guardar(registro, secao, chave, valor)
                 aberto = chave
             if campos:

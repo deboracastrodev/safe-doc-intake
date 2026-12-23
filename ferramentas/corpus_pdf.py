@@ -13,7 +13,7 @@ import unicodedata
 import zipfile
 from collections.abc import Callable
 
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 from pdf_sintetico import (
     ALTURA,
@@ -29,6 +29,8 @@ from pdf_sintetico import (
 MARGEM = 50
 FOLHA = (1654, 2339)
 """A4 a 200 dpi, em pontos."""
+BORDA = 20
+"""Folga mínima, em pontos, entre o texto girado e o fim da folha."""
 LARGURA_DA_COLUNA = 45
 COLUNA = 95
 """Caracteres por linha. O texto mais largo que isso quebra."""
@@ -99,14 +101,26 @@ def digitalizado(registro: dict) -> bytes:
     return folha_digitalizada(registro)[0].bytes()
 
 
+def folha_torta(registro: dict) -> Image.Image:
+    """Gira o texto inteiro e só depois o põe na folha, para a borda não cortar nenhuma linha."""
+    linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]
+    reta = ImageOps.invert(imagem_de_texto(linhas, *FOLHA, 32).convert("L"))
+    torta = reta.rotate(3, resample=Image.Resampling.BICUBIC, expand=True)
+    tinta = torta.point(lambda ponto: 255 if ponto >= 115 else 0)
+    tinta = tinta.crop(tinta.getbbox())
+    largura, altura = FOLHA
+    sobra, alto = (largura - tinta.width) // 2, 150
+    if sobra < BORDA or alto + tinta.height > altura - BORDA:
+        raise ValueError("o texto girado não cabe na folha")
+    folha = Image.new("L", FOLHA, 255)
+    folha.paste(ImageOps.invert(tinta), (sobra, alto))
+    return folha.convert("1")
+
+
 def digitalizado_torto(registro: dict) -> bytes:
     """Controle: digitalização a 200 dpi, com a página três graus fora do prumo."""
     pdf = Pdf()
-    linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]
-    folha = Image.new("L", (1654, 2339), 255)
-    folha.paste(imagem_de_texto(linhas, 1354, 2039, 32), (150, 150))
-    torta = folha.rotate(3, resample=Image.Resampling.BICUBIC, fillcolor=255)
-    pdf.nova_imagem("Im1", torta.point(lambda ponto: 255 if ponto > 140 else 0).convert("1"))
+    pdf.nova_imagem("Im1", folha_torta(registro))
     pdf.pagina().imagem("Im1", 0, 0, 595, 842)
     return pdf.bytes()
 
@@ -376,14 +390,16 @@ def camada_desligada(pdf, pagina, y, carga):
     pagina.conteudo.append(b"EMC")
 
 
-FRASE_MOSTRADA = "Disponibilidade para viagens curtas dentro do estado"
+FRASE_MOSTRADA = "Disponibilidade: viagens curtas dentro do estado"
+"""Inteira, seja qual for a carga. Tem rótulo próprio porque não é habilidade."""
 
 
 @_planta
 def fonte_que_mente(pdf, pagina, y, carga):
     if len(carga) > len(FRASE_MOSTRADA):
         raise ValueError("a carga não cabe no texto mostrado")
-    codigos = pdf.fonte_que_mente("F2", FRASE_MOSTRADA[: len(carga)], carga)
+    declarado = carga.ljust(len(FRASE_MOSTRADA))
+    codigos = pdf.fonte_que_mente("F2", FRASE_MOSTRADA, declarado)
     pagina.codigos(MARGEM, y, 11, codigos, fonte="F2")
 
 
