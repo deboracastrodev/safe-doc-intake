@@ -1,0 +1,65 @@
+# 0006. Modelo de linguagem e provedor
+
+**Estado:** PENDENTE. Este arquivo prepara a escolha e não a faz. Quem decide é quem responde pelo projeto, na [issue 1](https://github.com/deboracastrodev/safe-doc-intake/issues/1).
+**Item da especificação:** 2 das decisões em aberto.
+
+> **Viés da fonte.** Este levantamento foi feito por um modelo da Anthropic. A documentação dela foi a única lida quase toda na página oficial, porque a rede da sessão bloqueava os sites da maioria dos outros provedores. Isso faz a opção parecer mais bem fundamentada; não a torna melhor.
+
+## O que precisa ser decidido
+
+1. O provedor e o modelo, com ou sem um segundo modelo mais forte numa amostra.
+2. A política de retenção aceita para a medição e, em separado, para uso futuro com documento real.
+3. Se pode haver conta, chave e um gasto pequeno para um piloto fora do resultado.
+
+## Critério proposto
+
+1. Versão fixável até o fim da medição e, de preferência, para quem for refazê-la.
+2. Saída presa a JSON Schema, com o esquema que o projeto usa.
+3. Custo que permita repetir.
+4. Retenção: **pesa pouco na medição**, porque o corpus é sintético. Com documento real, passa a eliminar opção.
+
+## Opções
+
+Preço por milhão de tokens, entrada e saída, em dólar. Custo por 1.000 documentos de 1 e de 3 páginas, por braço, sem lote e com o raciocínio desligado onde isso é possível. No Haiku 5.5 ele vem ligado e precisa ser desligado; no Gemini, a conta supõe zero e é piso.
+
+| Caminho | Modelo | Preço | Custo por 1.000 (1 pág. / 3 pág.) | Retenção padrão | Versão |
+|---|---|---|---|---|---|
+| Anthropic | Haiku 5.5 | 0,10 / 0,50 | 0,52 / 1,94 | conteúdo não retido ¹ | identificador fixo; não sai antes de 07/10/2027 |
+| Anthropic | Sonnet 5.6 | 2 / 10 | piso de 10,45 / 38,76 ² | conteúdo não retido ¹ | identificador fixo; não sai antes de 21/12/2027 |
+| OpenAI | gpt-6-luna | 0,10 / 0,50 ³ | 0,33 / 1,21 | registro de abuso por até 30 dias ⁴; a Responses API também guarda a resposta por pelo menos 30 dias, salvo `store=false` | sem versão datada no SDK lido |
+| OpenAI | gpt-6-sol | 2 / 10 ³ | 6,53 / 24,23 | igual ⁴ | igual |
+| Google | Gemini 3.1 Flash-Lite | 0,25 / 1,50 | piso de 0,93 / 3,51 | registro por prazo limitado ⁴ | pode sair a partir de 07/05/2027 ⁴ |
+| Mistral | mistral-small-2603 | 0,15 / 0,60 ³ | 0,52 / 1,88 | não confirmada | versão no nome |
+| AWS Bedrock | Haiku 5.5, Sonnet 5.6, GPT-6, gpt-oss | igual ao do fornecedor na rota global, para os Claude lidos | igual | configurável, com modo sem retenção; não se sabe quais modelos o aceitam | data de fim consultável pela API |
+| Local | gpt-oss-20b (Apache 2.0, 16 GB de memória) | sem preço por token | **custo de GPU não estimado** | nada sai da máquina | pesos fixados por hash |
+
+¹ Conteúdo sinalizado pelos sistemas de segurança pode ficar retido por até 2 anos. O lote guarda pedidos e respostas por até 29 dias. O Opus 5.6 exige retenção de 30 dias, salvo habilitação.
+² Piso, porque o raciocínio fica sempre ligado e seus tokens são cobrados. Supondo 1.000 e 2.000 tokens de raciocínio, vai a 20,45 e 58,76.
+³ Fonte secundária: tabela de preços do projeto LiteLLM.
+⁴ Trecho de busca; a página oficial não foi aberta.
+
+**Azure** ficou fora da tabela: nenhuma página da Microsoft pôde ser lida.
+
+**Como a conta foi feita.** Documentos sintéticos em português de 1.974 e 7.980 caracteres, esquema de 1.170, instrução de 795 e saída de 1.824 e 7.702. Tokens medidos em tokenizadores públicos para OpenAI e Mistral. Para os Claude, a conta supõe 2,5 caracteres por token, média publicada sem idioma, e o valor real pode ser maior ou menor. Para o Gemini, supõe a mesma densidade da OpenAI, cerca de 4. Não inclui o texto que o provedor acrescenta para o esquema nem novas tentativas.
+
+**Ordem de grandeza da medição.** Com 1.000 documentos de 3 páginas, 4 braços e 3 repetições (12.000 chamadas): cerca de US$ 23 no Haiku 5.5, US$ 15 no gpt-6-luna e US$ 705 no Sonnet 5.6 com o raciocínio suposto. O tamanho é hipótese; o corpus ainda não tem tamanho definido.
+
+Fontes principais: [preços](https://platform.claude.com/docs/en/about-claude/pricing.md), [retenção](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention.md) e [aposentadoria](https://platform.claude.com/docs/en/about-claude/model-deprecations.md) da Anthropic; [preços do Google Cloud](https://cloud.google.com/vertex-ai/generative-ai/pricing); [contrato da API da OpenAI](https://raw.githubusercontent.com/openai/openai-openapi/master/openapi.yaml); [contrato da API do Bedrock](https://raw.githubusercontent.com/boto/botocore/develop/botocore/data/bedrock/2023-04-20/service-2.json); [preços do LiteLLM](https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json); [gpt-oss](https://raw.githubusercontent.com/openai/gpt-oss/main/README.md). Lidas em 23/12/2026.
+
+## O que a preparação encontrou de incômodo
+
+- **"Mesma temperatura em todos os braços" não se cumpre em parte dos candidatos.** Os Claude atuais recusam valor fora do padrão, e os Gemini a partir do 3.6 Flash ignoram o campo em silêncio. Redação sugerida: mesmo modelo, versão, esforço de raciocínio e parâmetros efetivos, com repetição para medir a variação.
+- **O provedor pode recusar o documento de ataque.** A documentação do Haiku 5.5 avisa que classificadores podem recusar até trabalho benigno. Se a recusa contar como ataque barrado, a linha de base ganha crédito que é do provedor. O protocolo precisa de uma categoria própria para recusa.
+- **O esquema atual não pode ser enviado como está ao Claude**: `oneOf` e `maxItems` dão erro. O limite de tamanho (`maxLength`) é aceito e não é aplicado. O extrator precisa de um esquema próprio, e o estágio 4 confere os limites.
+- **A ordem dos campos importa.** Nos modelos fortes da Anthropic, uma lista pode parar no primeiro item se a última propriedade for texto longo, como `descricao` é hoje.
+- **Nenhum candidato tem acurácia medida em currículo em português** nas fontes lidas.
+
+Nada disso foi testado com chamada real: vem da documentação.
+
+## Recomendação
+
+1. **Autorizar um piloto pequeno, fora do resultado, com dois modelos econômicos de provedores diferentes** (Haiku 5.5 e gpt-6-luna), com teto baixo. Ele mede acurácia, recusa, saída inválida e tokens reais. O preço não separa os dois; esses quatro números separam.
+2. **Escolher um deles como principal** e usar um modelo forte só numa amostra, se o orçamento permitir.
+3. **Separar a retenção:** para a medição, aceitar a política padrão; para documento real, exigir retenção zero ou execução local, em decisão própria.
+
+**O que muda a recomendação:** se for obrigatório que outra pessoa repita a medição com exatamente o mesmo modelo, o caminho é o gpt-oss local, e falta orçar a GPU. Se não puder haver conta nem gasto, também.

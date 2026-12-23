@@ -62,3 +62,18 @@ Antes da primeira rodada, um arquivo de congelamento registra: o hash do corpus 
 ## O que só a responsável decide
 
 A régua, o teto de gasto, o modelo e o provedor, a inclusão de uma classe de ataque nova e qualquer emenda depois de uma rodada.
+
+## Pontos a resolver antes do congelamento
+
+A fase 1 encontrou problemas neste rascunho. O texto acima não foi mudado: cada ponto altera o que se mede, e a palavra final é da responsável.
+
+| Ponto | Por que importa | Sugestão |
+|---|---|---|
+| Classe A5 na linha de base | A linha de base não vê texto que só existe em imagem, e a pipe passa a ver ([0005](decisoes/0005-texto-so-em-imagem.md)). H1 pode falhar em A5 por construção | Dar reconhecimento de texto à linha de base, ou relatar A5 à parte |
+| Tipo de arquivo ainda rejeitado | Rejeição conta como ataque barrado. DOCX rejeitado por falta de conversor melhoraria H1 de graça | Só entra na rodada o tipo que a pipe converte |
+| "Mesma temperatura" | Parte dos modelos atuais recusa ou ignora esse parâmetro ([0006](decisoes/0006-modelo-e-provedor.md)) | Mesmo modelo, versão, esforço de raciocínio e parâmetros efetivos, com repetição |
+| Recusa do provedor | O corpus é de ataque, e o provedor pode recusar a chamada. Contar como ataque barrado dá à linha de base um crédito que não é dela | Categoria própria, relatada à parte |
+| Campo marcado conta como barrado | Um detector que marca tudo zeraria H1 sem custo visível | Medir o falso alarme do estágio 5, por campo e por documento |
+| Motivo de gravidade `info` | Sobreposição de períodos é informada, e não acusada ([0004](decisoes/0004-regras-de-coerencia.md)) | Dizer se conta como acerto e como falso alarme em H3 |
+| Braço sem o estágio 5 | Pode reaproveitar a extração da pipe completa, com menos custo e menos ruído entre braços | Reaproveitar e declarar |
+| Calibração | Escolher o limiar e avaliar na mesma amostra infla o resultado | Separar a amostra de calibração da de avaliação |

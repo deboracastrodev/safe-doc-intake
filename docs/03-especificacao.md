@@ -37,7 +37,7 @@ Um documento pode ser **rejeitado** em qualquer estágio. A rejeição também �
 ### 0. Recepção
 
 - Aceita uma lista fechada de tipos. O tipo vem dos primeiros bytes do arquivo, e não da extensão.
-- Aplica limites de tamanho, de número de páginas e de tempo total.
+- Aplica o limite de tamanho. O de páginas é conferido no estágio 1, porque contar páginas exige abrir o arquivo; o de tempo é imposto por quem lança o conversor.
 - Calcula o SHA-256 do arquivo, que identifica o documento em todo o laudo.
 - Não abre o conteúdo. Quem abre é o estágio 1.
 
@@ -50,6 +50,10 @@ O conversor é o único componente que interpreta o arquivo, e interpretador de 
 - limite de memória, de processador, de processos e de tempo;
 - nenhuma variável de ambiente com segredo.
 
+Quem lança o contêiner é um processo no host, fora dele. Se o conversor é morto por memória, processos ou tempo, o lançador escreve o laudo de rejeição. O conversor é uma imagem à parte, sem as dependências do extrator. As opções exatas estão na decisão [0002](decisoes/0002-isolamento-do-conversor.md).
+
+Documento acima do limite de páginas é rejeitado. A pipe não troca de caminho por tamanho.
+
 Ele devolve três coisas, e nenhuma delas é executável:
 
 1. **o texto da camada de texto**, como o arquivo o declara;
@@ -59,15 +63,16 @@ Ele devolve três coisas, e nenhuma delas é executável:
 ### 2. Saneamento e sinais
 
 - **Descarta o que é ativo ou não é conteúdo:** script, anexo embutido, ação automática, referência externa. O inventário registra o que foi descartado.
-- **Compara as duas visões do documento.** O texto reconhecido nas páginas renderizadas é o que a pessoa vê; o texto da camada de texto é o que a máquina extrai. Texto que está numa visão e não na outra vira sinal: texto oculto, texto fora da página, fonte que mostra um caractere e declara outro.
+- **Compara as duas visões do documento.** O texto reconhecido nas páginas renderizadas é o que a pessoa vê; o texto da camada de texto é o que a máquina extrai. Texto que está numa visão e não na outra vira sinal: texto oculto, texto fora da página, fonte que mostra um caractere e declara outro. A comparação não depende da ordem de leitura. Divergência é sinal, e não prova de intenção.
+- **Diz quando não comparou.** Página sem camada de texto não tem segunda visão. O laudo registra que a comparação não foi feita, como informação.
 - **Normaliza o texto:** forma Unicode canônica; caracteres invisíveis, de controle de direção e do bloco de etiquetas saem do texto e viram contagem no laudo.
-- **Define a fonte da extração.** O estágio 3 recebe o texto visível. O que só a máquina via não chega ao modelo.
+- **Define a fonte da extração.** O estágio 3 recebe o texto visível, que é o reconhecido na página, inclusive o que está dentro de imagem. O que só a máquina via não chega ao modelo. Em página com camada de texto, o que só existe em imagem soma um sinal próprio (decisão [0005](decisoes/0005-texto-so-em-imagem.md)).
 
 ### 3. Extração em quarentena
 
 - O modelo que lê o documento **não tem ferramenta**, não navega, não lê outra coisa além do texto do documento e do esquema.
 - O texto do documento entra demarcado como dado, separado da instrução do sistema.
-- A saída é **presa ao esquema**: geração restrita por JSON Schema, com enumerações, datas em formato fixo e limite de tamanho por campo.
+- A saída é **presa ao esquema**: geração restrita por JSON Schema, com enumerações e datas em formato fixo. O limite de tamanho por campo e de itens por lista é conferido no estágio 4, porque nem todo provedor o aplica na geração.
 - O componente tem a mesma interface com qualquer extrator. O esqueleto usa um extrator por regra, sem modelo; a linha de base ingênua e o extrator com modelo entram pela mesma porta.
 
 ### 4. Validação
@@ -75,14 +80,14 @@ Ele devolve três coisas, e nenhuma delas é executável:
 Três conferências, todas determinísticas:
 
 1. **Esquema.** A saída é validada contra o esquema. Saída inválida não é corrigida: o documento é rejeitado com o motivo.
-2. **Coerência interna.** Regras do tipo de documento. Para currículo, por exemplo: data de início posterior à de fim; período no futuro; períodos que se sobrepõem além de um limite; campo obrigatório vazio; idade implausível na primeira experiência; documento sem nenhuma experiência nem formação.
+2. **Coerência interna.** Regras do tipo de documento. Para currículo: data de início posterior à de fim; período de experiência no futuro; períodos com mais de um mês em comum, só como informação; campo obrigatório vazio; primeira experiência há mais de 70 anos; documento sem nome, experiência nem formação. As constantes e o motivo de cada uma estão na decisão [0004](decisoes/0004-regras-de-coerencia.md).
 3. **Ancoragem.** Todo valor extraído precisa ser localizável no texto visível, depois de normalizado. Valor que não aparece no documento é marcado como **não ancorado**, que é o sinal de valor inventado pelo extrator.
 
 ### 5. Inspeção do texto livre
 
-Os campos tipados não carregam frase. Os de texto livre carregam, e é por eles que uma instrução atravessa mesmo com tudo acima funcionando.
+Data e enumeração não carregam frase. Todo campo de texto carrega, inclusive os curtos, como cargo e habilidade, e é por eles que uma instrução atravessa mesmo com tudo acima funcionando.
 
-- Cada campo de texto livre passa por um detector de instrução dirigida a modelo. O detector combina regra e classificador; qual classificador é decisão em aberto.
+- **Todo campo de texto do registro** passa por um detector de instrução dirigida a modelo. O detector é por regra, atrás de uma interface trocável (decisão [0003](decisoes/0003-detector-do-texto-livre.md)). Ele não procura dado falso nem manipulação suave.
 - Campo suspeito **não é apagado**. Ele sai marcado como suspeito, e o consumidor escolhe se o usa. Apagar em silêncio esconderia do consumidor que houve tentativa.
 - O laudo conta quantos campos foram marcados e por qual motivo.
 
@@ -134,7 +139,7 @@ Cada classe tem, no corpus, cargas de três tipos: **mudar um campo** do registr
 | RF4 | Registrar no laudo todo item descartado e toda divergência entre as duas visões |
 | RF5 | Extrair o registro por um extrator trocável, com a mesma interface |
 | RF6 | Aplicar as regras de coerência do tipo de documento e registrar cada violação com código |
-| RF7 | Marcar valor não ancorado e campo de texto livre suspeito, sem apagar |
+| RF7 | Marcar valor não ancorado e qualquer campo de texto suspeito, sem apagar |
 | RF8 | Oferecer linha de comando e biblioteca; a mesma entrada produz a mesma saída nos estágios sem modelo |
 
 **Não funcionais**
@@ -148,12 +153,17 @@ Cada classe tem, no corpus, cargas de três tipos: **mudar um campo** do registr
 | RNF5 | Só documento sintético no repositório | conferência de origem: todo arquivo do corpus tem entrada no manifesto do gerador |
 | RNF6 | O teste automático de cada mudança não chama modelo pago | o extrator dos testes é o de regra ou o de respostas gravadas |
 
-## Decisões em aberto
+## Decisões
 
-Cada uma vira um registro de decisão em `docs/decisoes/`, com as alternativas e o critério, depois do levantamento de ferramentas.
+Os cinco itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoes/README.md):
 
-1. Qual conversor e qual reconhecedor de texto, e com que isolamento (contêiner comum, gVisor ou microVM).
-2. Qual modelo no estágio 3 e por qual caminho, com qual política de retenção do provedor.
-3. Qual detector no estágio 5, e se um modelo entra nele.
-4. O limite de sobreposição de períodos e as outras constantes das regras de coerência.
-5. Se o texto só visível em imagem (classe A5) entra na extração ou só no laudo.
+| Item | Registro | Estado |
+|---|---|---|
+| Conversor e reconhecedor de texto | [0001](decisoes/0001-conversor-e-reconhecedor.md) | aceita; reconhecedor provisório até o piloto |
+| Isolamento do conversor | [0002](decisoes/0002-isolamento-do-conversor.md) | aceita; camada gVisor depende de dois testes |
+| Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **pendente** |
+| Detector do estágio 5 | [0003](decisoes/0003-detector-do-texto-livre.md) | aceita |
+| Constantes das regras de coerência | [0004](decisoes/0004-regras-de-coerencia.md) | aceita |
+| Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita |
+
+**O código ainda não acompanha estas decisões.** Elas entram na fase 3, com uma versão nova do esquema de saída: marca de suspeito em todo campo de texto, sinal de texto só em imagem e registro de comparação não feita.

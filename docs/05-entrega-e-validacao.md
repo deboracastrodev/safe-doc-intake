@@ -53,4 +53,5 @@ Disparo manual, nunca automático. Recebe o braço, o corpus e o teto de gasto; 
 
 - As ações do GitHub estão fixadas por versão, e não por hash de commit. Fixar por hash é tarefa da fase seguinte.
 - O teste de isolamento prova como a imagem é executada no fluxo. Quem roda a imagem de outro jeito precisa repetir as mesmas opções; elas estão no `README`.
-- No esqueleto, o contêiner é a pipe inteira. Quando o conversor de PDF existir, ele vira um contêiner à parte, e o teste de isolamento passa a valer para ele.
+- No esqueleto, o contêiner é a pipe inteira. Quando o conversor de PDF existir, ele vira um contêiner à parte, e o teste de isolamento passa a valer para ele. A entrega passa então a ter duas imagens e um lançador no host, chamado pela linha de comando (decisão [0002](decisoes/0002-isolamento-do-conversor.md)).
+- O teste de rede aceita qualquer erro de conexão, até o de um host sem rota, e o de escrita usa `/tmp`. Os dois mudam junto com o conversor, na fase 3.
