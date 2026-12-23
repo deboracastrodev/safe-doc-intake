@@ -72,6 +72,7 @@ Medido em 23/12/2026, com a `release-20261221.0` e `--directfs=false`, numa máq
 - **O conversor real funciona, em tempo aceitável.** Um PDF levou 7,4 s e um digitalizado, 7,6 s. No runtime comum, a mesma ordem de grandeza.
 - **O gVisor ignora o `nodev` da pasta temporária.** Um dispositivo criado ali, com root e a capacidade `MKNOD`, abriu. No piso, o conversor não tem nenhuma das duas coisas, e a validação prova que ele não consegue criar dispositivo.
 - **O relógio de processador de dentro do gVisor não serve para conferir o limite.** Com meio processador, ele contou 0,86, e o host mediu 0,5. A validação passou a medir do host.
+- **Cerca de 1% das partidas falha.** O processo do gVisor some entre o "criar" e o "iniciar" do Docker 29.10.1, com vários contêineres partindo juntos: 6 de 785 na versão fixada, 7 na `20261130.0` e 10 na `20261223.0`. No runtime comum, 0 de 785. Tirar a rede do `runsc` não resolveu. A causa no gVisor não foi achada. A pipe responde `CONVERSOR_INDISPONIVEL`, que é falha de infraestrutura, e não do documento. A validação repete essa partida uma vez e imprime quantas repetiu; a pipe não repete. Quem usa gVisor precisa repetir do lado de fora.
 - **Ao passar do limite de processos, o contêiner inteiro termina**, como na sondagem.
 
 A versão sobe à mão, com a soma nova, no `ci.yml`. A `release-20261207.2` e as seguintes apertam os filtros de chamadas de sistema do systrap, e por isso a escolhida é mais nova que o mínimo exigido acima.

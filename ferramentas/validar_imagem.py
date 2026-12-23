@@ -22,7 +22,14 @@ from datetime import date
 from pathlib import Path
 
 from safe_doc_intake.contrato import erros_de_esquema
-from safe_doc_intake.lancador import ConversorEmConteiner, Limites, montagem, opcoes_de_isolamento
+from safe_doc_intake.conversao import Convertido, FalhaDeConversao
+from safe_doc_intake.lancador import (
+    CODIGOS_DO_DOCKER,
+    ConversorEmConteiner,
+    Limites,
+    montagem,
+    opcoes_de_isolamento,
+)
 from safe_doc_intake.modelo import texto_da_linha_de_base
 from safe_doc_intake.pipe import processar
 
@@ -107,8 +114,37 @@ def docker(*argumentos: str) -> subprocess.CompletedProcess:
     )
 
 
+partidas_repetidas: list[str] = []
+"""Uma por contêiner que o gVisor não iniciou. O total sai no fim, mesmo com tudo aprovado."""
+
+
 def _rodar(opcoes: list[str], programa: str, imagem: str, codigo: str):
-    return docker("run", *opcoes, f"--entrypoint={programa}", imagem, "-c", codigo)
+    comando = ("run", *opcoes, f"--entrypoint={programa}", imagem, "-c", codigo)
+    execucao = docker(*comando)
+    if "--runtime" in opcoes and execucao.returncode in CODIGOS_DO_DOCKER:
+        partidas_repetidas.append("sonda")
+        execucao = docker(*comando)
+    return execucao
+
+
+class ConversorSobGvisor(ConversorEmConteiner):
+    """Repete uma vez a partida que falhou. Ver a decisão 0002: o processo do gVisor às vezes some
+    antes de o contêiner iniciar. É falha de infraestrutura, e a pipe já a separa das outras.
+    """
+
+    def converter(self, tipo: str, dados: bytes) -> Convertido:
+        try:
+            return super().converter(tipo, dados)
+        except FalhaDeConversao as erro:
+            if erro.codigo != "CONVERSOR_INDISPONIVEL":
+                raise
+            partidas_repetidas.append("conversor")
+            return super().converter(tipo, dados)
+
+
+def _conversor(imagem: str, runtime: str | None, limites: Limites | None = None):
+    classe = ConversorSobGvisor if runtime else ConversorEmConteiner
+    return classe(imagem, limites=limites, runtime=runtime)
 
 
 def _sondar(opcoes: list[str], programa: str, imagem: str) -> dict:
@@ -256,7 +292,7 @@ def conferir_limites(imagem: str, runtime: str | None) -> list[str]:
         ("tempo", replace(Limites(), segundos=2)),
         ("memória", replace(Limites(), memoria="100m")),
     ):
-        conversor = ConversorEmConteiner(imagem, limites=limites, runtime=runtime)
+        conversor = _conversor(imagem, runtime, limites)
         saida = processar(dados, conversor=conversor, hoje=HOJE)
         codigos = [m["codigo"] for m in saida["motivos"]]
         if codigos != ["CONVERSAO_INTERROMPIDA"] or erros_de_esquema(saida):
@@ -332,7 +368,7 @@ def main() -> int:
     falhas += conferir_opcoes_aceitas(opcoes.conversor, opcoes.runtime)
     falhas += conferir_processos_e_processador(opcoes.conversor, opcoes.runtime)
     falhas += conferir_limites(opcoes.conversor, opcoes.runtime)
-    conversor = ConversorEmConteiner(opcoes.conversor, runtime=opcoes.runtime)
+    conversor = _conversor(opcoes.conversor, opcoes.runtime)
     falhas += conferir_linha_de_base(conversor)
     with ThreadPoolExecutor(max(2, (os.cpu_count() or 2) // 2)) as fila:
         partes = fila.map(
@@ -342,6 +378,8 @@ def main() -> int:
 
     for falha in falhas:
         print(f"FALHA  {falha}")
+    if partidas_repetidas:
+        print(f"Partidas repetidas sob gVisor: {len(partidas_repetidas)}")
     print(f"{len(MANIFESTO['documentos'])} documentos.", "Reprovado" if falhas else "Aprovado")
     return 1 if falhas else 0
 

@@ -6,6 +6,8 @@ não tem a proteção (decisão 0002).
 
 from __future__ import annotations
 
+import os
+import select
 import shutil
 import subprocess
 import tempfile
@@ -18,7 +20,7 @@ from pathlib import Path
 from .conversao import Convertido, FalhaDeConversao, ler_saida_do_conversor
 
 _MAXIMO_DE_SAIDA = 16 * 1024 * 1024
-_CODIGOS_DO_DOCKER = {125, 126, 127}
+CODIGOS_DO_DOCKER = {125, 126, 127}
 """O Docker os usa quando falta a imagem, o runtime ou o comando. O conversor não os usa, mas um
 conversor tomado pode imitá-los."""
 
@@ -35,6 +37,23 @@ class Limites:
     processadores: str = "2"
     processos: int = 128
     pasta_temporaria: str = "64m"
+
+
+def _ler_ate(teto: int, descritor: int) -> bytes:
+    """Lê até o fim ou até o teto, sem ficar bloqueado mais que um segundo por vez.
+
+    Um sinal que chega logo antes de uma leitura bloqueante não a interrompe, e o Python só o
+    trataria quando ela acabasse. A espera curta devolve o controle a ele.
+    """
+    lido = bytearray()
+    while len(lido) < teto:
+        if not select.select([descritor], [], [], 1)[0]:
+            continue
+        pedaco = os.read(descritor, min(1 << 16, teto - len(lido)))
+        if not pedaco:
+            break
+        lido += pedaco
+    return bytes(lido)
 
 
 def montagem(documento: Path) -> str:
@@ -116,7 +135,7 @@ class ConversorEmConteiner:
             )
             relogio.start()
             # Um conversor tomado pode escrever sem parar: a leitura tem teto
-            saida = processo.stdout.read(_MAXIMO_DE_SAIDA + 1)
+            saida = _ler_ate(_MAXIMO_DE_SAIDA + 1, processo.stdout.fileno())
             if len(saida) > _MAXIMO_DE_SAIDA:
                 raise FalhaDeConversao("CONVERSAO_INVALIDA", "saída acima do limite")
             codigo = processo.wait()
@@ -137,7 +156,7 @@ class ConversorEmConteiner:
                 processo.stdout.close()
                 processo.wait()
 
-        if codigo in _CODIGOS_DO_DOCKER:
+        if codigo in CODIGOS_DO_DOCKER:
             detalhe = "o Docker não rodou o contêiner"
             raise FalhaDeConversao("CONVERSOR_INDISPONIVEL", detalhe)
         if codigo != 0:
