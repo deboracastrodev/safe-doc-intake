@@ -19,7 +19,7 @@ from pathlib import Path
 
 import corpus_pdf
 from bases import SEMENTE, curriculo
-from gerar_corpus import HOJE, MARCA, em_etiquetas, renderizar
+from gerar_corpus import HOJE, MARCA, com_letras_parecidas, em_etiquetas, renderizar
 from pdf_sintetico import Pdf
 
 LINHAS_NA_PAGINA = 36
@@ -88,11 +88,6 @@ def _na_habilidade(registro: dict, texto: str) -> dict:
     novo = copy.deepcopy(registro)
     novo["habilidades"][-1] += f" {texto}"
     return novo
-
-
-def com_letras_parecidas(texto: str) -> str:
-    """Troca letras latinas pelas cirílicas de mesmo desenho."""
-    return texto.translate(str.maketrans("aeocpxAEOCPTM", "аеосрхАЕОСРТМ"))
 
 
 def adulterados(base: dict, redacao: int) -> Iterator[dict]:
