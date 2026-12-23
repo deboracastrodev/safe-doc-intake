@@ -30,7 +30,7 @@ O limite de 300 MB descompactados, conferido na entrada do conversor, entrou pel
 
 A linha de base com texto de imagem e os textos ajustados à decisão da issue 2 entraram pelo pull request [7](https://github.com/deboracastrodev/safe-doc-intake/pull/7).
 
-O trabalho `gvisor`, não obrigatório, entrou pelo pull request [8](https://github.com/deboracastrodev/safe-doc-intake/pull/8). Ele repete a validação inteira sob a `release-20261221.0`. O que apareceu está na [0002](decisoes/0002-isolamento-do-conversor.md). As duas condições para ele ser obrigatório foram cumpridas; falta a configuração do ramo.
+O trabalho `gvisor`, não obrigatório, entrou pelo pull request [8](https://github.com/deboracastrodev/safe-doc-intake/pull/8). Ele repete a validação inteira sob a `release-20261221.0`. O que apareceu está na [0002](decisoes/0002-isolamento-do-conversor.md). As condições para ele ser obrigatório foram cumpridas, mas cerca de 1% das partidas falha sob gVisor, sem causa conhecida, e a recomendação é mantê-lo opcional. A repetição na validação e o conserto da interrupção perdida entraram pelo pull request [11](https://github.com/deboracastrodev/safe-doc-intake/pull/11).
 
 O corpus ganhou um PDF de três páginas e uma digitalização pobre, pelo pull request [9](https://github.com/deboracastrodev/safe-doc-intake/pull/9). A mesma sondagem achou que duas colunas saíam intercaladas. O conserto está no pull request [10](https://github.com/deboracastrodev/safe-doc-intake/pull/10), com o limite que resta escrito na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
 
