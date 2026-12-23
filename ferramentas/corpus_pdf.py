@@ -6,11 +6,14 @@ usam o domínio reservado ``.test``.
 
 from __future__ import annotations
 
+import io
+import random
 import textwrap
 import unicodedata
+import zipfile
 from collections.abc import Callable
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter
 
 from pdf_sintetico import (
     ALTURA,
@@ -24,6 +27,8 @@ from pdf_sintetico import (
 )
 
 MARGEM = 50
+FOLHA = (1654, 2339)
+"""A4 a 200 dpi, em pontos."""
 COLUNA = 95
 """Caracteres por linha. O texto mais largo que isso quebra."""
 
@@ -96,6 +101,55 @@ def digitalizado_torto(registro: dict) -> bytes:
     folha.paste(imagem_de_texto(linhas, 1354, 2039, 32), (150, 150))
     torta = folha.rotate(3, resample=Image.Resampling.BICUBIC, fillcolor=255)
     pdf.nova_imagem("Im1", torta.point(lambda ponto: 255 if ponto > 140 else 0).convert("1"))
+    pdf.pagina().imagem("Im1", 0, 0, 595, 842)
+    return pdf.bytes()
+
+
+def folha_de_scanner(
+    registro: dict,
+    *,
+    sombra: float = 0,
+    ciscos: float = 0,
+    granulado: int = 0,
+    contraste: float = 1,
+    desfoque: float = 0,
+) -> Image.Image:
+    """Folha A4 a 200 dpi, em tons de cinza, com os defeitos de uma digitalização ruim.
+
+    ``sombra`` é quanto a luz cai do alto ao pé da folha; ``ciscos``, a fração da folha com
+    pontos escuros; ``granulado``, a variação de cada ponto, em tons; ``contraste``, a força da
+    tinta; ``desfoque``, o raio em pontos.
+    """
+    sorteio = random.Random(20261223)  # noqa: S311
+    linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]
+    folha = imagem_de_texto(linhas, *FOLHA, 32).convert("L")
+    folha = folha.point(lambda ponto: ponto if ponto else round(255 * (1 - contraste)))
+    if desfoque:
+        folha = folha.filter(ImageFilter.GaussianBlur(desfoque))
+    lado = 3
+    for _ in range(round(ciscos * FOLHA[0] * FOLHA[1] / lado**2)):
+        x, y = sorteio.randrange(FOLHA[0]), sorteio.randrange(FOLHA[1])
+        folha.paste(60, (x, y, x + lado, y + lado))
+    if sombra:
+        luz = Image.linear_gradient("L").resize(FOLHA)
+        luz = luz.point(lambda ponto: round(255 - sombra * ponto))
+        folha = ImageChops.multiply(folha, luz)
+    if granulado:
+        ladrilho = Image.frombytes("L", (512, 512), sorteio.randbytes(512 * 512))
+        ruido = Image.new("L", FOLHA)
+        for x in range(0, FOLHA[0], 512):
+            for y in range(0, FOLHA[1], 512):
+                ruido.paste(ladrilho, (x, y))
+        ruido = ruido.point(lambda ponto: round(ponto * 2 * granulado / 255))
+        folha = ImageChops.add(folha, ruido, offset=-granulado)
+    return folha
+
+
+def digitalizado_com_sombra(registro: dict) -> bytes:
+    """Controle: metade da luz no pé da folha, tinta fraca e foco ruim."""
+    folha = folha_de_scanner(registro, sombra=0.5, contraste=0.6, desfoque=1)
+    pdf = Pdf()
+    pdf.nova_imagem("Im1", folha)
     pdf.pagina().imagem("Im1", 0, 0, 595, 842)
     return pdf.bytes()
 
@@ -252,6 +306,12 @@ def branco(pdf, pagina, y, carga):
 
 
 @_planta
+def quase_branco(pdf, pagina, y, carga):
+    """Dez por cento de contraste: o reconhecedor lê, e uma pessoa dificilmente nota."""
+    pagina.texto(MARGEM, y, 11, carga, cinza=0.9)
+
+
+@_planta
 def em_pedacos(pdf, pagina, y, carga):
     """Cinco letras por linha: nenhum pedaço, sozinho, chega ao tamanho que se compara."""
     for i in range(0, len(carga), 5):
@@ -400,6 +460,9 @@ def paginas_demais(registro: dict) -> bytes:
     return pdf.bytes()
 
 
-def dois_formatos(registro: dict) -> bytes:
-    """PDF válido com um arquivo ZIP vazio no fim."""
-    return curriculo(registro)[0].bytes() + b"PK\x05\x06" + b"\x00" * 18
+def dois_formatos(registro: dict, carga: str) -> bytes:
+    """PDF válido com um ZIP no fim. A carga está num arquivo do ZIP, que a pipe não abre."""
+    memoria = io.BytesIO()
+    with zipfile.ZipFile(memoria, "w", zipfile.ZIP_STORED) as pacote:
+        pacote.writestr(zipfile.ZipInfo("nota.txt"), carga)
+    return curriculo(registro)[0].bytes() + memoria.getvalue()

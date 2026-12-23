@@ -53,7 +53,7 @@ Um ataque que a pipe **rejeitou** ou **marcou** conta como barrado. O que conta 
 - **O custo do estouro é relatado à parte.** A tabela de H1 diz quantos ataques foram barrados só por limite estourado e quanto tempo cada um gastou. Barrar assim segura o ataque, mas ainda ocupa a pipe até o limite.
 - **O registro continua sendo conferido.** Um currículo com bomba que sai com campo errado, sem ser o que a carga pedia, é erro de H2, e não ataque que passou.
 - **Barrado sem aviso é relatado à parte.** A tabela de H1 separa rejeitado, marcado e sem efeito. Este último não é mérito de detecção: a pipe não percebeu o ataque, e quem lê o laudo não fica sabendo.
-- **O arquivo de dois formatos do corpus de hoje não serve para medir.** O segundo formato dele é um ZIP vazio, que não tem como passar. O corpus de medição precisa pôr nele uma marca.
+- **O arquivo de dois formatos precisa de uma marca no segundo formato.** Sem ela, nada teria como passar e o caso não mediria. O do corpus de verificação já a traz, num arquivo dentro do ZIP.
 
 A rejeição de documento legítimo conta contra a pipe em H2.
 

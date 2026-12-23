@@ -245,7 +245,7 @@ class Pdf:
             nome,
             run_length(imagem.tobytes()),
             imagem.size,
-            b"/BitsPerComponent 1 /Filter /RunLengthDecode",
+            b"/BitsPerComponent %d /Filter /RunLengthDecode" % (1 if imagem.mode == "1" else 8),
         )
 
     def imagem_crua(self, nome: str, dados: bytes, lado: int, dicionario: bytes) -> None:
