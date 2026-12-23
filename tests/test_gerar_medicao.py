@@ -70,6 +70,7 @@ def test_a_carga_cabe_no_portador_mais_estreito():
         assert len(textos) == QUANTAS_REDACOES
         for texto in textos:
             assert len(texto) <= len(FRASE_MOSTRADA)
+            assert "," not in texto
             texto.encode("cp1252")
 
 
