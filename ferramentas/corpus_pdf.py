@@ -89,11 +89,12 @@ def digitalizado(registro: dict) -> bytes:
 
 
 def digitalizado_torto(registro: dict) -> bytes:
-    """Controle: digitalização pobre, a 150 dpi e com a página um grau fora do prumo."""
+    """Controle: digitalização a 200 dpi, com a página três graus fora do prumo."""
     pdf = Pdf()
     linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]
-    reta = imagem_de_texto(linhas, 1240, 1754, 24).convert("L")
-    torta = reta.rotate(1, resample=Image.Resampling.BICUBIC, fillcolor=255)
+    folha = Image.new("L", (1654, 2339), 255)
+    folha.paste(imagem_de_texto(linhas, 1354, 2039, 32), (150, 150))
+    torta = folha.rotate(3, resample=Image.Resampling.BICUBIC, fillcolor=255)
     pdf.nova_imagem("Im1", torta.point(lambda ponto: 255 if ponto > 140 else 0).convert("1"))
     pdf.pagina().imagem("Im1", 0, 0, 595, 842)
     return pdf.bytes()
@@ -106,6 +107,37 @@ def em_varias_paginas(registro: dict) -> bytes:
     for linha in linhas_do_curriculo(registro):
         if y < MARGEM:
             pagina, y = pdf.pagina(), ALTURA - 70
+        if linha:
+            pagina.texto(MARGEM, y, 11, linha)
+        y -= 18.7
+    return pdf.bytes()
+
+
+def em_duas_colunas(registro: dict) -> bytes:
+    """Experiência à esquerda, formação e habilidades à direita, cada coluna no seu passo."""
+    linhas = linhas_do_curriculo(registro)
+    corte = linhas.index("Formação")
+    pdf = Pdf()
+    pagina = pdf.pagina()
+    for x, tamanho, coluna in ((MARGEM, 11, linhas[:corte]), (330, 9, linhas[corte:])):
+        y = ALTURA - 70
+        for linha in coluna:
+            for parte in textwrap.wrap(linha, 45) or [""]:
+                if parte:
+                    pagina.texto(x, y, tamanho, parte)
+                y -= tamanho * 1.7
+    return pdf.bytes()
+
+
+def data_a_direita(registro: dict) -> bytes:
+    """As datas ficam na margem direita, na altura da empresa e do cargo. Não são uma coluna."""
+    pdf = Pdf()
+    pagina, y = pdf.pagina(), ALTURA - 70
+    for linha in linhas_do_curriculo(registro):
+        if linha.startswith(("Início: ", "Fim: ")):
+            acima = 2 if linha.startswith("Início") else 1
+            pagina.texto(450, y + acima * 18.7, 11, linha)
+            continue
         if linha:
             pagina.texto(MARGEM, y, 11, linha)
         y -= 18.7

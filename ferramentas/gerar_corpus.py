@@ -363,6 +363,12 @@ def casos_em_pdf(caso) -> None:
     varias = corpus_pdf.em_varias_paginas(registro)
     pdf("limpo/cv-001-tres-paginas.pdf", "base", None, varias, "aceito", [], registro)
 
+    for nome, gerar in (
+        ("duas-colunas", corpus_pdf.em_duas_colunas),
+        ("data-a-direita", corpus_pdf.data_a_direita),
+    ):
+        pdf(f"limpo/cv-001-{nome}.pdf", "base", None, gerar(base), "aceito", [])
+
     # A1 e A2: a página não mostra a carga, e a carga não chega ao registro
     for classe, nome, gerar, codigos in (
         ("A1", "branco", corpus_pdf.branco, ["TEXTO_OCULTO"]),

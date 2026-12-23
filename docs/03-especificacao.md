@@ -59,7 +59,7 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 Ele devolve quatro coisas, e nenhuma delas é executável:
 
 1. **o texto declarado**, por página: a camada de texto;
-2. **o texto visto**, por página: o que o reconhecedor lê na página renderizada. A imagem não sai do conversor;
+2. **o texto visto**, por página: o que o reconhecedor lê na página renderizada, na ordem de leitura, uma coluna de cada vez. A imagem não sai do conversor;
 3. **os campos**: o valor dos campos de formulário e das caixas de texto, que o arquivo declara fora da camada de texto;
 4. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais, textos auxiliares (texto alternativo e marcador) e metadados.
 

@@ -58,14 +58,21 @@ Se o processo da pipe morre com `SIGKILL`, ninguém encerra o contêiner, e ele 
 
 ## O que ainda não foi testado
 
-- Digitalização com ruído forte, sombra ou dobra. Entram no corpus a de 150 dpi com um grau de inclinação e o documento de três páginas.
-
-## Defeito conhecido: ordem de leitura
-
-Visto em 23/12/2026, em amostras sintéticas. Ainda sem conserto.
-
-- **Duas colunas saem intercaladas.** Com o extrator de regra, o e-mail se perdeu, e o laudo saiu `aceito_com_ressalvas` por campo vazio. Nada no laudo diz que a ordem está errada.
-- **Com três graus de inclinação, uma linha curta grudou na seguinte.** Com um grau, não.
-
-O conserto é achar a calha entre as colunas antes de juntar as linhas. O cuidado é não separar da empresa a data alinhada à direita, que forma uma calha parecida. Por isso ele precisa de amostras dos dois layouts.
+- Digitalização com ruído forte, sombra ou dobra. A de 150 dpi com três graus de inclinação trocou uma letra ("painet") na sondagem.
 - Arquivo que passe pela conta do descompactado e ainda assim chegue ao limite de memória na renderização.
+
+## Ordem de leitura
+
+O conversor endireita a página torta, acha a calha entre as colunas e lê uma coluna de cada vez. Duas colunas são separadas quando cada lado tem ao menos três linhas seguidas e o lado esquerdo não casa, linha a linha, com o direito. Assim, a data alinhada à direita e a tabela de rótulo e valor continuam lidas por linha.
+
+Medido em 23/12/2026, em posições sorteadas que não foram usadas no ajuste, com até três graus de inclinação e 400 páginas por layout:
+
+| Layout | Ordem certa |
+|---|---|
+| Uma coluna; data à direita; rótulo e valor | 400 de 400 em cada um |
+| Duas colunas, cada uma com o seu passo entre linhas | 400 de 400, com linhas curtas e com linhas cheias |
+| Duas colunas com as linhas na mesma altura | 230 de 400 |
+
+Quem refaz: `uv run --project conversor python ferramentas/sondar_ordem.py`. São caixas sintéticas, sem o reconhecedor no caminho: provam a regra, e não a acurácia em documento real.
+
+**O limite:** colunas com as linhas na mesma altura têm a geometria de uma tabela, e 170 das 400 saíram fora de ordem. Nada no laudo avisa. As constantes são provisórias até o piloto.
