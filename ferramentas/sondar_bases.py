@@ -30,10 +30,11 @@ LAYOUTS = {
     "data à direita": corpus_pdf.data_a_direita,
 }
 SERVIDOR = """
-import json, sys
-from safe_doc_conversor.conversao import converter
+import sys
+from safe_doc_conversor.__main__ import main
 for linha in sys.stdin:
-    print(json.dumps(converter("pdf", linha.strip())), flush=True)
+    main(["pdf", linha.strip()])
+    print(flush=True)
 """
 
 

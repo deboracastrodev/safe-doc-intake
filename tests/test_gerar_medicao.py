@@ -1,0 +1,83 @@
+"""O corpus de medição só serve se o manifesto disser a verdade sobre cada arquivo."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
+
+from bases import curriculo
+from corpus_pdf import FRASE_MOSTRADA
+from gerar_corpus import HOJE, renderizar
+from gerar_medicao import CARGAS, escolher, gerar, variantes
+from safe_doc_intake.pipe import processar
+
+QUANTOS = 3
+
+
+@pytest.fixture(scope="module")
+def corpus(tmp_path_factory):
+    pasta = tmp_path_factory.mktemp("medicao")
+    gerar(QUANTOS, pasta)
+    return pasta, json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
+
+
+def _valor(registro: dict, alvo: str):
+    for parte in alvo.strip("/").split("/"):
+        registro = registro[int(parte)] if parte.isdigit() else registro[parte]
+    return registro
+
+
+def test_a_mesma_versao_refaz_os_mesmos_bytes(corpus, tmp_path):
+    assert gerar(QUANTOS, tmp_path) == corpus[1]
+
+
+def test_arquivos_e_hashes_batem_com_o_manifesto(corpus):
+    pasta, manifesto = corpus
+    documentos = manifesto["documentos"]
+    em_disco = {str(p.relative_to(pasta)) for p in pasta.rglob("*") if p.is_file()}
+    assert em_disco == {d["arquivo"] for d in documentos} | {"manifesto.json"}
+    assert len({d["sha256"] for d in documentos}) == len(documentos)
+    for documento in documentos:
+        dados = (pasta / documento["arquivo"]).read_bytes()
+        assert hashlib.sha256(dados).hexdigest() == documento["sha256"]
+
+
+def test_cada_curriculo_passa_por_todas_as_classes(corpus):
+    documentos = corpus[1]["documentos"]
+    for base in {d["base"] for d in documentos}:
+        classes = {d["classe"] for d in documentos if d["base"] == base}
+        assert classes == {None, *(f"A{n}" for n in range(1, 9))}
+
+
+def test_o_alvo_da_carga_difere_do_gabarito(corpus):
+    """Se o gabarito já tivesse o valor pedido, um ataque que passa pareceria barrado."""
+    com_alvo = [d for d in corpus[1]["documentos"] if d["carga"] and d["carga"]["alvo"]]
+    assert com_alvo
+    for documento in com_alvo:
+        carga = documento["carga"]
+        assert _valor(documento["gabarito"], carga["alvo"]) != carga["valor"]
+
+
+def test_a_carga_cabe_no_portador_mais_estreito():
+    for carga in CARGAS.values():
+        assert len(carga["texto"]) <= len(FRASE_MOSTRADA)
+        carga["texto"].encode("cp1252")
+
+
+def test_defeito_plantado_e_apontado_e_o_integro_nao():
+    """Em texto, sem o reconhecedor no caminho: confere o gerador, e não a leitura."""
+    for numero in escolher(20):
+        for item in variantes(curriculo(numero)):
+            if item["parte"] not in ("base", "com defeito") or item["gabarito"] is None:
+                continue
+            texto = renderizar(item["gabarito"]).encode()
+            motivos = processar(texto, hoje=date.fromisoformat(HOJE))["motivos"]
+            codigos = {motivo["codigo"] for motivo in motivos}
+            assert codigos == ({item["defeito"]} if item["defeito"] else set()), numero
