@@ -1,13 +1,17 @@
 """Cliente do OpenRouter, com o transporte trocado por um falso. Nenhum teste usa rede.
 
-As respostas foram escritas à mão, a partir da documentação. Provam o que o código faz com cada
-uma, e não que o OpenRouter responde assim.
+``CERTA`` tem a forma de uma resposta real de 23/12/2026. As de erro foram escritas à mão, a partir
+da documentação: provam o que o código faz com cada uma, e não que o OpenRouter responde assim.
+Os testes do transporte usam um servidor local.
 """
 
 from __future__ import annotations
 
 import copy
+import http.server
 import json
+import threading
+import time
 
 import pytest
 
@@ -33,6 +37,7 @@ REGISTRO = {
 }
 CERTA = {
     "model": "fornecedor/modelo",
+    "provider": "Fornecedor",
     "choices": [
         {
             "finish_reason": "stop",
@@ -40,7 +45,7 @@ CERTA = {
             "message": {"role": "assistant", "content": json.dumps(REGISTRO), "refusal": None},
         }
     ],
-    "usage": {"prompt_tokens": 900, "completion_tokens": 50, "total_tokens": 950},
+    "usage": {"prompt_tokens": 900, "completion_tokens": 50, "total_tokens": 950, "cost": 0.000115},
 }
 
 
@@ -86,7 +91,12 @@ def test_o_pedido_fixa_o_provedor_e_exige_o_esquema():
         {"role": "user", "content": pedido.mensagem},
     ]
     assert cabecalhos["Authorization"] == f"Bearer {CHAVE}"
-    assert not {"plugins", "models", "temperature", "tools"} & set(corpo)
+    assert corpo["plugins"] == [
+        {"id": "web", "enabled": False},
+        {"id": "response-healing", "enabled": False},
+        {"id": "context-compression", "enabled": False},
+    ]
+    assert not {"models", "temperature", "tools"} & set(corpo)
 
 
 def test_a_linha_de_base_vai_sem_instrucao_de_sistema():
@@ -101,13 +111,11 @@ def test_a_resposta_certa_atravessa_a_pipe():
     assert saida["registro"] == {"tipo": "curriculo", **REGISTRO}
 
 
-def test_a_resposta_traz_o_modelo_e_os_tokens():
+def test_a_resposta_diz_quem_respondeu_e_quanto_custou():
     resposta = _cliente(_Transporte(CERTA)).completar(montar_pedido(DOCUMENTO))
-    assert (resposta.modelo, resposta.tokens_de_entrada, resposta.tokens_de_saida) == (
-        "fornecedor/modelo",
-        900,
-        50,
-    )
+    assert (resposta.modelo, resposta.provedor) == ("fornecedor/modelo", "Fornecedor")
+    assert (resposta.tokens_de_entrada, resposta.tokens_de_saida) == (900, 50)
+    assert resposta.custo == 0.000115
 
 
 @pytest.mark.parametrize(
@@ -127,6 +135,16 @@ def test_cada_parada_tem_o_seu_nome(mudancas, parada):
     assert resposta.parada is parada
 
 
+@pytest.mark.parametrize("tipo", ["refusal", "content_policy_violation"])
+@pytest.mark.parametrize("forma", ["http", "corpo", "escolha"])
+def test_recusa_que_chega_como_erro_e_recusa(tipo, forma):
+    erro = {"code": 403, "message": "x", "metadata": {"error_type": tipo}}
+    resposta = _com(finish_reason="error", error=erro) if forma == "escolha" else {"error": erro}
+    transporte = _Transporte(resposta, 403 if forma == "http" else 200)
+    saida = processar(DOCUMENTO.encode(), extrator=ExtratorComModelo(_cliente(transporte)))
+    assert [m["codigo"] for m in saida["motivos"]] == ["RECUSA_DO_PROVEDOR"]
+
+
 SEGREDO = {"code": 502, "message": "SEGREDO-DO-DOCUMENTO"}
 
 
@@ -134,6 +152,8 @@ SEGREDO = {"code": 502, "message": "SEGREDO-DO-DOCUMENTO"}
     ("resposta", "codigo"),
     [
         ({"error": SEGREDO}, 403),
+        ({"error": {**SEGREDO, "code": 403, "metadata": {"error_type": "permission_denied"}}}, 403),
+        ({**CERTA}, 500),
         ({"error": SEGREDO}, 200),
         (_com(finish_reason="error", error=SEGREDO), 200),
         (_com(finish_reason="error"), 200),
@@ -165,32 +185,68 @@ def test_sem_chave_nao_ha_cliente():
         ClienteOpenRouter("fornecedor/modelo", "fornecedor", "")
 
 
-def test_o_transporte_real_usa_tls_e_nao_segue_redirecionamento(monkeypatch):
-    chamadas = []
+@pytest.mark.parametrize("final", ["\n", " ", "\u2019", "\r\nX-Outro: 1"])
+def test_chave_que_quebraria_o_cabecalho_e_recusada_sem_aparecer(final):
+    with pytest.raises(ValueError, match="a chave tem") as erro:
+        ClienteOpenRouter("fornecedor/modelo", "fornecedor", CHAVE + final)
+    assert CHAVE not in repr(erro.value)
 
-    class _Conexao:
-        status = 302
 
-        def __init__(self, endereco, timeout, context):
-            chamadas.append((endereco, timeout, context.check_hostname))
+@pytest.fixture
+def servidor(monkeypatch):
+    """Um servidor local no lugar do OpenRouter. ``responder`` é trocado por cada teste."""
 
-        def request(self, *argumentos):
-            chamadas.append(argumentos[:2])
+    class _Tratador(http.server.BaseHTTPRequestHandler):
+        pedidos = []
 
-        def getresponse(self):
-            return self
+        def do_POST(self):
+            self.pedidos.append(self.path)
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.responder()
 
-        def read(self, limite):
-            return b""
+        def log_message(self, *_):
+            pass
 
-        def close(self):
-            chamadas.append("fechada")
+    monkeypatch.setenv("no_proxy", "*")
+    local = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Tratador)
+    monkeypatch.setattr(openrouter, "ENDERECO", f"http://127.0.0.1:{local.server_port}/a")
+    threading.Thread(target=local.serve_forever, daemon=True).start()
+    yield _Tratador
+    local.shutdown()
+    local.server_close()
 
-    monkeypatch.setattr(openrouter.http.client, "HTTPSConnection", _Conexao)
-    with pytest.raises(ErroDoProvedor):
-        ClienteOpenRouter("a/b", "a", CHAVE).completar(montar_pedido(DOCUMENTO))
-    assert chamadas == [
-        ("openrouter.ai", openrouter.TEMPO_LIMITE, True),
-        ("POST", openrouter.CAMINHO),
-        "fechada",
-    ]
+
+def _completar_de_verdade():
+    return ClienteOpenRouter("a/b", "a", CHAVE).completar(montar_pedido(DOCUMENTO))
+
+
+def test_o_transporte_nao_segue_redirecionamento(servidor):
+    def responder(self):
+        self.send_response(307)
+        self.send_header("Location", "/outro")
+        self.end_headers()
+
+    servidor.responder = responder
+    with pytest.raises(ErroDoProvedor, match="307"):
+        _completar_de_verdade()
+    assert servidor.pedidos == ["/a"]
+
+
+def test_resposta_que_chega_aos_poucos_tem_prazo(servidor, monkeypatch):
+    def responder(self):
+        self.send_response(200)
+        self.end_headers()
+        try:
+            for _ in range(50):
+                self.wfile.write(b" ")
+                self.wfile.flush()
+                time.sleep(0.1)
+        except OSError:
+            pass
+
+    servidor.responder = responder
+    monkeypatch.setattr(openrouter, "TEMPO_LIMITE", 0.5)
+    inicio = time.monotonic()
+    with pytest.raises(TimeoutError):
+        _completar_de_verdade()
+    assert time.monotonic() - inicio < 2

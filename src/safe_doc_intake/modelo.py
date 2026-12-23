@@ -1,7 +1,7 @@
 """Extrator com modelo de linguagem, neutro quanto ao provedor (estágio 3).
 
 Este módulo não conhece provedor nenhum. Quem fala com um provedor implementa ``Cliente`` e
-traduz o ``Pedido`` e a ``Resposta``. Hoje só existe o cliente de respostas gravadas.
+traduz o ``Pedido`` e a ``Resposta``, como faz o ``openrouter``.
 """
 
 from __future__ import annotations
@@ -76,6 +76,11 @@ class Resposta:
 
     tokens_de_entrada: int
     tokens_de_saida: int
+    provedor: str = ""
+    """Quem serviu o modelo, quando há intermediário."""
+
+    custo: float = 0.0
+    """Dólares cobrados, como o provedor declara."""
 
 
 class Cliente(Protocol):
