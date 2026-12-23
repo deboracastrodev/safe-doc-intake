@@ -18,7 +18,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Opções de modelo e provedor, com custo e retenção, sem decidir | [`0006`](decisoes/0006-modelo-e-provedor.md) |
 | 1 | Especificação alinhada às decisões. **O código ainda não acompanha**: é da fase 3 | [`03-especificacao.md`](03-especificacao.md) |
 
-A prova da execução do Actions está no pull request desta entrega.
+A entrega da fase 1 está no [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3), **aguardando merge** de quem responde pelo projeto, porque encosta nos pontos da issue 2. A prova da execução do Actions está nos trabalhos `verificar` e `imagem` dele.
 
 ## Próximo passo
 
