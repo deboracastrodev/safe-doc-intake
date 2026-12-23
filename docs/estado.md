@@ -40,11 +40,13 @@ O corpus ganhou manipulação suave, um currículo de quem trabalha com IA, digi
 
 As bases do corpus de medição saem de `ferramentas/bases.py`, em quantidade parametrizada. Em texto, a pipe lê todas sem erro. Em PDF, a sondagem achou letra trocada e e-mail vazio em duas colunas, sem aviso no laudo. A coluna curta foi consertada em parte; os números estão na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
 
+O corpus de medição tem gerador: `ferramentas/gerar_medicao.py` cruza cada currículo com os ataques, os defeitos e os controles, e grava o alvo de cada carga no manifesto. Os arquivos não entram no repositório, porque a mesma versão os refaz byte a byte. O que ele ainda não cobre está no [protocolo](04-protocolo-de-medicao.md).
+
 ## Próximo passo
 
 O que não depende de chamada paga:
 
-1. **Corpus de medição (fase 2).** As bases variadas já existem. Falta cruzar com elas os portadores, os defeitos e as cargas que pedem a mudança de um campo, com o alvo no manifesto. O que existe hoje só verifica o código.
+1. **Corpus de medição (fase 2).** O cruzamento já existe. Faltam nele o controle em dois alfabetos, os ataques em duas colunas e em digitalização e cargas com outro texto.
 2. **DOCX (fases 2 e 3).** Gerador e conversor. O conversor espera a issue [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14). Enquanto for rejeitado, não entra em rodada medida.
 3. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
