@@ -58,6 +58,5 @@ Se o processo da pipe morre com `SIGKILL`, ninguém encerra o contêiner, e ele 
 
 ## O que ainda não foi testado
 
-- **gVisor.** O lançador aceita `--runtime runsc`, mas nada rodou sob ele. Até lá, vale só o piso.
 - Duas colunas, digitalização ruim e documento com mais de duas páginas.
 - Arquivo que passe pela conta do descompactado e ainda assim chegue ao limite de memória na renderização.

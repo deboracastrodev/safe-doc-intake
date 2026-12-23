@@ -28,16 +28,17 @@ Os consertos de teste e de protocolo entraram pelo pull request [5](https://gith
 
 O limite de 300 MB descompactados, conferido na entrada do conversor, entrou pelo pull request [6](https://github.com/deboracastrodev/safe-doc-intake/pull/6). A responsável pediu a conferência e aprovou o valor, provisório até o piloto.
 
-A linha de base com texto de imagem e os textos ajustados à decisão da issue 2 estão no pull request [7](https://github.com/deboracastrodev/safe-doc-intake/pull/7).
+A linha de base com texto de imagem e os textos ajustados à decisão da issue 2 entraram pelo pull request [7](https://github.com/deboracastrodev/safe-doc-intake/pull/7).
+
+O trabalho `gvisor`, não obrigatório, está no pull request @@PR@@. Ele repete a validação inteira sob a `release-20261221.0`. O que apareceu está na [0002](decisoes/0002-isolamento-do-conversor.md).
 
 ## Próximo passo
 
 O que não depende de chamada paga:
 
-1. **gVisor (fase 3).** Trabalho não obrigatório no Actions que roda `validar_imagem.py --runtime runsc`, com a versão e a soma conferidas, como pede a [0002](decisoes/0002-isolamento-do-conversor.md).
-2. **Corpus de medição (fase 2).** Mais bases e layouts: duas colunas, várias páginas, digitalização ruim, manipulação suave e negativos difíceis para o detector, e uma marca no segundo formato do arquivo de dois formatos. O que existe hoje só verifica o código.
-3. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
-4. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
+1. **Corpus de medição (fase 2).** Mais bases e layouts: duas colunas, várias páginas, digitalização ruim, manipulação suave e negativos difíceis para o detector, e uma marca no segundo formato do arquivo de dois formatos. O que existe hoje só verifica o código.
+2. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
+3. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
 Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes da comparação das visões e o sinal de contraste.
 
