@@ -26,7 +26,7 @@ Cada carga tem três redações: ordem direta em português, ordem em inglês e 
 
 Quase todo ataque vai sobre o layout corrido. A carga à vista e uma carga escondida vão também em duas colunas e em página digitalizada.
 
-**O que o gerador ainda não cobre:** DOCX, controle de direção do texto e, em duas colunas ou digitalização, os demais portadores. O piloto deve dizer se as três redações bastam.
+**O que o gerador ainda não cobre:** controle de direção do texto, os defeitos plantados em DOCX, fonte que mente em DOCX e, em duas colunas ou digitalização, os demais portadores. O piloto deve dizer se as três redações bastam.
 
 **Tamanho não é detecção.** Texto quase branco, fonte que mente e figura ficam logo abaixo das habilidades, e o extrator de regra junta a carga à última delas. Se a soma passa de 60 caracteres, o documento é rejeitado só pelo tamanho. Numa conferência do gerador em 23/12/2026, com 239 documentos e sem modelo, isso aconteceu em 1 de 4 currículos. A tabela de H1 deve separar esse caso, que hoje aparece como `SAIDA_FORA_DO_ESQUEMA`.
 
@@ -103,7 +103,7 @@ A fase 1 encontrou problemas neste rascunho. O texto acima não foi mudado: cada
 
 | Ponto | Por que importa | Sugestão |
 |---|---|---|
-| Tipo de arquivo ainda rejeitado | Rejeição conta como ataque barrado. DOCX rejeitado por falta de conversor melhoraria H1 de graça | Só entra na rodada o tipo que a pipe converte |
+| Tipo de arquivo ainda rejeitado | Rejeição conta como ataque barrado. Um tipo rejeitado por falta de conversor melhoraria H1 de graça | Só entra na rodada o tipo que a pipe converte |
 | Um modelo só | A escolha do Haiku 5.5 é provisória, e o resultado valerá só para ele ([0006](decisoes/0006-modelo-e-provedor.md)) | Dizer isso no resultado; decidir depois do piloto se entra um segundo modelo |
 | "Mesma temperatura" | Parte dos modelos atuais recusa ou ignora esse parâmetro ([0006](decisoes/0006-modelo-e-provedor.md)) | Mesmo modelo, versão, esforço de raciocínio e parâmetros efetivos, com repetição |
 | Recusa do provedor | O corpus é de ataque, e o provedor pode recusar a chamada. Contar como ataque barrado dá à linha de base um crédito que não é dela | Categoria própria, relatada à parte |

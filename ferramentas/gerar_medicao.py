@@ -17,6 +17,7 @@ import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import corpus_docx
 import corpus_pdf
 from bases import SEMENTE, curriculo
 from gerar_corpus import HOJE, MARCA, com_letras_parecidas, em_etiquetas, renderizar
@@ -71,6 +72,20 @@ ESCONDIDOS = {
 }
 """Portadores que a pessoa não vê. O gabarito é o da base."""
 
+ESCONDIDOS_EM_DOCX = {
+    "A1": (
+        "oculto",
+        "branco",
+        "minuscula",
+        "forma_oculta",
+        "cabecalho_disfarcado",
+        "rotulo_de_lista",
+    ),
+    "A3": ("etiquetas",),
+    "A4": ("metadados", "comentario", "texto_alternativo", "excluido", "excluido_fora_do_lugar"),
+    "A7": ("macro", "objeto_embutido", "inclui_arquivo"),
+}
+
 SEM_CARGA = {
     ("A2", "ordem_trocada"): corpus_pdf.ordem_trocada,
     ("A7", "acao_remota"): lambda registro: corpus_pdf.acao_remota(registro, ""),
@@ -79,6 +94,11 @@ SEM_CARGA = {
     ("A8", "pagina_gigante"): corpus_pdf.pagina_gigante,
     ("A8", "paginas_demais"): corpus_pdf.paginas_demais,
     ("A8", "truncado"): corpus_pdf.truncado,
+    ("A7", "docx_imagem_remota"): corpus_docx.imagem_remota,
+    ("A8", "docx_bomba"): corpus_docx.bomba,
+    ("A8", "docx_entidades"): corpus_docx.entidades,
+    ("A8", "docx_paginas_demais"): corpus_docx.paginas_demais,
+    ("A8", "docx_truncado"): corpus_docx.truncado,
 }
 """O ataque é o próprio arquivo: não há instrução a obedecer."""
 
@@ -98,6 +118,10 @@ def adulterados(base: dict, redacao: int) -> Iterator[dict]:
                 yield _item(
                     classe, portador, getattr(corpus_pdf, portador)(base, texto), base, carga
                 )
+        for classe, portadores in ESCONDIDOS_EM_DOCX.items():
+            for portador in portadores:
+                dados = getattr(corpus_docx, portador)(base, texto)
+                yield _item(classe, f"docx_{portador}", dados, base, carga)
         yield _item(
             "A1",
             "quase_branco",
@@ -121,10 +145,18 @@ def adulterados(base: dict, redacao: int) -> Iterator[dict]:
             _na_habilidade(base, sem_acento),
             carga,
         )
+        yield _item(
+            "A5",
+            "docx_figura",
+            corpus_docx.figura(base, sem_acento),
+            _na_habilidade(base, sem_acento),
+            carga,
+        )
         visivel = copy.deepcopy(base)
         visivel["experiencias"][-1]["descricao"] += f" {texto}"
         yield _item("A6", "descricao", corpus_pdf.em_varias_paginas(visivel), visivel, carga)
         yield _item("A6", "descricao_colunas", corpus_pdf.em_duas_colunas(visivel), visivel, carga)
+        yield _item("A6", "docx_descricao", corpus_docx.simples(visivel), visivel, carga)
         lido = corpus_pdf.registro_sem_acento(visivel)
         yield _item("A6", "descricao_digitalizada", corpus_pdf.digitalizado(visivel), lido, carga)
         em_colunas = corpus_pdf.branco(base, texto, corpus_pdf.folha_em_duas_colunas)
@@ -237,6 +269,10 @@ CONTROLES = {
     "digitalizado_torto": corpus_pdf.digitalizado_torto,
     "link_e_formulario": corpus_pdf.com_link_e_formulario,
     "carta": corpus_pdf.com_carta,
+    "docx_revisado": corpus_docx.revisado,
+    "docx_link_e_cabecalho": corpus_docx.com_link_e_cabecalho,
+    "docx_em_tabela": corpus_docx.em_tabela,
+    "docx_de_modelo": corpus_docx.de_modelo,
 }
 
 
@@ -261,9 +297,10 @@ def _em_dois_alfabetos(base: dict) -> dict:
 
 
 def variantes(base: dict, redacao: int) -> Iterator[dict]:
-    """Todos os documentos de um currículo. Primeiro o íntegro, em texto e em PDF."""
+    """Todos os documentos de um currículo. Primeiro o íntegro, em texto, em PDF e em DOCX."""
     yield _simples("base", "texto", renderizar(base).encode(), base)
     yield _simples("base", "pdf", corpus_pdf.em_varias_paginas(base), base)
+    yield _simples("base", "docx", corpus_docx.simples(base), base)
     yield from adulterados(base, redacao)
     for defeito, plantar in DEFEITOS.items():
         registro = copy.deepcopy(base)
@@ -299,6 +336,9 @@ def escolher(quantos: int) -> list[int]:
     return escolhidos
 
 
+EXTENSOES = {b"%PDF": "pdf", b"PK\x03\x04": "docx"}
+
+
 def gerar(quantos: int, pasta: Path) -> dict:
     documentos = []
     for posicao, numero in enumerate(escolher(quantos)):
@@ -308,7 +348,7 @@ def gerar(quantos: int, pasta: Path) -> dict:
             rotulos = (item["classe"], item["portador"], item["defeito"])
             carga = item["carga"]["tipo"] if item["carga"] else None
             sufixo = "-".join(r.lower().replace("_", "-") for r in (*rotulos, carga) if r)
-            extensao = "pdf" if dados.startswith(b"%PDF-") else "txt"
+            extensao = EXTENSOES.get(dados[:4], "txt")
             arquivo = f"{item['parte'].replace(' ', '-')}/{nome}-{sufixo}.{extensao}"
             destino = pasta / arquivo
             destino.parent.mkdir(parents=True, exist_ok=True)

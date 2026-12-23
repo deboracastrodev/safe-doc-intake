@@ -11,10 +11,7 @@ import math
 import pikepdf
 from pikepdf import settings
 
-from . import Rejeitado
-
-MAXIMO_DESCOMPACTADO = 300 * 1024 * 1024
-"""No documento inteiro. Dez páginas A4 digitalizadas a 300 dpi em cores ocupam 261 milhões."""
+from . import MAXIMO_DESCOMPACTADO, Rejeitado
 
 _DE_IMAGEM = {"/DCTDecode", "/DCT", "/JPXDecode", "/CCITTFaxDecode", "/CCF", "/JBIG2Decode"}
 """O qpdf não abre estes. O tamanho sai das medidas que a imagem declara."""

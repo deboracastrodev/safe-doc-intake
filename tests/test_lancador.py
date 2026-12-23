@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import signal
@@ -171,3 +172,75 @@ def test_interrupcao_da_linha_de_comando_remove_o_conteiner(docker, tmp_path, si
     processo.send_signal(sinal)
     assert processo.wait(timeout=10) != 0
     assert [c.split()[0] for c in chamadas()] == ["run", "rm"]
+
+
+INVENTARIO = "script anexo acao link anotacao campo camada texto_auxiliar metadado revisao".split()
+CONVERTIDO = json.dumps(
+    {
+        "versoes": {"conversor": "0.1.0", "pdfium": "x 1", "reconhecedor": "y 2"},
+        "paginas": [{"declarado": "", "visto": []}],
+        "campos": [],
+        "inventario": dict.fromkeys(INVENTARIO, 0),
+        "texto_do_arquivo": "",
+    }
+)
+DESENHO = json.dumps(
+    {"versao": "LibreOffice 24.2.7.2", "pdf": base64.b64encode(b"%PDF-1.7").decode()}
+)
+
+
+def _desenhista(roteiro: str) -> str:
+    """O roteiro vale para o desenhista. O conversor responde um documento vazio."""
+    return f"case \"$*\" in *desenhista*) {roteiro} ;; *) echo '{CONVERTIDO}' ;; esac"
+
+
+def _docx(desenhista: str | None = "desenhista"):
+    return processar(b"PK\x03\x04", conversor=ConversorEmConteiner("lê", desenhista=desenhista))
+
+
+def test_docx_passa_pelos_dois_conteineres_com_o_mesmo_isolamento(docker):
+    chamadas = docker(_desenhista(f"echo '{DESENHO}'"))
+    saida = _docx()
+    assert saida["versoes"]["conversor"] == "0.1.0; x 1; y 2; LibreOffice 24.2.7.2"
+    desenhista, conversor = (c.split() for c in chamadas())
+    assert desenhista[-2:] == ["desenhista", "/entrada/documento"]
+    assert conversor[-4:] == ["lê", "docx", "/entrada/documento", "/entrada/desenho"]
+
+    def protecoes(comando):
+        return [
+            o for o in comando if o.startswith("--") and not o.startswith(("--name", "--mount"))
+        ]
+
+    assert protecoes(desenhista) == protecoes(conversor)
+    assert "--network=none" in protecoes(desenhista)
+    montagens = [o for o in conversor if o.startswith("--mount=")]
+    assert len(montagens) == 2
+    assert all(m.endswith(",readonly") for m in montagens)
+
+
+@pytest.mark.parametrize(
+    ("desenhista", "codigo"),
+    [
+        (f"echo '{ERRO}'", "ARQUIVO_CIFRADO"),
+        ("exit 137", "CONVERSAO_INTERROMPIDA"),
+        ("exit 125", "CONVERSOR_INDISPONIVEL"),
+        ("echo lixo", "CONVERSAO_INVALIDA"),
+        ("""echo '{"versao": "x", "pdf": "não é base64"}'""", "CONVERSAO_INVALIDA"),
+        ("""echo '{"erro": "INVENTADO"}'""", "CONVERSAO_INVALIDA"),
+    ],
+)
+def test_desenhista_que_falha_nao_chega_ao_conversor(docker, desenhista, codigo):
+    chamadas = docker(_desenhista(desenhista))
+    (motivo,) = _docx()["motivos"]
+    assert motivo["codigo"] == codigo
+    assert len(chamadas()) == 1
+
+
+def test_docx_sem_desenhista(docker):
+    chamadas = docker("exit 0")
+    (motivo,) = _docx(desenhista=None)["motivos"]
+    assert (motivo["codigo"], motivo["detalhe"]) == (
+        "CONVERSOR_INDISPONIVEL",
+        "nenhum desenhista foi informado",
+    )
+    assert chamadas() == []

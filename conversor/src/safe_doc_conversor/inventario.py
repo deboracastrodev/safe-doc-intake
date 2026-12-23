@@ -23,6 +23,7 @@ ITENS = (
     "camada",
     "texto_auxiliar",
     "metadado",
+    "revisao",
 )
 
 _MAXIMO_DE_OBJETOS = 200_000

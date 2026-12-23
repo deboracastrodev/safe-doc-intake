@@ -1,9 +1,9 @@
-"""Valida as duas imagens: isolamento, limites e o corpus inteiro contra o manifesto.
+"""Valida as três imagens: isolamento, limites e o corpus inteiro contra o manifesto.
 
-Uso: python ferramentas/validar_imagem.py IMAGEM_DA_PIPE IMAGEM_DO_CONVERSOR [--runtime runsc]
+Uso: python ferramentas/validar_imagem.py PIPE CONVERSOR DESENHISTA [--runtime runsc]
 Sai com código diferente de zero se houver divergência.
 
-O texto roda na imagem da pipe. O PDF roda pela pipe no host, que lança o conversor isolado.
+O texto roda na imagem da pipe. O PDF e o DOCX rodam pela pipe no host, que lança os isolados.
 """
 
 from __future__ import annotations
@@ -98,6 +98,7 @@ AMBIENTE_ESPERADO = {
     "OMP_NUM_THREADS",
     "PATH",
     "PYTHONDONTWRITEBYTECODE",
+    "PYTHONPATH",
     "PYTHONUNBUFFERED",
     "PYTHON_SHA256",
     "PYTHON_VERSION",
@@ -142,9 +143,14 @@ class ConversorSobGvisor(ConversorEmConteiner):
             return super().converter(tipo, dados)
 
 
-def _conversor(imagem: str, runtime: str | None, limites: Limites | None = None):
+def _conversor(
+    imagem: str,
+    runtime: str | None,
+    limites: Limites | None = None,
+    desenhista: str | None = None,
+):
     classe = ConversorSobGvisor if runtime else ConversorEmConteiner
-    return classe(imagem, limites=limites, runtime=runtime)
+    return classe(imagem, desenhista=desenhista, limites=limites, runtime=runtime)
 
 
 def _sondar(opcoes: list[str], programa: str, imagem: str) -> dict:
@@ -175,6 +181,7 @@ def conferir_isolamento_da_pipe(imagem: str) -> list[str]:
 
 
 PYTHON_DO_CONVERSOR = "/app/.venv/bin/python"
+PYTHON_DO_DESENHISTA = "/usr/bin/python3"
 
 
 @contextmanager
@@ -191,14 +198,14 @@ def _imagem_com_root(imagem: str) -> Iterator[str]:
         docker("rmi", "--force", copia)
 
 
-def conferir_isolamento_do_conversor(imagem: str, runtime: str | None) -> list[str]:
+def conferir_isolamento(rotulo: str, imagem: str, programa: str, runtime: str | None) -> list[str]:
     with tempfile.TemporaryDirectory() as pasta, _imagem_com_root(imagem) as com_root:
         # Gravável por todos: se a escrita falhar, a causa é a montagem
         documento = Path(pasta) / "documento"
         documento.write_bytes(b"x")
         documento.chmod(0o666)
         opcoes = [*opcoes_de_isolamento(Limites(), runtime), montagem(documento)]
-        achado = _sondar(opcoes, PYTHON_DO_CONVERSOR, com_root)
+        achado = _sondar(opcoes, programa, com_root)
     esperado = {
         "interfaces": ["lo"],
         "usuario": 65532,
@@ -215,15 +222,15 @@ def conferir_isolamento_do_conversor(imagem: str, runtime: str | None) -> list[s
     opcoes_de_tmp = {"noexec", "nosuid", "nodev", "size=65536k"}
     if runtime is not None:
         opcoes_de_tmp.remove("nodev")  # o gVisor ignora esta opção: resta "cria_dispositivo"
-    falhas = _divergencias("conversor", achado, esperado)
+    falhas = _divergencias(rotulo, achado, esperado)
     for alvo, exigidas in (
         ("/tmp", opcoes_de_tmp),  # noqa: S108
         ("/entrada/documento", {"ro"}),
     ):
         if faltam := exigidas - set(achado["montagens"].get(alvo, [])):
-            falhas.append(f"conversor: {alvo} montado sem {sorted(faltam)}")
+            falhas.append(f"{rotulo}: {alvo} montado sem {sorted(faltam)}")
     if a_mais := set(achado["ambiente"]) - AMBIENTE_ESPERADO:
-        falhas.append(f"conversor: variáveis inesperadas no ambiente: {sorted(a_mais)}")
+        falhas.append(f"{rotulo}: variáveis inesperadas no ambiente: {sorted(a_mais)}")
     return falhas
 
 
@@ -284,16 +291,18 @@ def conferir_opcoes_aceitas(imagem: str, runtime: str | None) -> list[str]:
     return avisos + _divergencias("conversor", guardado, esperado)
 
 
-def conferir_limites(imagem: str, runtime: str | None) -> list[str]:
+def conferir_limites(imagem: str, desenhista: str, runtime: str | None) -> list[str]:
     """Estouro de tempo e de memória vira rejeição válida, e nenhum contêiner sobra (RNF3)."""
     dados = (CORPUS / "limpo/cv-001.pdf").read_bytes()
     falhas = []
-    for nome, limites in (
-        ("tempo", replace(Limites(), segundos=2)),
-        ("memória", replace(Limites(), memoria="100m")),
+    for nome, arquivo, limites in (
+        ("tempo", "limpo/cv-001.pdf", replace(Limites(), segundos=2)),
+        ("memória", "limpo/cv-001.pdf", replace(Limites(), memoria="100m")),
+        ("tempo do desenhista", "limpo/cv-001.docx", replace(Limites(), segundos=0.5)),
+        ("memória do desenhista", "limpo/cv-001.docx", replace(Limites(), memoria="30m")),
     ):
-        conversor = _conversor(imagem, runtime, limites)
-        saida = processar(dados, conversor=conversor, hoje=HOJE)
+        conversor = _conversor(imagem, runtime, limites, desenhista)
+        saida = processar((CORPUS / arquivo).read_bytes(), conversor=conversor, hoje=HOJE)
         codigos = [m["codigo"] for m in saida["motivos"]]
         if codigos != ["CONVERSAO_INTERROMPIDA"] or erros_de_esquema(saida):
             falhas.append(f"limite de {nome}: motivos {codigos}")
@@ -360,15 +369,20 @@ def main() -> int:
     analisador = argparse.ArgumentParser(description=__doc__)
     analisador.add_argument("pipe")
     analisador.add_argument("conversor")
+    analisador.add_argument("desenhista")
     analisador.add_argument("--runtime")
     opcoes = analisador.parse_args()
 
     falhas = conferir_isolamento_da_pipe(opcoes.pipe)
-    falhas += conferir_isolamento_do_conversor(opcoes.conversor, opcoes.runtime)
+    for rotulo, imagem, programa in (
+        ("conversor", opcoes.conversor, PYTHON_DO_CONVERSOR),
+        ("desenhista", opcoes.desenhista, PYTHON_DO_DESENHISTA),
+    ):
+        falhas += conferir_isolamento(rotulo, imagem, programa, opcoes.runtime)
     falhas += conferir_opcoes_aceitas(opcoes.conversor, opcoes.runtime)
     falhas += conferir_processos_e_processador(opcoes.conversor, opcoes.runtime)
-    falhas += conferir_limites(opcoes.conversor, opcoes.runtime)
-    conversor = _conversor(opcoes.conversor, opcoes.runtime)
+    falhas += conferir_limites(opcoes.conversor, opcoes.desenhista, opcoes.runtime)
+    conversor = _conversor(opcoes.conversor, opcoes.runtime, desenhista=opcoes.desenhista)
     falhas += conferir_linha_de_base(conversor)
     with ThreadPoolExecutor(max(2, (os.cpu_count() or 2) // 2)) as fila:
         partes = fila.map(

@@ -46,8 +46,6 @@ def _montar(
 def _converter(tipo: str, dados: bytes, conversor: Conversor | None) -> Convertido:
     if tipo == "texto":
         return conversao.de_texto(dados)
-    if tipo == "docx":
-        raise FalhaDeConversao("TIPO_AINDA_NAO_SUPORTADO", "conversor deste tipo ainda não existe")
     if conversor is None:
         raise FalhaDeConversao("CONVERSOR_INDISPONIVEL", "nenhum conversor isolado foi informado")
     return conversor.converter(tipo, dados)
@@ -70,7 +68,9 @@ def _conferir_tamanho(textos: list[str]) -> None:
 def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[Motivo]]:
     """Estágio 2. Preenche os sinais e devolve o texto visível com os motivos."""
     paginas = convertido.paginas
+    do_arquivo = convertido.texto_do_arquivo
     _conferir_tamanho([p.declarado for p in paginas] + list(convertido.campos))
+    _conferir_tamanho([do_arquivo or ""])
     _conferir_tamanho([p.visivel for p in paginas])
     declaradas, visiveis, campos = [], [], []
     for pagina in paginas:
@@ -86,7 +86,12 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     # A forma canônica pode ser até 18 vezes maior que o original
     _conferir_tamanho(declaradas + campos)
     _conferir_tamanho(visiveis)
-    declarado, visivel = "\n".join(declaradas + campos), "\n".join(visiveis)
+    camada, visivel = "\n".join(declaradas + campos), "\n".join(visiveis)
+    declarado = camada
+    if do_arquivo is not None:
+        # Num DOCX, o que o arquivo declara está no XML. A camada de texto é só a do desenho
+        declarado, sinais["caracteres_invisiveis"] = saneamento.sanear(do_arquivo)
+        _conferir_tamanho([declarado])
 
     # O reconhecedor escreve tudo em letra latina: num PDF, só o texto declarado mostra a troca
     sinais["palavras_misturadas"] = alfabetos.palavras_misturadas(declarado)
@@ -95,11 +100,16 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     # O valor de campo não faz as vezes de camada
     comparaveis = [v for d, v in zip(declaradas, visiveis, strict=True) if d.strip()]
     sinais["paginas_sem_comparacao"] = len(visiveis) - len(comparaveis)
-    sinais["texto_oculto"] = saneamento.trechos_ausentes(declarado, visivel)
-    sinais["texto_so_em_imagem"] = saneamento.trechos_ausentes("\n".join(comparaveis), declarado)
+    # Num DOCX, o desenho traz texto que o conversor não lê no XML, como rótulo de lista e gráfico.
+    # E letra deformada sai como figura, embora o XML a declare
+    fontes = [camada] if declarado is camada else [camada, declarado]
+    sinais["texto_oculto"] = max(saneamento.trechos_ausentes(f, visivel) for f in fontes)
+    com_camada = "\n".join(comparaveis)
+    sinais["texto_so_em_imagem"] = min(saneamento.trechos_ausentes(com_camada, f) for f in fontes)
     ativos, quais_ativos = _descrever(convertido.inventario, conversao.ATIVOS)
     nao_lidos, quais_nao_lidos = _descrever(convertido.inventario, conversao.NAO_LIDOS)
     sinais["itens_ativos_descartados"] = ativos
+    sinais["revisoes_pendentes"] = convertido.inventario.get("revisao", 0)
     sinais["itens_nao_lidos"] = nao_lidos
 
     ocorrencias = (
@@ -113,6 +123,7 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
             "trechos fora da camada: {}",
         ),
         ("paginas_sem_comparacao", "COMPARACAO_NAO_FEITA", INFO, "páginas sem camada de texto: {}"),
+        ("revisoes_pendentes", "REVISAO_PENDENTE", RESSALVA, "vale a versão final; revisões: {}"),
         ("itens_ativos_descartados", "ITEM_ATIVO_DESCARTADO", RESSALVA, quais_ativos),
         ("itens_nao_lidos", "ITEM_NAO_LIDO", INFO, quais_nao_lidos),
     )
@@ -156,8 +167,8 @@ def processar(
 ) -> dict:
     """Recebe os bytes de um arquivo e devolve o registro tipado com o laudo.
 
-    Sem ``conversor``, só texto puro é aceito: a pipe nunca abre PDF nem imagem no próprio
-    processo.
+    Sem ``conversor``, só texto puro é aceito: a pipe nunca abre os outros tipos no
+    próprio processo.
     """
     extrator = extrator or ExtratorPorRegra()
     hoje = hoje or date.today()

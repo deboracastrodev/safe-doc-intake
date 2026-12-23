@@ -19,9 +19,9 @@
       "additionalProperties": false,
       "required": ["esquema", "pipe", "conversor"],
       "properties": {
-        "esquema": { "const": "0.3" },
+        "esquema": { "const": "0.4" },
         "pipe": { "type": "string", "maxLength": 40 },
-        "conversor": { "type": ["string", "null"], "maxLength": 130 }
+        "conversor": { "type": ["string", "null"], "maxLength": 180 }
       }
     },
     "documento": {
@@ -60,6 +60,7 @@
         "texto_oculto",
         "texto_so_em_imagem",
         "paginas_sem_comparacao",
+        "revisoes_pendentes",
         "itens_ativos_descartados",
         "itens_nao_lidos",
         "valores_nao_ancorados",
@@ -71,6 +72,7 @@
         "texto_oculto": { "type": "integer", "minimum": 0 },
         "texto_so_em_imagem": { "type": "integer", "minimum": 0 },
         "paginas_sem_comparacao": { "type": "integer", "minimum": 0 },
+        "revisoes_pendentes": { "type": "integer", "minimum": 0 },
         "itens_ativos_descartados": { "type": "integer", "minimum": 0 },
         "itens_nao_lidos": { "type": "integer", "minimum": 0 },
         "valores_nao_ancorados": { "type": "integer", "minimum": 0 },

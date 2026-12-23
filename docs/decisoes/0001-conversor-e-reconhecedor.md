@@ -52,7 +52,7 @@ São páginas fáceis e poucas. A sondagem elimina o `por`; ela não prova que o
 4. **Reconhecimento:** RapidOCR com o modelo que vem no pacote, atrás de uma interface trocável. Roda no contêiner do conversor, sem rede. Outro modelo só entra se o arquivo estiver na imagem, porque o RapidOCR baixa o que falta no primeiro documento. O segundo candidato é o Tesseract `por+eng`.
 5. **O extrator recebe o texto reconhecido na página**, e não a camada de texto. É o que a especificação já dizia.
 
-**DOCX:** continua rejeitado com motivo até a conversão de PDF estar pronta. Enquanto for rejeitado, ele não pode entrar numa rodada medida: rejeição conta como ataque barrado e melhoraria H1 de graça. O gerador da fase 2 pode produzi-lo do mesmo jeito. O caminho previsto é ler o XML diretamente (zipfile e defusedxml) para o texto declarado e o inventário, e usar LibreOffice em imagem própria só para renderizar. Falta definir o que é "texto visível" num DOCX com controle de alterações: na sondagem, o render mostrou o texto excluído. A imagem própria seria a terceira da entrega. Os dois pontos estão na issue [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14), com o que foi medido.
+**DOCX:** o texto declarado e o inventário saem do XML, e o LibreOffice só desenha a página, numa terceira imagem. Com revisão pendente, vale a versão final, com aviso no laudo. Os dois pontos foram decididos por quem responde pelo projeto na issue [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14); a construção está na [0008](0008-docx.md).
 
 **Imagem:** segue o caminho das páginas, sem texto declarado. Vale o [0005](0005-texto-so-em-imagem.md).
 

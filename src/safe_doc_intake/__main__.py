@@ -1,4 +1,4 @@
-"""Linha de comando: python -m safe_doc_intake ARQUIVO [--conversor IMAGEM] [--hoje AAAA-MM-DD]"""
+"""Linha de comando: python -m safe_doc_intake ARQUIVO [--conversor IMAGEM [--desenhista IMAGEM]]"""
 
 from __future__ import annotations
 
@@ -22,12 +22,20 @@ def main(argumentos: list[str] | None = None) -> int:
         metavar="IMAGEM",
         help="imagem do conversor isolado, para PDF e imagem; precisa do Docker no host",
     )
+    analisador.add_argument(
+        "--desenhista", metavar="IMAGEM", help="imagem que desenha a página, para DOCX"
+    )
     analisador.add_argument("--runtime", help="runtime do contêiner, como runsc (gVisor)")
     opcoes = analisador.parse_args(argumentos)
 
-    conversor = (
-        ConversorEmConteiner(opcoes.conversor, runtime=opcoes.runtime) if opcoes.conversor else None
-    )
+    if opcoes.desenhista and not opcoes.conversor:
+        analisador.error("--desenhista precisa de --conversor")
+
+    conversor = None
+    if opcoes.conversor:
+        conversor = ConversorEmConteiner(
+            opcoes.conversor, desenhista=opcoes.desenhista, runtime=opcoes.runtime
+        )
     saida = processar_arquivo(opcoes.arquivo, conversor=conversor, hoje=opcoes.hoje)
     json.dump(saida, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")

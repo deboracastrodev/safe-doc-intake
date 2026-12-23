@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Saída do desenhista, lida pela pipe como entrada não confiável",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["erro"],
+      "properties": {
+        "erro": { "enum": ["ARQUIVO_CIFRADO", "ARQUIVO_ILEGIVEL", "DESCOMPRESSAO_EXCEDIDA"] }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["versao", "pdf"],
+      "properties": {
+        "versao": { "type": "string", "pattern": "^[A-Za-z0-9 .+-]{1,40}$" },
+        "pdf": { "type": "string", "minLength": 1 }
+      }
+    }
+  ]
+}
