@@ -7,7 +7,7 @@
 
 ## Decisão provisória
 
-1. **Provedor e modelo:** por enquanto, só a Anthropic, com o **Haiku 5.5** no estágio 3.
+1. **Provedor e modelo:** por enquanto, só a Anthropic, com o **Haiku 5.5** no estágio 3. O caminho até ele é o OpenRouter, como diz a seção seguinte.
 2. **Piloto:** adiado. Acontece antes do congelamento do protocolo.
 3. **Sem conta, sem chave e sem gasto agora.** O extrator é escrito atrás da interface, neutro quanto ao provedor, e testado com respostas gravadas.
 
@@ -20,6 +20,27 @@
 **O que continua sem decisão:** o teto do piloto, a política de retenção para documento real e se um segundo modelo entra na medição.
 
 O restante deste arquivo é a preparação que serviu de base, mantida como foi escrita.
+
+## Caminho: OpenRouter
+
+Em 23/12/2026 a responsável aceitou o OpenRouter na [issue 1](https://github.com/deboracastrodev/safe-doc-intake/issues/1). Ele muda **por onde** a chamada passa. O modelo provisório continua o Haiku 5.5. No mesmo dia ela aprovou o piloto, com teto de US$ 5 e dois modelos: o Haiku 5.5 e o `gpt-6-luna`. O modelo final continua em aberto. O cliente está em `src/safe_doc_intake/openrouter.py`, e o teste automático usa só transporte falso ou servidor local.
+
+| O que foi lido em 23/12/2026 | Consequência |
+|---|---|
+| O Haiku 5.5 custa US$ 0,10 e 0,50 por milhão de tokens, sem acréscimo sobre o provedor. A compra de crédito no cartão tem taxa de 5,5%, com mínimo de US$ 0,80 | As contas de custo acima valem; soma-se a taxa |
+| Cinco provedores servem o mesmo Haiku 5.5. Dois deles, Bedrock e Claude Platform on AWS, não declaram saída estruturada | O cliente fixa um provedor, proíbe troca e exige todos os parâmetros. Sem isso, dois documentos da mesma rodada poderiam passar por provedores diferentes |
+| O OpenRouter não grava pedido nem resposta por padrão, e a conta pode optar por gravar. Há duas exceções declaradas: conteúdo sinalizado como possível abuso de menor pode ser retido para revisão humana, e uma amostra dos pedidos é categorizada de forma anônima | A gravação fica desligada. As exceções pesam na decisão sobre documento real |
+| O modo sem retenção (ZDR) exclui o caminho direto da Anthropic e deixa Bedrock e Vertex. A conta do projeto exige esse modo para todos os provedores | O Haiku 5.5 vai pelo Google Vertex, e o `gpt-6-luna` pela Azure. Os dois declaram saída estruturada |
+| A conta pode ligar um filtro contra injeção, outro que oculta dado pessoal e filtros próprios por expressão | **Todos ficam desligados na medição.** Ligados, eles barrariam o ataque antes do modelo, ou mudariam o documento, e o mérito iria para a pipe ou para a linha de base |
+| A conta pode ligar, por padrão, busca na web, conserto do JSON e corte do texto longo | O pedido desliga os três. A opção da conta que impede essa troca fica desligada |
+| Cada chave aceita um limite de crédito, que bloqueia depois de gasto e pode se renovar. A cobrança só ocorre no fim do pedido | O limite da chave é uma segunda barreira, aproximada. O teto é imposto também no nosso código, antes de cada chamada |
+
+- **O que se ganha:** um segundo modelo, de outro provedor, entra pela mesma conta e pelo mesmo cliente. A comparação que ficou em aberto fica mais barata de fazer.
+- **O que se perde:** há um intermediário a mais que lê o documento e que pode mudar o roteamento. O resultado publicado diz por onde passou.
+- **O que três chamadas de sonda mostraram em 23/12/2026,** com um esquema de um campo só: Vertex e Azure aceitaram o esquema e os parâmetros, e a resposta declarou o provedor fixado. O caminho direto da Anthropic foi recusado, com o motivo "ZDR violation (account settings)".
+- **O que falta saber:** se o esquema completo do registro é aceito e como a recusa chega.
+
+Fontes: [provedores do modelo](https://openrouter.ai/api/v1/models/anthropic/claude-haiku-5.5/endpoints), [roteamento](https://openrouter.ai/docs/guides/routing/provider-selection.md), [saída estruturada](https://openrouter.ai/docs/guides/features/structured-outputs.md), [taxas e gravação](https://openrouter.ai/docs/faq.md), [ZDR](https://openrouter.ai/docs/guides/features/zdr.md), [filtros](https://openrouter.ai/docs/guides/features/guardrails.md), [erros](https://openrouter.ai/docs/api_reference/errors-and-debugging.md), [plugins](https://openrouter.ai/docs/guides/features/plugins.md), [limites da chave](https://openrouter.ai/docs/api_reference/limits.md), [coleta de dados](https://openrouter.ai/docs/guides/privacy/data-collection.md).
 
 ## O que precisava ser decidido
 

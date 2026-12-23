@@ -21,6 +21,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 2 | Conferência humana de 12 documentos contra o gabarito: quatro correções, amostra refeita e aprovada pela responsável | `tests/test_gerar_medicao.py` e `tests/test_cenarios.py` |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
 | 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; **nenhum modelo foi chamado** |
+| 3 | Cliente do OpenRouter, com provedor fixo e sem troca | `tests/test_openrouter.py`, sem rede. Fora do teste, três chamadas de sonda ([0006](decisoes/0006-modelo-e-provedor.md)) |
 | 3 | Conversor isolado, lançador e comparação das duas visões | trabalho `imagem`: isolamento, limites e o corpus inteiro; `tests/test_lancador.py`; decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) |
 
 As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3). O que está listado nas fases 2 e 3 entrou pelo [pull request 4](https://github.com/deboracastrodev/safe-doc-intake/pull/4), com `verificar` e `imagem` verdes na [execução 51222662796](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51222662796).
@@ -62,13 +63,13 @@ O que não depende de chamada paga:
 
 **Primeira coisa a conferir no piloto:** se o provedor aceita o nosso esquema no modo de saída estruturada. No [ExtractBench](https://arxiv.org/abs/2602.12247), o esquema de currículo, com 31 campos, foi recusado nesse modo por todos os provedores (0 de 42). O nosso é menor, e isso não foi testado.
 
-Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes da comparação das visões e o sinal de contraste.
+Espera o piloto: a primeira chamada real, as constantes da comparação das visões e o sinal de contraste.
 
 ## Decisões pendentes de quem responde pelo projeto
 
 | Decisão | Issue | Bloqueia |
 |---|---|---|
-| Piloto pago (teto e chave), escolha final do modelo e retenção para documento real. Decidido na issue: piloto adiado para antes do congelamento; só a Anthropic por enquanto, com o Haiku 5.5 provisório; sem conta, chave nem gasto agora | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | qualquer chamada real a modelo e o congelamento do protocolo (fase 4) |
+| Piloto pago (teto e chave), escolha final do modelo e retenção para documento real. Decidido na issue: piloto adiado para antes do congelamento; só a Anthropic por enquanto, com o Haiku 5.5 provisório; sem conta, chave nem gasto agora. Depois, a responsável aceitou o OpenRouter como caminho e aprovou o piloto, com teto de US$ 5, Haiku 5.5 e gpt-6-luna. Continuam em aberto o modelo final e a retenção para documento real | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | qualquer chamada real a modelo e o congelamento do protocolo (fase 4) |
 | Régua, teto de gasto, regra de parada e os pontos em aberto do [protocolo](04-protocolo-de-medicao.md) | ainda sem issue: é da fase 4 | a medição (fase 4) |
 
 Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2): definição, escopo e modelo de ameaça aceitos; a entrega são duas imagens e um lançador; a linha de base também reconhece texto de imagem. Decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14): o LibreOffice numa terceira imagem; na revisão pendente, a versão final com aviso.

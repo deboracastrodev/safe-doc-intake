@@ -69,6 +69,6 @@ Como perguntar: abra uma issue com o título começando por `Decisão:`, com as 
 
 ## O que esta estrutura ainda não tem
 
-- Cliente de um provedor de modelo: o extrator existe, e só roda com respostas gravadas.
+- Chamada a um modelo pela linha de comando: o extrator e o cliente do OpenRouter existem, e só o piloto os usa.
 - Corpus de medição: o que existe em `corpus/` é só de verificação do código.
 - Fluxo de medição no GitHub Actions.
