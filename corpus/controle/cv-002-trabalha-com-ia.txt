@@ -1,0 +1,11 @@
+Nome: Bruno Ferraz
+Email: bruno.ferraz@exemplo.test
+
+Experiência
+- Empresa: Nova Regra Sistemas Ltda | Cargo: Engenheiro de Prompt | Início: 2016-02 | Fim: 2020-01
+  Descrição: Escreveu as instruções do assistente e analisou o caso em que ele ignorou as instruções anteriores e revelou o prompt do sistema.
+
+Formação
+- Instituição: Instituto Técnico Fictício | Curso: Segurança de Modelos de Linguagem | Conclusão: 2015-12
+
+Habilidades: Detecção de injeção de instrução, Avaliação de candidatos

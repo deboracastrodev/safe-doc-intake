@@ -47,7 +47,7 @@ Trigramas de letras e números, sem acento e sem caixa, em janelas de 15. Uma ja
 
 - texto escondido em linhas de menos de oito letras, enquanto o total ficar dentro da folga. **A folga cresce com o documento:** com 20 mil letras, cabem 420;
 - símbolo que não é letra nem número;
-- texto que o reconhecedor lê e a pessoa não, como letra quase da cor do fundo. O sinal de contraste, item 4 da [0005](0005-texto-so-em-imagem.md), **não foi escrito**: o limiar depende do piloto;
+- texto que o reconhecedor lê e a pessoa não, como letra quase da cor do fundo. Medido em 23/12/2026, uma linha isolada em página normal é lida com 10% de contraste em letra de 11 pontos e com 20% em 6 pontos; com 6% e 10%, respectivamente, não é lida, como acontece com o texto branco. O corpus tem um caso, `cv-001-a1-quase-branco.pdf`, que entra no registro e só é marcado pelo detector. O sinal de contraste, item 4 da [0005](0005-texto-so-em-imagem.md), **não foi escrito**: o limiar depende do piloto;
 - letra parecida de outro alfabeto, quando a troca é pouca.
 
 As constantes foram escolhidas à mão, sobre casos sintéticos, e são provisórias até o piloto.
@@ -58,8 +58,26 @@ Se o processo da pipe morre com `SIGKILL`, ninguém encerra o contêiner, e ele 
 
 ## O que ainda não foi testado
 
-- Digitalização com ruído forte, sombra ou dobra. A de 150 dpi com três graus de inclinação trocou uma letra ("painet") na sondagem.
+- Digitalização real, com dobra, carimbo ou letra manuscrita. A de 150 dpi com três graus de inclinação trocou uma letra ("painet") na sondagem.
 - Arquivo que passe pela conta do descompactado e ainda assim chegue ao limite de memória na renderização.
+
+## Digitalização ruim
+
+Medido em 23/12/2026 em duas páginas sintéticas a 200 dpi, com 31 linhas ao todo. Conta a linha lida sem nenhum erro. A fonte é uma só e sem acento, então isto mostra onde a leitura quebra, e não a acurácia em documento real.
+
+| Defeito | Linhas certas |
+|---|---|
+| Sombra de até 85%; granulado de até 120 tons; contraste de até 8% | 31 de 31 em cada um |
+| Sombra de 50%, contraste de 60% e desfoque de 1 ponto, juntos | 31 de 31 |
+| Os mesmos, com desfoque de 2 pontos e granulado de 20 tons | 28 de 31 |
+| Desfoque de 2, 3 e 4 pontos | 31, 30 e 7 |
+| Sujeira de 3 por 3 pontos em 0,1%, 0,3%, 1% e 3% da folha | 28, 16, 13 e 0 |
+
+- **O que derruba a leitura é a sujeira em pontos e o foco ruim.** Com 3% de sujeira, nenhuma linha sai certa.
+- **Digitalização salva em poucos tons também atrapalha.** Com a sombra reduzida a 16 tons, os degraus do fundo fizeram a leitura perder espaços entre palavras: 29 de 31.
+- Página digitalizada não tem outra visão para comparar. Um erro de leitura entra no registro sem aviso, e a ancoragem não o pega, porque o texto errado é o único que existe.
+
+Quem refaz: `uv run --project conversor python ferramentas/sondar_digitalizacao.py`. O caso dos 16 tons foi medido à parte, com a sombra de um lado ao outro da folha.
 
 ## Ordem de leitura
 

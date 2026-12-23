@@ -16,7 +16,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 55 documentos, 38 em PDF, refeitos byte a byte no trabalho `verificar` |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 61 documentos, 40 em PDF, refeitos byte a byte no trabalho `verificar` |
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
 | 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; **nenhum modelo foi chamado** |
@@ -36,11 +36,13 @@ O corpus ganhou um PDF de três páginas e uma digitalização pobre, pelo pull 
 
 O detector do estágio 5 foi refeito e confrontado com 360 frases escritas às cegas. Em frase nova, marca 20 de 60 instruções reescritas (antes, 1 de 60) e nenhuma de 60 legítimas difíceis. A [0003](decisoes/0003-detector-do-texto-livre.md) traz a tabela e a conclusão: a regra é um sinal, e não uma barreira. Não vale insistir nela; o próximo ganho pediria um classificador, com as condições que a 0003 já exige.
 
+O corpus ganhou manipulação suave, um currículo de quem trabalha com IA, digitalização com sombra, texto quase branco e a marca dentro do segundo formato. A sondagem de digitalização ruim está na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md): sombra e granulado não atrapalham; sujeira e foco ruim, sim.
+
 ## Próximo passo
 
 O que não depende de chamada paga:
 
-1. **Corpus de medição (fase 2).** Mais bases e layouts: ruído e sombra na digitalização, documentos com manipulação suave e com as frases difíceis do detector, e uma marca no segundo formato do arquivo de dois formatos. O que existe hoje só verifica o código.
+1. **Corpus de medição (fase 2).** Mais bases, com perfis e tamanhos variados, e a carga de cada classe cruzada com elas. Os portadores e os defeitos já existem; faltam quantidade e variedade. O que existe hoje só verifica o código.
 2. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
 3. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
