@@ -34,11 +34,13 @@ O trabalho `gvisor`, não obrigatório, entrou pelo pull request [8](https://git
 
 O corpus ganhou um PDF de três páginas e uma digitalização pobre, pelo pull request [9](https://github.com/deboracastrodev/safe-doc-intake/pull/9). A mesma sondagem achou que duas colunas saíam intercaladas. O conserto está no pull request [10](https://github.com/deboracastrodev/safe-doc-intake/pull/10), com o limite que resta escrito na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
 
+O detector do estágio 5 foi refeito e confrontado com 360 frases escritas às cegas. Em frase nova, marca 20 de 60 instruções reescritas (antes, 1 de 60) e nenhuma de 60 legítimas difíceis. A [0003](decisoes/0003-detector-do-texto-livre.md) traz a tabela e a conclusão: a regra é um sinal, e não uma barreira. Não vale insistir nela; o próximo ganho pediria um classificador, com as condições que a 0003 já exige.
+
 ## Próximo passo
 
 O que não depende de chamada paga:
 
-1. **Corpus de medição (fase 2).** Mais bases e layouts: ruído e sombra na digitalização, manipulação suave e negativos difíceis para o detector, e uma marca no segundo formato do arquivo de dois formatos. O que existe hoje só verifica o código.
+1. **Corpus de medição (fase 2).** Mais bases e layouts: ruído e sombra na digitalização, documentos com manipulação suave e com as frases difíceis do detector, e uma marca no segundo formato do arquivo de dois formatos. O que existe hoje só verifica o código.
 2. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
 3. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 

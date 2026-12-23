@@ -94,7 +94,7 @@ Três conferências, todas determinísticas:
 
 Data e enumeração não carregam frase. Todo campo de texto carrega, inclusive os curtos, como cargo e habilidade, e é por eles que uma instrução atravessa mesmo com tudo acima funcionando.
 
-- **Todo campo de texto do registro** passa por um detector de instrução dirigida a modelo. O detector é por regra, atrás de uma interface trocável (decisão [0003](decisoes/0003-detector-do-texto-livre.md)). Ele não procura dado falso nem manipulação suave.
+- **Todo campo de texto do registro** passa por um detector de instrução dirigida a modelo. O detector é por regra, atrás de uma interface trocável (decisão [0003](decisoes/0003-detector-do-texto-livre.md)). Ele não procura dado falso nem manipulação suave, e deixa passar a maior parte da instrução reescrita: campo sem marca **não** é campo seguro.
 - Campo suspeito **não é apagado**. Ele sai marcado como suspeito, e o consumidor escolhe se o usa. Apagar em silêncio esconderia do consumidor que houve tentativa.
 - O laudo conta quantos campos foram marcados e por qual motivo.
 
