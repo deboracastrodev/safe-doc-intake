@@ -21,7 +21,7 @@ O conversor abre arquivo hostil e usa um interpretador com CVE frequente ([0001]
 | **A. Contêiner comum endurecido** | Rede, escrita, privilégio e recursos | O kernel do host segue exposto às chamadas permitidas |
 | **B. gVisor como runtime do host** | Tira o kernel do host do alcance direto do conversor, sem KVM e com a mesma imagem | Instalação com root no host; Linux 5.9 ou mais novo; atualização frequente |
 | C. gVisor aninhado na imagem, como no Dangerzone | A imagem leva o isolamento consigo | Falhou na sondagem com o seccomp padrão do Docker; pede uma capability e um perfil mais permissivo no contêiner externo; o Dangerzone desliga os cgroups, então não serve de modelo para limite de recursos |
-| D. MicroVM (Kata ou Firecracker) | Fronteira de virtualização de hardware | Exige `/dev/kvm`; o GitHub [não dá suporte](https://raw.githubusercontent.com/github/docs/main/content/actions/concepts/runners/github-hosted-runners.md) a virtualização aninhada nos runners |
+| D. MicroVM (Kata ou Firecracker) | Fronteira de virtualização de hardware | Exige `/dev/kvm`; o GitHub [não dá suporte oficial](https://raw.githubusercontent.com/github/docs/main/content/actions/concepts/runners/github-hosted-runners.md) a virtualização aninhada nos runners |
 
 ## O que pesou
 
