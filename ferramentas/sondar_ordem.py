@@ -57,6 +57,19 @@ def _duas_colunas(minimo: float, *, mesmo_passo: bool) -> Caixas:
     ]
 
 
+def coluna_curta() -> Caixas:
+    """A direita só tem duas ou três linhas, como em currículo sem formação."""
+    passo = _passo()
+    outro = passo * sorteio.choice([sorteio.uniform(0.78, 0.9), sorteio.uniform(1.1, 1.25)])
+    esquerda = _coluna(50, 60, sorteio.randint(8, 30), 220, passo)
+    y, direita = 60 + sorteio.choice([0, sorteio.uniform(0, 200)]), []
+    for _ in range(sorteio.randint(2, 3)):
+        direita.append((330, y, 330 + sorteio.uniform(60, 200), y + ALTURA))
+        y += outro
+    ultima = esquerda[-1][3]
+    return [*esquerda, *(caixa for caixa in direita if caixa[1] < ultima)]
+
+
 def data_a_direita() -> Caixas:
     caixas, y, passo = [], 60.0, _passo()
     for _ in range(sorteio.randint(2, 7)):
@@ -86,6 +99,7 @@ LAYOUTS: dict[str, Callable[[], Caixas]] = {
     "duas colunas, passo próprio": lambda: _duas_colunas(0.3, mesmo_passo=False),
     "duas colunas cheias, passo próprio": lambda: _duas_colunas(0.85, mesmo_passo=False),
     "duas colunas, linhas na mesma altura": lambda: _duas_colunas(0.3, mesmo_passo=True),
+    "duas colunas, direita curta": coluna_curta,
 }
 
 

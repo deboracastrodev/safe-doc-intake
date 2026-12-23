@@ -206,6 +206,8 @@ TERCEIRA = _bloco("t", 520, 63, 9, 18)
 ROTULOS = _bloco("e", 50, 60, 6, 20, largura=60)
 VALORES = _bloco("d", 300, 60, 6, 20)
 DATAS = _bloco("d", 450, 60, 3, 60, largura=60)
+CURTA = _bloco("d", 300, 66, 2, 16)
+DATAS_SEGUIDAS = _bloco("d", 450, 60, 2, 20, largura=60)
 
 
 @pytest.mark.parametrize(
@@ -222,8 +224,18 @@ DATAS = _bloco("d", 450, 60, 3, 60, largura=60)
             (ESQUERDA, DATAS),
             ["e0", "d0", "e1", "e2", "e3", "d1", "e4", "e5", "e6", "d2", "e7", "e8"],
         ),
+        ((ESQUERDA, CURTA), [*ESQUERDA, *CURTA]),
+        ((ESQUERDA, DATAS_SEGUIDAS), ["e0", "d0", "e1", "d1", *list(ESQUERDA)[2:]]),
     ],
-    ids=["duas colunas", "três", "cabeçalho e rodapé", "tabela de rótulos", "data à direita"],
+    ids=[
+        "duas colunas",
+        "três",
+        "cabeçalho e rodapé",
+        "tabela de rótulos",
+        "data à direita",
+        "coluna curta",
+        "datas em linhas seguidas",
+    ],
 )
 @pytest.mark.parametrize("graus", [0, 3, -3])
 def test_ordem_de_leitura(partes, ordem, graus):
