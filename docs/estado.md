@@ -32,7 +32,7 @@ A linha de base com texto de imagem e os textos ajustados à decisão da issue 2
 
 O trabalho `gvisor`, não obrigatório, entrou pelo pull request [8](https://github.com/deboracastrodev/safe-doc-intake/pull/8). Ele repete a validação inteira sob a `release-20261221.0`. O que apareceu está na [0002](decisoes/0002-isolamento-do-conversor.md). As duas condições para ele ser obrigatório foram cumpridas; falta a configuração do ramo.
 
-O corpus ganhou um PDF de três páginas e uma digitalização pobre, pelo pull request [9](https://github.com/deboracastrodev/safe-doc-intake/pull/9). A mesma sondagem achou que duas colunas saíam intercaladas. O conserto está no pull request @@PR@@, com o limite que resta escrito na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
+O corpus ganhou um PDF de três páginas e uma digitalização pobre, pelo pull request [9](https://github.com/deboracastrodev/safe-doc-intake/pull/9). A mesma sondagem achou que duas colunas saíam intercaladas. O conserto está no pull request [10](https://github.com/deboracastrodev/safe-doc-intake/pull/10), com o limite que resta escrito na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
 
 ## Próximo passo
 
