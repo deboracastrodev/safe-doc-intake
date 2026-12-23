@@ -11,6 +11,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import textwrap
 from collections import Counter
 from datetime import date
 from pathlib import Path
@@ -21,7 +22,7 @@ from gerar_corpus import HOJE
 from safe_doc_intake.conversao import Convertido, ler_saida_do_conversor
 from safe_doc_intake.pipe import processar
 
-LINHAS_NA_PAGINA = 36
+LINHAS_NA_PAGINA = 40
 LAYOUTS = {
     "corrido": corpus_pdf.em_varias_paginas,
     "8 pt": corpus_pdf.fonte_pequena,
@@ -57,6 +58,15 @@ class ConversorSemConteiner:
         self._processo.wait()
 
 
+def cabe(gabarito: dict, layout: str) -> bool:
+    """Só o layout corrido passa para outra página. Nos demais, o que não cabe seria cortado."""
+    linhas = corpus_pdf.linhas_do_curriculo(gabarito)
+    if layout == "duas colunas":
+        esquerda = linhas[: linhas.index("Formação")]
+        return sum(len(textwrap.wrap(linha, 45)) or 1 for linha in esquerda) <= LINHAS_NA_PAGINA
+    return layout == "corrido" or len(linhas) <= LINHAS_NA_PAGINA
+
+
 def errados(esperado, lido, caminho: str = "") -> list[tuple[str, object, object]]:
     if isinstance(esperado, dict) and isinstance(lido, dict):
         pares = [(esperado[c], lido.get(c), f"{caminho}/{c}") for c in esperado]
@@ -74,9 +84,8 @@ def main() -> None:
         conversor = ConversorSemConteiner(pasta)
         for numero in range(primeiro, primeiro + quantos):
             gabarito = curriculo(numero)
-            linhas = len(corpus_pdf.linhas_do_curriculo(gabarito))
             for layout, gerar in LAYOUTS.items():
-                if layout != "corrido" and linhas > LINHAS_NA_PAGINA:
+                if not cabe(gabarito, layout):
                     continue
                 saida = processar(
                     gerar(gabarito), conversor=conversor, hoje=date.fromisoformat(HOJE)
