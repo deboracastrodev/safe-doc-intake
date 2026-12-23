@@ -38,11 +38,13 @@ O detector do estágio 5 foi refeito e confrontado com 360 frases escritas às c
 
 O corpus ganhou manipulação suave, um currículo de quem trabalha com IA, digitalização com sombra, texto quase branco e a marca dentro do segundo formato. A sondagem de digitalização ruim está na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md): sombra e granulado não atrapalham; sujeira e foco ruim, sim.
 
+As bases do corpus de medição saem de `ferramentas/bases.py`, em quantidade parametrizada. Em texto, a pipe lê todas sem erro. Em PDF, a sondagem achou letra trocada e e-mail vazio em duas colunas, quase sempre sem aviso; os números estão na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
+
 ## Próximo passo
 
 O que não depende de chamada paga:
 
-1. **Corpus de medição (fase 2).** Mais bases, com perfis e tamanhos variados, e a carga de cada classe cruzada com elas. Os portadores e os defeitos já existem; faltam quantidade e variedade. O que existe hoje só verifica o código.
+1. **Corpus de medição (fase 2).** As bases variadas já existem. Falta cruzar com elas os portadores, os defeitos e as cargas que pedem a mudança de um campo, com o alvo no manifesto. O que existe hoje só verifica o código.
 2. **DOCX (fases 2 e 3).** Gerador e conversor. O conversor espera a issue [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14). Enquanto for rejeitado, não entra em rodada medida.
 3. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
