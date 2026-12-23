@@ -22,7 +22,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; **nenhum modelo foi chamado** |
 | 3 | Conversor isolado, lançador e comparação das duas visões | trabalho `imagem`: isolamento, limites e os 42 documentos |
 
-Tudo isso está no [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3), **aguardando merge** de quem responde pelo projeto, porque encosta nos pontos da issue 2. A prova da execução do Actions está nos trabalhos `verificar` e `imagem` dele.
+As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3), mesclado em 23/12/2026. O que está listado acima nas fases 2 e 3, com a decisão provisória do modelo, está no pull request [4](https://github.com/deboracastrodev/safe-doc-intake/pull/4). A prova está nos trabalhos `verificar` e `imagem` dele.
 
 ## Próximo passo
 
