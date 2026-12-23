@@ -4,7 +4,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 
 ## Fase atual
 
-**Fase 1: levantamento conferido e decisões. Ainda aberta.** Seis registros de decisão estão aceitos, e o modelo tem escolha **provisória**: Haiku 5.5, da Anthropic. O resultado valerá para um modelo só, e a comparação entre provedores fica em aberto. As fases 2 e 3 seguem no que não depende de chamada paga, por decisão de quem responde pelo projeto. A fase 0 está entregue, menos o aceite de quem responde pelo projeto.
+**Fase 1: levantamento conferido e decisões. Ainda aberta.** Seis registros de decisão estão aceitos, e o modelo tem escolha **provisória**: Haiku 5.5, da Anthropic. O resultado valerá para um modelo só, e a comparação entre provedores fica em aberto. As fases 2 e 3 seguem no que não depende de chamada paga, por decisão de quem responde pelo projeto. **A fase 0 está fechada:** a definição, o escopo e o modelo de ameaça foram aceitos na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2).
 
 ## O que já entrou
 
@@ -22,16 +22,19 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; **nenhum modelo foi chamado** |
 | 3 | Conversor isolado, lançador e comparação das duas visões | trabalho `imagem`: isolamento, limites e os 51 documentos; `tests/test_lancador.py`; decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) |
 
-As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3), mesclado em 23/12/2026. O que está listado acima nas fases 2 e 3, com a decisão provisória do modelo, está no pull request [4](https://github.com/deboracastrodev/safe-doc-intake/pull/4). A prova está nos trabalhos `verificar` e `imagem` dele.
+As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3). O que está listado nas fases 2 e 3 entrou pelo [pull request 4](https://github.com/deboracastrodev/safe-doc-intake/pull/4), com `verificar` e `imagem` verdes na [execução 51222662796](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51222662796).
+
+Os consertos de teste e de protocolo estão no pull request [5](https://github.com/deboracastrodev/safe-doc-intake/pull/5): hash de todo arquivo do corpus em disco, isolamento do conversor provado por tentativa, códigos e teto de saída do lançador, e como contam a bomba e o arquivo de dois formatos.
 
 ## Próximo passo
 
-O que não depende de resposta nem de chamada paga:
+O que não depende de chamada paga:
 
-1. **gVisor (fase 3).** Trabalho não obrigatório no Actions que roda `validar_imagem.py --runtime runsc`, com a versão e a soma conferidas, como pede a [0002](decisoes/0002-isolamento-do-conversor.md).
-2. **Corpus de medição (fase 2).** Mais bases e layouts: duas colunas, várias páginas, digitalização ruim, manipulação suave e negativos difíceis para o detector. O que existe hoje só verifica o código.
-3. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
-4. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
+1. **Textos da decisão da issue 2.** O [`02-objetivos.md`](02-objetivos.md) ainda descreve uma imagem só, e a linha de base do [protocolo](04-protocolo-de-medicao.md) e do código ainda não reconhece texto de imagem.
+2. **gVisor (fase 3).** Trabalho não obrigatório no Actions que roda `validar_imagem.py --runtime runsc`, com a versão e a soma conferidas, como pede a [0002](decisoes/0002-isolamento-do-conversor.md).
+3. **Corpus de medição (fase 2).** Mais bases e layouts: duas colunas, várias páginas, digitalização ruim, manipulação suave e negativos difíceis para o detector, e uma marca no segundo formato do arquivo de dois formatos. O que existe hoje só verifica o código.
+4. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
+5. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
 Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes da comparação das visões e o sinal de contraste.
 
@@ -39,9 +42,10 @@ Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes d
 
 | Decisão | Issue | Bloqueia |
 |---|---|---|
-| Piloto pago (teto e chave), escolha final do modelo e retenção para documento real. O provisório está decidido: Haiku 5.5, sem gasto agora | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | qualquer chamada real a modelo e o congelamento do protocolo (fase 4) |
-| Aceitar a definição, o escopo e o modelo de ameaça; forma da entrega; classe A5 em H1 | [2](https://github.com/deboracastrodev/safe-doc-intake/issues/2) | o fechamento da fase 0 |
+| Piloto pago (teto e chave), escolha final do modelo e retenção para documento real. Decidido na issue: piloto adiado para antes do congelamento; só a Anthropic por enquanto, com o Haiku 5.5 provisório; sem conta, chave nem gasto agora | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | qualquer chamada real a modelo e o congelamento do protocolo (fase 4) |
 | Régua, teto de gasto, regra de parada e os pontos em aberto do [protocolo](04-protocolo-de-medicao.md) | ainda sem issue: é da fase 4 | a medição (fase 4) |
+
+Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2): definição, escopo e modelo de ameaça aceitos; a entrega são duas imagens e um lançador; a linha de base também reconhece texto de imagem.
 
 ## Configuração do repositório que ainda falta
 

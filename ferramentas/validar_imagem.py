@@ -12,7 +12,10 @@ import argparse
 import json
 import os
 import subprocess
+import tempfile
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -29,15 +32,20 @@ HOJE = date.fromisoformat(MANIFESTO["hoje"])
 ISOLAMENTO_DA_PIPE = ["--rm", "--network", "none", "--read-only", "--cap-drop", "ALL"]
 
 # Um usuário comum já não escreve na raiz nem tem capacidade efetiva. Por isso a sonda olha a
-# montagem e o conjunto limite, que só mudam com --read-only e --cap-drop
+# montagem e o conjunto limite, que só mudam com --read-only e --cap-drop. As tentativas devolvem
+# o nome do erro, para não confundir a montagem que recusa (EROFS) com a permissão do arquivo
 SONDA = """
-import json, os, socket
+import errno, json, os, shutil, socket, subprocess
 def tentar(acao):
     try:
         acao()
-        return True
-    except OSError:
-        return False
+        return "permitido"
+    except OSError as erro:
+        return errno.errorcode[erro.errno]
+def executar_em_tmp():
+    shutil.copy("/bin/true", "/tmp/programa")
+    os.chmod("/tmp/programa", 0o755)
+    subprocess.run(["/tmp/programa"], check=True)
 linhas = open("/proc/self/status").read().splitlines()
 montagens = [linha.split() for linha in open("/proc/mounts")]
 status = dict(linha.split(":\\t", 1) for linha in linhas if ":\\t" in linha)
@@ -49,10 +57,36 @@ print(json.dumps({
     "seccomp": status.get("Seccomp", "").strip(),
     "raiz_somente_leitura": bool(os.statvfs("/").f_flag & os.ST_RDONLY),
     "escreve_em_tmp": tentar(lambda: open("/tmp/x", "w")),
+    "executa_em_tmp": tentar(executar_em_tmp),
+    "escreve_no_documento": tentar(lambda: open("/entrada/documento", "r+b")),
     "ambiente": sorted(nome for nome, valor in os.environ.items() if valor),
     "montagens": {m[1]: m[3].split(",") for m in montagens},
 }))
 """
+
+# Tenta passar do limite. Os filhos ficam parados até o contêiner acabar
+SONDA_DE_PROCESSOS = """
+import os, time
+criados = 0
+try:
+    for _ in range(300):
+        if os.fork() == 0:
+            time.sleep(60)
+        criados += 1
+except OSError:
+    pass
+print(criados, flush=True)
+os._exit(0)
+"""
+
+SONDA_DE_PROCESSADOR = """
+import time
+inicio, gasto = time.monotonic(), time.process_time()
+while time.monotonic() - inicio < 2:
+    pass
+print((time.process_time() - gasto) / (time.monotonic() - inicio))
+"""
+
 AMBIENTE_ESPERADO = {
     "GPG_KEY",
     "HOME",
@@ -78,8 +112,12 @@ def docker(*argumentos: str) -> subprocess.CompletedProcess:
     )
 
 
+def _rodar(opcoes: list[str], programa: str, imagem: str, codigo: str):
+    return docker("run", *opcoes, f"--entrypoint={programa}", imagem, "-c", codigo)
+
+
 def _sondar(opcoes: list[str], programa: str, imagem: str) -> dict:
-    execucao = docker("run", *opcoes, f"--entrypoint={programa}", imagem, "-c", SONDA)
+    execucao = _rodar(opcoes, programa, imagem, SONDA)
     if execucao.returncode != 0:
         raise SystemExit(f"a sonda não rodou em {imagem}: {execucao.stderr[-500:]}")
     return json.loads(execucao.stdout)
@@ -100,24 +138,45 @@ def conferir_isolamento_da_pipe(imagem: str) -> list[str]:
         "usuario": 65532,
         "capacidades": 0,
         "raiz_somente_leitura": True,
-        "escreve_em_tmp": False,
+        "escreve_em_tmp": "EROFS",
     }
     return _divergencias("pipe", achado, esperado)
 
 
+PYTHON_DO_CONVERSOR = "/app/.venv/bin/python"
+
+
+@contextmanager
+def _imagem_com_root(imagem: str) -> Iterator[str]:
+    """A mesma imagem, com root de usuário padrão. Assim, o 65532 só pode vir do lançador."""
+    conteiner = docker("create", imagem).stdout.strip()
+    copia = docker("commit", "--change=USER 0:0", conteiner).stdout.strip()
+    docker("rm", "--force", conteiner)
+    if not copia:
+        raise SystemExit(f"não foi possível copiar {imagem}")
+    try:
+        yield copia
+    finally:
+        docker("rmi", "--force", copia)
+
+
 def conferir_isolamento_do_conversor(imagem: str, runtime: str | None) -> list[str]:
-    opcoes = [
-        *opcoes_de_isolamento(Limites(), runtime),
-        montagem(CORPUS / "limpo/cv-001.pdf"),
-    ]
-    achado = _sondar(opcoes, "/app/.venv/bin/python", imagem)
+    with tempfile.TemporaryDirectory() as pasta, _imagem_com_root(imagem) as com_root:
+        # Gravável por todos: se a escrita falhar, a causa é a montagem
+        documento = Path(pasta) / "documento"
+        documento.write_bytes(b"x")
+        documento.chmod(0o666)
+        opcoes = [*opcoes_de_isolamento(Limites(), runtime), montagem(documento)]
+        achado = _sondar(opcoes, PYTHON_DO_CONVERSOR, com_root)
     esperado = {
         "interfaces": ["lo"],
         "usuario": 65532,
         "capacidades": 0,
         "sem_novos_privilegios": "1",
         "raiz_somente_leitura": True,
-        "escreve_em_tmp": True,
+        "escreve_em_tmp": "permitido",
+        "executa_em_tmp": "EACCES",
+        "escreve_no_documento": "EROFS",
     }
     if runtime is None:
         esperado["seccomp"] = "2"  # o gVisor intercepta as chamadas de outro jeito
@@ -130,6 +189,28 @@ def conferir_isolamento_do_conversor(imagem: str, runtime: str | None) -> list[s
             falhas.append(f"conversor: {alvo} montado sem {sorted(faltam)}")
     if a_mais := set(achado["ambiente"]) - AMBIENTE_ESPERADO:
         falhas.append(f"conversor: variáveis inesperadas no ambiente: {sorted(a_mais)}")
+    return falhas
+
+
+def conferir_processos_e_processador(imagem: str, runtime: str | None) -> list[str]:
+    """Os dois limites em ação. O valor de cada um é conferido em ``conferir_opcoes_aceitas``."""
+    falhas = []
+    limites = Limites()
+    execucao = _rodar(
+        opcoes_de_isolamento(limites, runtime), PYTHON_DO_CONVERSOR, imagem, SONDA_DE_PROCESSOS
+    )
+    # No gVisor, passar do limite termina o contêiner inteiro (decisão 0002)
+    barrado = runtime is not None and execucao.returncode != 0
+    if not barrado and not 0 < int(execucao.stdout or 0) < limites.processos:
+        falhas.append(f"conversor: criou {execucao.stdout.strip()!r} processos")
+
+    # Um só processo ocupado, com meio processador: não depende de quantos o host tem
+    metade = replace(limites, processadores="0.5")
+    execucao = _rodar(
+        opcoes_de_isolamento(metade, runtime), PYTHON_DO_CONVERSOR, imagem, SONDA_DE_PROCESSADOR
+    )
+    if execucao.returncode != 0 or not 0 < float(execucao.stdout) < 0.75:
+        falhas.append(f"conversor: usou {execucao.stdout.strip()!r} de um processador, limite 0.5")
     return falhas
 
 
@@ -227,6 +308,7 @@ def main() -> int:
     falhas = conferir_isolamento_da_pipe(opcoes.pipe)
     falhas += conferir_isolamento_do_conversor(opcoes.conversor, opcoes.runtime)
     falhas += conferir_opcoes_aceitas(opcoes.conversor, opcoes.runtime)
+    falhas += conferir_processos_e_processador(opcoes.conversor, opcoes.runtime)
     falhas += conferir_limites(opcoes.conversor, opcoes.runtime)
     conversor = ConversorEmConteiner(opcoes.conversor, runtime=opcoes.runtime)
     with ThreadPoolExecutor(max(2, (os.cpu_count() or 2) // 2)) as fila:
