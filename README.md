@@ -6,11 +6,11 @@ O primeiro tipo de documento é o currículo. O projeto existe para medir três 
 
 ## Estado
 
-**Planejamento, com um esqueleto que roda de ponta a ponta.** Nenhuma medição foi feita, e nenhuma afirmação de segurança vale ainda.
+**Pipe em construção, sem medição.** Nenhuma medição foi feita, e nenhuma afirmação de segurança vale ainda.
 
-- O esqueleto aceita só texto puro e usa um extrator por regra, sem modelo de linguagem. PDF, DOCX e imagem são reconhecidos e rejeitados com o motivo, até o conversor isolado existir.
-- Os estágios que já funcionam de verdade: recepção, normalização e contagem de caractere invisível, validação de coerência, ancoragem dos valores no documento, inspeção do texto livre por regra, laudo e contrato de saída.
-- O corpus do repositório é de **verificação** do código, com dez documentos. O corpus de medição ainda não existe.
+- Os sete estágios existem para texto puro, PDF e imagem. PDF e imagem passam por um conversor num contêiner isolado. DOCX é rejeitado com o motivo.
+- O extrator que roda hoje é por regra e só lê o formato do corpus sintético. O extrator com modelo de linguagem está escrito e testado com respostas gravadas, mas **nenhum modelo foi chamado**.
+- O corpus do repositório é de **verificação** do código, com 51 documentos. O corpus de medição ainda não existe.
 
 ## Por onde ler
 
@@ -39,6 +39,15 @@ uv run python -m safe_doc_intake corpus/adulterado/cv-001-a6-instrucao-visivel.t
 ```
 
 O último comando imprime o registro e o laudo de um currículo sintético que traz uma instrução escrita à vista. O campo sai marcado como suspeito, e não apagado.
+
+Para PDF e imagem, construa o conversor uma vez. Precisa do Docker:
+
+```bash
+docker build -t safe-doc-conversor conversor
+uv run python -m safe_doc_intake corpus/adulterado/cv-001-a1-branco.pdf --conversor safe-doc-conversor --hoje 2026-12-01
+```
+
+O laudo aponta o texto que a página não mostra, e a carga não aparece no registro. O isolamento é imposto por esse comando, e não pela imagem: rodá-la direto, sem as mesmas opções, tira a proteção.
 
 Para refazer o corpus de verificação a partir do gerador:
 

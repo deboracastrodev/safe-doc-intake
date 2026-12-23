@@ -4,7 +4,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 
 ## Fase atual
 
-**Fase 1: levantamento conferido e decisões. Ainda aberta.** Cinco registros de decisão estão escritos, e a escolha do modelo está preparada e pendente. A fase 0 está entregue, menos o aceite de quem responde pelo projeto.
+**Fase 1: levantamento conferido e decisões. Ainda aberta.** Seis registros de decisão estão aceitos, e o modelo tem escolha **provisória**: Haiku 5.5, da Anthropic. O resultado valerá para um modelo só, e a comparação entre provedores fica em aberto. As fases 2 e 3 seguem no que não depende de chamada paga, por decisão de quem responde pelo projeto. A fase 0 está entregue, menos o aceite de quem responde pelo projeto.
 
 ## O que já entrou
 
@@ -15,31 +15,31 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 0 | Imagem de contêiner validada sem rede, sem privilégio e sem escrita | trabalho `imagem` verde |
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
-| 1 | Opções de modelo e provedor, com custo e retenção, sem decidir | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 1 | Especificação alinhada às decisões. **O código ainda não acompanha**: é da fase 3 | [`03-especificacao.md`](03-especificacao.md) |
+| 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 51 documentos, 34 em PDF, refeitos byte a byte no trabalho `verificar` |
+| 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
+| 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
+| 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; **nenhum modelo foi chamado** |
+| 3 | Conversor isolado, lançador e comparação das duas visões | trabalho `imagem`: isolamento, limites e os 51 documentos; `tests/test_lancador.py`; decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) |
 
-A entrega da fase 1 está no [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3), **aguardando merge** de quem responde pelo projeto, porque encosta nos pontos da issue 2. A prova da execução do Actions está nos trabalhos `verificar` e `imagem` dele.
+As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3), mesclado em 23/12/2026. O que está listado acima nas fases 2 e 3, com a decisão provisória do modelo, está no pull request [4](https://github.com/deboracastrodev/safe-doc-intake/pull/4). A prova está nos trabalhos `verificar` e `imagem` dele.
 
 ## Próximo passo
 
-**Na fase 1**, o que não depende de resposta:
+O que não depende de resposta nem de chamada paga:
 
-1. Conferir a licença do dicionário do RapidOCR, a única pendência de licença da decisão 0001.
-2. Ler o que resta do levantamento. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Boa parte do que falta está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`. Liberar cada um depende de quem responde pelo ambiente.
+1. **gVisor (fase 3).** Trabalho não obrigatório no Actions que roda `validar_imagem.py --runtime runsc`, com a versão e a soma conferidas, como pede a [0002](decisoes/0002-isolamento-do-conversor.md).
+2. **Corpus de medição (fase 2).** Mais bases e layouts: duas colunas, várias páginas, digitalização ruim, manipulação suave e negativos difíceis para o detector. O que existe hoje só verifica o código.
+3. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
+4. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
-**Na fase 2**, que já pode começar em paralelo:
-
-1. Gerador de PDF sintético, reproduzível byte a byte, com pelo menos uma variante por classe de ataque.
-2. Casos que as decisões pediram: página em duas colunas, fonte pequena, e-mail e URL, página digitalizada, texto só em imagem, sobreposição de períodos no limite, e negativos difíceis para o detector.
-3. Gerador de DOCX sintético, depois do PDF.
-
-A linha de base ingênua depende do modelo, que está pendente.
+Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes da comparação das visões e o sinal de contraste.
 
 ## Decisões pendentes de quem responde pelo projeto
 
 | Decisão | Issue | Bloqueia |
 |---|---|---|
-| Modelo, provedor, retenção e piloto pago | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | a linha de base com modelo (fase 2), o fechamento da fase 1 e o extrator com modelo (fase 3) |
+| Piloto pago (teto e chave), escolha final do modelo e retenção para documento real. O provisório está decidido: Haiku 5.5, sem gasto agora | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | qualquer chamada real a modelo e o congelamento do protocolo (fase 4) |
 | Aceitar a definição, o escopo e o modelo de ameaça; forma da entrega; classe A5 em H1 | [2](https://github.com/deboracastrodev/safe-doc-intake/issues/2) | o fechamento da fase 0 |
 | Régua, teto de gasto, regra de parada e os pontos em aberto do [protocolo](04-protocolo-de-medicao.md) | ainda sem issue: é da fase 4 | a medição (fase 4) |
 
@@ -50,4 +50,6 @@ A linha de base ingênua depende do modelo, que está pendente.
 
 ## Em que ponto a última sessão parou
 
-Sessão de 23/12/2026: decisões 0001 a 0005 escritas, a 0006 preparada e as issues 1 e 2 abertas. Nenhum código da pipe mudou, nenhum modelo foi chamado e nenhuma medição foi feita. Os números de sondagem nos registros são teste de viabilidade e não entram em resultado.
+Sessão de 23/12/2026: fase 1 registrada e, depois da decisão sobre a issue 1, a parte das fases 2 e 3 listada acima. Depois passou por uma revisão adversária: 37 achados, 36 confirmados por uma segunda conferência e um confirmado depois, com o Docker real. Todos foram corrigidos ou, quando são limite do método, declarados na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) e no protocolo. Os casos que faltavam entraram nos testes e no corpus. Nenhum modelo foi chamado e nenhuma medição foi feita. Os números de sondagem nos registros são teste de viabilidade e não entram em resultado.
+
+As respostas gravadas foram escritas à mão. Elas provam o que o código faz com cada resposta, e não que um modelo responde assim.

@@ -20,15 +20,17 @@ Roda em todo pull request e em todo push no ramo principal. Uma mudança só ent
 | | corpus conferido | o gerador reproduz o corpus byte a byte; nenhum arquivo do corpus existe sem origem no manifesto |
 | | testes por estágio | cada estágio isolado, incluindo os casos de rejeição e de extrator defeituoso |
 | | ponta a ponta | a pipe inteira sobre o corpus de verificação; veredito, motivos e registro iguais ao manifesto; a marca da carga não aparece em campo não marcado |
-| `imagem` | construir a imagem | a imagem constrói do zero |
-| | isolamento | de dentro do contêiner, com a rede desligada, uma tentativa de conexão falha; o contêiner roda sem privilégio e com o sistema de arquivos somente leitura |
-| | ponta a ponta na imagem | o mesmo corpus, agora pela imagem; toda saída obedece ao esquema e bate com o manifesto |
+| `imagem` | testes do conversor | o inventário, as duas visões e a rejeição de arquivo cifrado, gigante ou quebrado |
+| | construir as imagens | a da pipe e a do conversor constroem do zero |
+| | isolamento | de dentro do contêiner: só existe a interface local, a raiz está montada como somente leitura, o conjunto de capacidades está vazio e o usuário não é root; no conversor, também o seccomp e nenhuma variável inesperada no ambiente |
+| | limites | estouro de tempo e de memória vira rejeição válida, e nenhum contêiner sobra |
+| | ponta a ponta nas imagens | o corpus inteiro: o texto pela imagem da pipe, o PDF pela pipe no host com o conversor isolado; toda saída obedece ao esquema e bate com o manifesto |
 
-Nenhum passo chama modelo pago nem usa segredo. O extrator dos testes é o de regra.
+Nenhum passo chama modelo pago nem usa segredo. O extrator dos testes é o de regra ou o de respostas gravadas.
 
 ### 2. Publicação de uma versão (`publicar.yml`)
 
-Roda quando uma etiqueta `v*` é criada. Constrói a imagem, repete o isolamento e a ponta a ponta **na imagem que vai ser publicada**, e só então publica. Se a validação falha, nada é publicado.
+Roda quando uma etiqueta `v*` é criada. Constrói as duas imagens, repete o isolamento e a ponta a ponta **nas imagens que vão ser publicadas**, e só então publica. Antes da primeira versão, falta conferir os avisos das bibliotecas LGPL ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)). Se a validação falha, nada é publicado.
 
 ### 3. Medição (fase de medição, ainda não existe)
 
@@ -53,5 +55,5 @@ Disparo manual, nunca automático. Recebe o braço, o corpus e o teto de gasto; 
 
 - As ações do GitHub estão fixadas por versão, e não por hash de commit. Fixar por hash é tarefa da fase seguinte.
 - O teste de isolamento prova como a imagem é executada no fluxo. Quem roda a imagem de outro jeito precisa repetir as mesmas opções; elas estão no `README`.
-- No esqueleto, o contêiner é a pipe inteira. Quando o conversor de PDF existir, ele vira um contêiner à parte, e o teste de isolamento passa a valer para ele. A entrega passa então a ter duas imagens e um lançador no host, chamado pela linha de comando (decisão [0002](decisoes/0002-isolamento-do-conversor.md)).
-- O teste de rede aceita qualquer erro de conexão, até o de um host sem rota, e o de escrita usa `/tmp`. Os dois mudam junto com o conversor, na fase 3.
+- A entrega são duas imagens e um lançador no host, chamado pela linha de comando ([0002](decisoes/0002-isolamento-do-conversor.md)). A imagem da pipe, sozinha, só aceita texto puro: ela não lança o conversor, porque o acesso ao Docker nunca entra num contêiner da pipe.
+- O isolamento foi testado com o runtime comum do Docker. Sob gVisor, nada rodou ainda.

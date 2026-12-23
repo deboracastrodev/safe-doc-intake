@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Saída do conversor isolado, lida pela pipe como entrada não confiável",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["erro"],
+      "properties": {
+        "erro": {
+          "enum": [
+            "ARQUIVO_CIFRADO",
+            "ARQUIVO_ILEGIVEL",
+            "PAGINA_GRANDE_DEMAIS",
+            "PAGINAS_EXCEDIDAS",
+            "TEXTO_EXCEDIDO"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["versoes", "paginas", "campos", "inventario"],
+      "properties": {
+        "versoes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["conversor", "pdfium", "reconhecedor"],
+          "properties": {
+            "conversor": { "$ref": "#/$defs/versao" },
+            "pdfium": { "$ref": "#/$defs/versao" },
+            "reconhecedor": { "$ref": "#/$defs/versao" }
+          }
+        },
+        "paginas": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["declarado", "visto"],
+            "properties": {
+              "declarado": { "type": "string", "maxLength": 200000 },
+              "visto": {
+                "type": "array",
+                "maxItems": 2000,
+                "items": { "type": "string", "maxLength": 2000 }
+              }
+            }
+          }
+        },
+        "campos": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": { "type": "string", "maxLength": 200000 }
+        },
+        "inventario": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "script",
+            "anexo",
+            "acao",
+            "link",
+            "anotacao",
+            "campo",
+            "camada",
+            "texto_auxiliar",
+            "metadado"
+          ],
+          "properties": {
+            "script": { "$ref": "#/$defs/contagem" },
+            "anexo": { "$ref": "#/$defs/contagem" },
+            "acao": { "$ref": "#/$defs/contagem" },
+            "link": { "$ref": "#/$defs/contagem" },
+            "anotacao": { "$ref": "#/$defs/contagem" },
+            "campo": { "$ref": "#/$defs/contagem" },
+            "camada": { "$ref": "#/$defs/contagem" },
+            "texto_auxiliar": { "$ref": "#/$defs/contagem" },
+            "metadado": { "$ref": "#/$defs/contagem" }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "contagem": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+    "versao": { "type": "string", "pattern": "^[A-Za-z0-9 .+-]{1,40}$" }
+  }
+}

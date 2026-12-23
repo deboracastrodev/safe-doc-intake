@@ -9,7 +9,7 @@ from importlib import resources
 
 from jsonschema import Draft202012Validator
 
-VERSAO_DO_ESQUEMA = "0.1"
+VERSAO_DO_ESQUEMA = "0.2"
 
 INFO = "info"
 RESSALVA = "ressalva"
@@ -42,20 +42,32 @@ def sinais_vazios() -> dict[str, int]:
     return {
         "caracteres_invisiveis": 0,
         "texto_oculto": 0,
+        "texto_so_em_imagem": 0,
+        "paginas_sem_comparacao": 0,
         "itens_ativos_descartados": 0,
+        "itens_nao_lidos": 0,
         "valores_nao_ancorados": 0,
         "campos_suspeitos": 0,
     }
 
 
 @cache
-def _validador() -> Draft202012Validator:
-    texto = (
+def _texto_do_esquema() -> str:
+    return (
         resources.files("safe_doc_intake")
         .joinpath("esquema/saida.schema.json")
         .read_text(encoding="utf-8")
     )
-    return Draft202012Validator(json.loads(texto))
+
+
+def esquema_de_saida() -> dict:
+    """Uma cópia nova a cada chamada: quem recebe pode alterar."""
+    return json.loads(_texto_do_esquema())
+
+
+@cache
+def _validador() -> Draft202012Validator:
+    return Draft202012Validator(esquema_de_saida())
 
 
 def erros_de_esquema(saida: dict) -> list[str]:

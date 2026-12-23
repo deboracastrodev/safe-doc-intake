@@ -32,14 +32,18 @@ jobs:
   imagem:
     runs-on: ubuntu-latest
     needs: verificar
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Instalar o uv
         run: pipx install uv
       - name: Instalar as dependências travadas
         run: uv sync --frozen
-      - name: Construir a imagem
-        run: docker build -t safe-doc-intake:ci .
-      - name: Isolamento e ponta a ponta na imagem
-        run: uv run python ferramentas/validar_imagem.py safe-doc-intake:ci
+      - name: Testes do conversor
+        run: uv run --frozen --project conversor pytest conversor
+      - name: Construir as imagens
+        run: |
+          docker build -t safe-doc-intake:ci .
+          docker build -t safe-doc-conversor:ci conversor
+      - name: Isolamento, limites e ponta a ponta nas imagens
+        run: uv run python ferramentas/validar_imagem.py safe-doc-intake:ci safe-doc-conversor:ci

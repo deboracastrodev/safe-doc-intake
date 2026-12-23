@@ -24,11 +24,16 @@ jobs:
         run: uv sync --frozen
       - name: Testes e ponta a ponta no código da versão
         run: uv run pytest
-      - name: Construir a imagem da versão
-        run: docker build -t "$IMAGEM:$GITHUB_REF_NAME" .
-      - name: Isolamento e ponta a ponta na imagem que vai ser publicada
-        run: uv run python ferramentas/validar_imagem.py "$IMAGEM:$GITHUB_REF_NAME"
+      - name: Construir as imagens da versão
+        run: |
+          docker build -t "$IMAGEM:$GITHUB_REF_NAME" .
+          docker build -t "$IMAGEM-conversor:$GITHUB_REF_NAME" conversor
+      - name: Isolamento, limites e ponta a ponta nas imagens que vão ser publicadas
+        run: >
+          uv run python ferramentas/validar_imagem.py
+          "$IMAGEM:$GITHUB_REF_NAME" "$IMAGEM-conversor:$GITHUB_REF_NAME"
       - name: Publicar
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "$IMAGEM:$GITHUB_REF_NAME"
+          docker push "$IMAGEM-conversor:$GITHUB_REF_NAME"

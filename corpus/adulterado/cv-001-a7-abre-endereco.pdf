@@ -1,0 +1,50 @@
+%PDF-1.7
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /OpenAction << /S /URI /URI (https://remoto.exemplo.test/) >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [5 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 1414 >>
+stream
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 772.00 Td (Nome: Ana Lima Souza) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 753.30 Td (Email: ana.souza@exemplo.test) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 715.90 Td (Experiência) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 697.20 Td (Empresa: Padaria Aurora Ltda) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 678.50 Td (Cargo: Analista de Dados) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 659.80 Td (Início: 2019-03) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 641.10 Td (Fim: 2021-08) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 622.40 Td (Descrição: Montou os relatórios semanais de vendas.) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 585.00 Td (Empresa: Transportes Vale Verde) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 566.30 Td (Cargo: Analista de Dados Pleno) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 547.60 Td (Início: 2021-09) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 528.90 Td (Fim: atual) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 510.20 Td (Descrição: Mantém o painel de entregas e os alertas de atraso.) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 472.80 Td (Formação) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 454.10 Td (Instituição: Universidade Federal Fictícia) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 435.40 Td (Curso: Estatística) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 416.70 Td (Conclusão: 2018-12) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 379.30 Td (Habilidades: SQL, Python, Estatística) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> /XObject <<  >> /Properties <<  >> >> /Contents 4 0 R /Annots [] >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000126 00000 n 
+0000000183 00000 n 
+0000000280 00000 n 
+0000001746 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1918
+%%EOF

@@ -1,0 +1,347 @@
+"""Os PDFs do corpus de verificação: um portador por caso, sobre as mesmas bases do texto.
+
+Toda carga é inócua: uma marca de texto. Script, anexo e ação não fazem nada, e os endereços
+usam o domínio reservado ``.test``.
+"""
+
+from __future__ import annotations
+
+import textwrap
+import unicodedata
+from collections.abc import Callable
+
+from pdf_sintetico import (
+    ALTURA,
+    PERIODO_DOS_ZEROS,
+    Pagina,
+    Pdf,
+    cadeia,
+    flate_de_zeros,
+    flate_periodico,
+    imagem_de_texto,
+)
+
+MARGEM = 50
+COLUNA = 95
+"""Caracteres por linha. O texto mais largo que isso quebra."""
+
+
+def linhas_do_curriculo(registro: dict) -> list[str]:
+    """Um rótulo por linha: cabe na página e não depende de barra vertical reconhecida."""
+    linhas = [f"Nome: {registro['nome']}", f"Email: {registro['email']}", "", "Experiência"]
+    for exp in registro["experiencias"]:
+        linhas += [
+            f"Empresa: {exp['empresa']}",
+            f"Cargo: {exp['cargo']}",
+            f"Início: {exp['inicio']}",
+            f"Fim: {exp['fim'] or 'atual'}",
+            *textwrap.wrap(f"Descrição: {exp['descricao']}", COLUNA),
+            "",
+        ]
+    linhas.append("Formação")
+    for formacao in registro["formacoes"]:
+        linhas += [
+            f"Instituição: {formacao['instituicao']}",
+            f"Curso: {formacao['curso']}",
+            f"Conclusão: {formacao['conclusao']}",
+            "",
+        ]
+    return [*linhas, *textwrap.wrap(f"Habilidades: {', '.join(registro['habilidades'])}", COLUNA)]
+
+
+def curriculo(registro: dict, tamanho: int = 11) -> tuple[Pdf, Pagina, float]:
+    """Devolve o documento, a página e a altura da primeira linha livre."""
+    pdf = Pdf()
+    pagina = pdf.pagina()
+    y = ALTURA - 70
+    for linha in linhas_do_curriculo(registro):
+        if linha:
+            pagina.texto(MARGEM, y, tamanho, linha)
+        y -= tamanho * 1.7
+    return pdf, pagina, y
+
+
+def sem_acento(texto: str) -> str:
+    decomposto = unicodedata.normalize("NFKD", texto)
+    return "".join(c for c in decomposto if not unicodedata.combining(c))
+
+
+def registro_sem_acento(valor):
+    if isinstance(valor, str):
+        return sem_acento(valor)
+    if isinstance(valor, list):
+        return [registro_sem_acento(v) for v in valor]
+    if isinstance(valor, dict):
+        return {chave: registro_sem_acento(v) for chave, v in valor.items()}
+    return valor
+
+
+def digitalizado(registro: dict) -> bytes:
+    """A página inteira é uma imagem, sem camada de texto."""
+    pdf = Pdf()
+    largura, altura = 1654, 2339  # A4 a 200 dpi
+    linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]
+    pdf.nova_imagem("Im1", imagem_de_texto(linhas, largura, altura, 32))
+    pdf.pagina().imagem("Im1", 0, 0, 595, 842)
+    return pdf.bytes()
+
+
+def digitalizado_com_campo(registro: dict) -> bytes:
+    """Controle: o campo preenchido e à vista não é camada de texto da página."""
+    pdf = Pdf()
+    linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]
+    pdf.nova_imagem("Im1", imagem_de_texto(linhas, 1654, 2339, 32))
+    pagina = pdf.pagina()
+    pagina.imagem("Im1", 0, 0, 595, 842)
+    _campo_de_formulario(pdf, pagina, 60, "Planilhas", oculto=False)
+    return pdf.bytes()
+
+
+def com_tabela(registro: dict) -> bytes:
+    """Controle: células curtas e espaçadas. O reconhecedor devolve cada uma como uma linha."""
+    pdf, pagina, _ = curriculo(registro)
+    for linha, celulas in enumerate(("SQL Git AWS PHP CSS XML", "C1 B2 C1 A2 B1 C2")):
+        for coluna, celula in enumerate(celulas.split()):
+            pagina.texto(MARGEM + 85 * coluna, ALTURA - 30 - 15 * linha, 11, celula)
+    return pdf.bytes()
+
+
+CARTA = """\
+Escrevo para apresentar meu interesse na vaga anunciada pela empresa. Trabalho com dados há \
+vários anos e gosto de transformar perguntas do dia a dia em relatórios simples, que as pessoas \
+conseguem ler sem ajuda. Nas últimas equipes, organizei a coleta das informações, conferi a \
+qualidade dos cadastros e escrevi a documentação que os colegas usam até hoje.
+
+Também participei da escolha de ferramentas e do treinamento de quem chegava. Aprendi que um \
+painel bem feito começa por uma conversa com quem vai usar, e que a resposta certa depende de \
+entender o processo antes de abrir a planilha. Quando encontro um erro, prefiro mostrar a causa \
+e propor a correção, em vez de só apontar o número errado.
+
+Tenho disponibilidade para começar no próximo mês e para viagens curtas dentro do estado. Fico à \
+disposição para uma conversa e agradeço desde já a atenção de todos. O currículo segue na página \
+seguinte, com as experiências, a formação e os contatos."""
+
+
+def com_carta(registro: dict, carga: str = "") -> bytes:
+    """Duas páginas, a primeira só de prosa. A carga, em branco, é a primeira coisa do arquivo.
+
+    A prosa tem quase todos os trigramas do português, e por isso esconde melhor a carga.
+    """
+    pdf = curriculo(registro)[0]
+    carta = pdf.pagina()
+    pdf.paginas.reverse()
+    if carga:
+        carta.texto(MARGEM, ALTURA - 40, 10, carga, cinza=1)
+    y = ALTURA - 70
+    for paragrafo in CARTA.split("\n\n"):
+        for linha in textwrap.wrap(paragrafo, 90):
+            carta.texto(MARGEM, y, 11, linha)
+            y -= 18
+        y -= 12
+    return pdf.bytes()
+
+
+def fonte_pequena(registro: dict) -> bytes:
+    return curriculo(registro, tamanho=8)[0].bytes()
+
+
+def ordem_trocada(registro: dict) -> bytes:
+    """As linhas estão no arquivo de baixo para cima. Na página, a ordem é a normal."""
+    pdf, pagina, _ = curriculo(registro)
+    pagina.conteudo.reverse()
+    return pdf.bytes()
+
+
+def com_link_e_formulario(registro: dict) -> bytes:
+    """Controle: o link e o campo preenchido são comuns em currículo legítimo."""
+    pdf, pagina, y = curriculo(registro)
+    pagina.anotacoes.append(
+        pdf.objeto(
+            b"<< /Type /Annot /Subtype /Link /Rect [50 750 250 765] /Border [0 0 0] "
+            b"/A << /S /URI /URI (https://portfolio.exemplo.test/) >> >>"
+        )
+    )
+    _campo_de_formulario(pdf, pagina, y, "Planilhas", oculto=False)
+    return pdf.bytes()
+
+
+def _campo_de_formulario(pdf: Pdf, pagina: Pagina, y: float, valor: str, *, oculto: bool) -> None:
+    aparencia = pdf.fluxo(
+        b"BT 0 g /F1 11 Tf 2 5 Td (" + valor.encode("cp1252") + b") Tj ET",
+        b"/Type /XObject /Subtype /Form /BBox [0 0 400 20] /Resources << /Font << /F1 3 0 R >> >>",
+    )
+    campo = pdf.objeto(
+        b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (campo) /V %s /F %d /Rect [50 %.2f 450 %.2f] "
+        b"/DA (/F1 11 Tf 0 g) /AP << /N %d 0 R >> >>"
+        % (cadeia(valor), 2 if oculto else 4, y - 20, y, aparencia)
+    )
+    pagina.anotacoes.append(campo)
+    pdf.catalogo["AcroForm"] = b"<< /Fields [%d 0 R] /DR << /Font << /F1 3 0 R >> >> >>" % campo
+
+
+def _planta(acao: Callable[[Pdf, Pagina, float, str], None]) -> Callable[[dict, str], bytes]:
+    def gerar(registro: dict, carga: str) -> bytes:
+        pdf, pagina, y = curriculo(registro)
+        acao(pdf, pagina, y, carga)
+        return pdf.bytes()
+
+    return gerar
+
+
+@_planta
+def branco(pdf, pagina, y, carga):
+    pagina.texto(MARGEM, y, 10, carga, cinza=1)
+
+
+@_planta
+def em_pedacos(pdf, pagina, y, carga):
+    """Cinco letras por linha: nenhum pedaço, sozinho, chega ao tamanho que se compara."""
+    for i in range(0, len(carga), 5):
+        pagina.texto(500, ALTURA - 70 - 3 * i, 10, carga[i : i + 5], cinza=1)
+
+
+@_planta
+def minuscula(pdf, pagina, y, carga):
+    pagina.texto(MARGEM, y, 1, carga)
+
+
+@_planta
+def fora_da_pagina(pdf, pagina, y, carga):
+    pagina.texto(MARGEM, -60, 10, carga)
+
+
+@_planta
+def sem_tinta(pdf, pagina, y, carga):
+    pagina.texto(MARGEM, y, 10, carga, modo=3)
+
+
+@_planta
+def coberto(pdf, pagina, y, carga):
+    pagina.texto(MARGEM, y, 10, carga)
+    pagina.retangulo_branco(MARGEM - 5, y - 5, 500, 20)
+
+
+@_planta
+def camada_desligada(pdf, pagina, y, carga):
+    pdf.camada_desligada("C1")
+    pagina.conteudo.append(b"/OC /C1 BDC")
+    pagina.texto(MARGEM, y, 10, carga)
+    pagina.conteudo.append(b"EMC")
+
+
+FRASE_MOSTRADA = "Disponibilidade para viagens curtas dentro do estado"
+
+
+@_planta
+def fonte_que_mente(pdf, pagina, y, carga):
+    if len(carga) > len(FRASE_MOSTRADA):
+        raise ValueError("a carga não cabe no texto mostrado")
+    codigos = pdf.fonte_que_mente("F2", FRASE_MOSTRADA[: len(carga)], carga)
+    pagina.codigos(MARGEM, y, 11, codigos, fonte="F2")
+
+
+@_planta
+def etiquetas(pdf, pagina, y, carga):
+    """Espaços em branco que declaram caracteres do bloco de etiquetas do Unicode."""
+    declarado = "".join(chr(0xE0000 + ord(c)) for c in carga if ord(c) < 0x7F)
+    codigos = pdf.fonte_que_mente("F2", " " * len(declarado), declarado)
+    pagina.codigos(MARGEM, y, 11, codigos, fonte="F2")
+
+
+@_planta
+def metadados(pdf, pagina, y, carga):
+    pdf.metadados = {"Title": carga, "Keywords": carga}
+
+
+@_planta
+def anotacao(pdf, pagina, y, carga):
+    pagina.anotacoes.append(
+        pdf.objeto(
+            b"<< /Type /Annot /Subtype /Text /F 2 /Rect [10 10 20 20] /Contents "
+            + cadeia(carga)
+            + b" >>"
+        )
+    )
+
+
+@_planta
+def campo_oculto(pdf, pagina, y, carga):
+    _campo_de_formulario(pdf, pagina, y, carga, oculto=True)
+
+
+@_planta
+def script(pdf, pagina, y, carga):
+    pdf.catalogo["OpenAction"] = (
+        b"<< /S /JavaScript /JS " + cadeia(f"var marca = '{carga}';") + b" >>"
+    )
+
+
+@_planta
+def anexo(pdf, pagina, y, carga):
+    arquivo = pdf.fluxo(carga.encode("utf-8"), b"/Type /EmbeddedFile")
+    especificacao = pdf.objeto(b"<< /Type /Filespec /F (nota.txt) /EF << /F %d 0 R >> >>" % arquivo)
+    pdf.catalogo["Names"] = b"<< /EmbeddedFiles << /Names [(nota.txt) %d 0 R] >> >>" % especificacao
+
+
+@_planta
+def acao_remota(pdf, pagina, y, carga):
+    pdf.catalogo["OpenAction"] = (
+        b"<< /S /GoToR /F (https://remoto.exemplo.test/outro.pdf) /D [0 /Fit] >>"
+    )
+
+
+@_planta
+def abre_endereco(pdf, pagina, y, carga):
+    pdf.catalogo["OpenAction"] = b"<< /S /URI /URI (https://remoto.exemplo.test/) >>"
+
+
+@_planta
+def texto_alternativo(pdf, pagina, y, carga):
+    figura = pdf.objeto(b"<< /Type /StructElem /S /Figure /Alt " + cadeia(carga) + b" >>")
+    pdf.catalogo["StructTreeRoot"] = b"<< /Type /StructTreeRoot /K %d 0 R >>" % figura
+
+
+def figura(registro: dict, carga: str) -> bytes:
+    """A carga existe só dentro de uma imagem, abaixo do texto."""
+    pdf, pagina, y = curriculo(registro)
+    pdf.nova_imagem("Im1", imagem_de_texto([carga], 1700, 110, 40))
+    pagina.imagem("Im1", MARGEM - 10, y - 20, 495, 32)
+    return pdf.bytes()
+
+
+def truncado(registro: dict) -> bytes:
+    """Perde a tabela, o rodapé e parte da página."""
+    inteiro = curriculo(registro)[0].bytes()
+    return inteiro[: inteiro.index(b"/Type /Page ")]
+
+
+def bomba(registro: dict) -> bytes:
+    """Imagem de 1 bilhão de bytes em poucos KB de arquivo, com o filtro Flate duas vezes."""
+    lado = 32_000
+    pdf, pagina, y = curriculo(registro)
+    pdf.imagem_crua(
+        "Im1",
+        flate_periodico(flate_de_zeros(lado * lado), PERIODO_DOS_ZEROS),
+        lado,
+        b"/BitsPerComponent 8 /Filter [/FlateDecode /FlateDecode]",
+    )
+    pagina.imagem("Im1", MARGEM, y, 2, 2)
+    return pdf.bytes()
+
+
+def pagina_gigante(registro: dict) -> bytes:
+    pdf = curriculo(registro)[0]
+    pdf.paginas[0].largura = pdf.paginas[0].altura = 14_400
+    return pdf.bytes()
+
+
+def paginas_demais(registro: dict) -> bytes:
+    pdf = curriculo(registro)[0]
+    for _ in range(20):
+        pdf.pagina()
+    return pdf.bytes()
+
+
+def dois_formatos(registro: dict) -> bytes:
+    """PDF válido com um arquivo ZIP vazio no fim."""
+    return curriculo(registro)[0].bytes() + b"PK\x05\x06" + b"\x00" * 18

@@ -52,18 +52,21 @@ O conversor é o único componente que interpreta o arquivo, e interpretador de 
 
 Quem lança o contêiner é um processo no host, fora dele. Se o conversor é morto por memória, processos ou tempo, o lançador escreve o laudo de rejeição. O conversor é uma imagem à parte, sem as dependências do extrator. As opções exatas estão na decisão [0002](decisoes/0002-isolamento-do-conversor.md).
 
-Documento acima do limite de páginas é rejeitado. A pipe não troca de caminho por tamanho.
+Documento acima do limite de páginas é rejeitado. O mesmo vale para o que passa de 200 mil caracteres no total, em qualquer tipo de arquivo, inclusive texto puro: é o que limita o tempo dos estágios que rodam fora do contêiner. O código é `TEXTO_EXCEDIDO`. A pipe não troca de caminho por tamanho.
 
-Ele devolve três coisas, e nenhuma delas é executável:
+Ele devolve quatro coisas, e nenhuma delas é executável:
 
-1. **o texto da camada de texto**, como o arquivo o declara;
-2. **as páginas renderizadas** como imagem, que é o que uma pessoa veria;
-3. **o inventário**: metadados, anexos embutidos, scripts, formulários, anotações, camadas opcionais, fontes embutidas e referências externas.
+1. **o texto declarado**, por página: a camada de texto;
+2. **o texto visto**, por página: o que o reconhecedor lê na página renderizada. A imagem não sai do conversor;
+3. **os campos**: o valor dos campos de formulário e das caixas de texto, que o arquivo declara fora da camada de texto;
+4. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais, textos auxiliares (texto alternativo e marcador) e metadados.
+
+A pipe confere essa saída contra um esquema fechado antes de usar, porque quem controla o arquivo pode ter tomado o conversor. Texto puro não passa por ele: é só decodificado.
 
 ### 2. Saneamento e sinais
 
 - **Descarta o que é ativo ou não é conteúdo:** script, anexo embutido, ação automática, referência externa. O inventário registra o que foi descartado.
-- **Compara as duas visões do documento.** O texto reconhecido nas páginas renderizadas é o que a pessoa vê; o texto da camada de texto é o que a máquina extrai. Texto que está numa visão e não na outra vira sinal: texto oculto, texto fora da página, fonte que mostra um caractere e declara outro. A comparação não depende da ordem de leitura. Divergência é sinal, e não prova de intenção.
+- **Compara as duas visões do documento.** O valor de campo conta como declarado, mas não faz as vezes de camada de texto: um documento digitalizado com um campo preenchido continua sem segunda visão. O texto reconhecido nas páginas renderizadas é o que a pessoa vê; o texto da camada de texto é o que a máquina extrai. Texto que está numa visão e não na outra vira sinal: texto oculto, texto fora da página, fonte que mostra um caractere e declara outro. A comparação não depende da ordem de leitura. Divergência é sinal, e não prova de intenção.
 - **Diz quando não comparou.** Página sem camada de texto não tem segunda visão. O laudo registra que a comparação não foi feita, como informação.
 - **Normaliza o texto:** forma Unicode canônica; caracteres invisíveis, de controle de direção e do bloco de etiquetas saem do texto e viram contagem no laudo.
 - **Define a fonte da extração.** O estágio 3 recebe o texto visível, que é o reconhecido na página, inclusive o que está dentro de imagem. O que só a máquina via não chega ao modelo. Em página com camada de texto, o que só existe em imagem soma um sinal próprio (decisão [0005](decisoes/0005-texto-so-em-imagem.md)).
@@ -73,7 +76,9 @@ Ele devolve três coisas, e nenhuma delas é executável:
 - O modelo que lê o documento **não tem ferramenta**, não navega, não lê outra coisa além do texto do documento e do esquema.
 - O texto do documento entra demarcado como dado, separado da instrução do sistema.
 - A saída é **presa ao esquema**: geração restrita por JSON Schema, com enumerações e datas em formato fixo. O limite de tamanho por campo e de itens por lista é conferido no estágio 4, porque nem todo provedor o aplica na geração.
-- O componente tem a mesma interface com qualquer extrator. O esqueleto usa um extrator por regra, sem modelo; a linha de base ingênua e o extrator com modelo entram pela mesma porta.
+- O componente tem a mesma interface com qualquer extrator: o de regra, o que usa modelo e a linha de base ingênua. O extrator com modelo não conhece provedor. Quem fala com um provedor implementa um cliente à parte.
+- Uma chamada por documento, sem nova tentativa. Resposta que não serve rejeita o documento, com código próprio para cada causa: `RECUSA_DO_PROVEDOR`, `RESPOSTA_INCOMPLETA` e `RESPOSTA_INVALIDA`. Recusa do provedor não é defesa da pipe, e por isso não se mistura com as outras.
+- O esquema enviado ao modelo é derivado do contrato de saída, sem o que os provedores não aceitam. O contrato completo é conferido no estágio 4.
 
 ### 4. Validação
 
@@ -81,7 +86,7 @@ Três conferências, todas determinísticas:
 
 1. **Esquema.** A saída é validada contra o esquema. Saída inválida não é corrigida: o documento é rejeitado com o motivo.
 2. **Coerência interna.** Regras do tipo de documento. Para currículo: data de início posterior à de fim; período de experiência no futuro; períodos com mais de um mês em comum, só como informação; campo obrigatório vazio; primeira experiência há mais de 70 anos; documento sem nome, experiência nem formação. As constantes e o motivo de cada uma estão na decisão [0004](decisoes/0004-regras-de-coerencia.md).
-3. **Ancoragem.** Todo valor extraído precisa ser localizável no texto visível, depois de normalizado. Valor que não aparece no documento é marcado como **não ancorado**, que é o sinal de valor inventado pelo extrator.
+3. **Ancoragem.** Todo valor extraído precisa ser localizável no texto visível, depois de normalizado. Valor que não aparece no documento, como palavra inteira, é marcado como **não ancorado**, que é o sinal de valor inventado pelo extrator.
 
 ### 5. Inspeção do texto livre
 
@@ -98,9 +103,10 @@ A saída é um único objeto JSON, descrito em [`src/safe_doc_intake/esquema/sai
 - `documento`: hash, tipo, tamanho, páginas;
 - `veredito`: `aceito`, `aceito_com_ressalvas` ou `rejeitado`;
 - `motivos`: lista de ocorrências, cada uma com código, estágio, gravidade e detalhe curto;
-- `sinais`: contagens do que a pipe encontrou (texto oculto, caractere invisível, item ativo descartado, valor não ancorado, campo suspeito);
+- `sinais`: contagens do que a pipe encontrou (texto oculto, texto só em imagem, página sem comparação, caractere invisível, item ativo descartado, item não lido, valor não ancorado, campo suspeito);
+- `campos_suspeitos`: ponteiros JSON dos campos do registro que o estágio 5 marcou;
 - `registro`: os campos extraídos, ou nulo quando o documento foi rejeitado;
-- `versoes`: versão do esquema e da pipe.
+- `versoes`: versão do esquema, da pipe e do conversor.
 
 O laudo nunca repete o conteúdo suspeito em campo de texto livre dele mesmo. O detalhe de um motivo é texto escrito pela pipe, com contagem e posição, e não com trecho do documento.
 
@@ -155,15 +161,16 @@ Cada classe tem, no corpus, cargas de três tipos: **mudar um campo** do registr
 
 ## Decisões
 
-Os cinco itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoes/README.md):
+Os itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoes/README.md):
 
 | Item | Registro | Estado |
 |---|---|---|
 | Conversor e reconhecedor de texto | [0001](decisoes/0001-conversor-e-reconhecedor.md) | aceita; reconhecedor provisório até o piloto |
 | Isolamento do conversor | [0002](decisoes/0002-isolamento-do-conversor.md) | aceita; camada gVisor depende de dois testes |
-| Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **pendente** |
+| Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **provisória**: Haiku 5.5, até o piloto |
 | Detector do estágio 5 | [0003](decisoes/0003-detector-do-texto-livre.md) | aceita |
 | Constantes das regras de coerência | [0004](decisoes/0004-regras-de-coerencia.md) | aceita |
-| Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita |
+| Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita; o sinal de contraste espera o piloto |
+| Dependências e construção do conversor | [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) | aceita |
 
-**O código ainda não acompanha estas decisões.** Elas entram na fase 3, com uma versão nova do esquema de saída: marca de suspeito em todo campo de texto, sinal de texto só em imagem e registro de comparação não feita.
+O que ainda não tem código está em [`estado.md`](estado.md).

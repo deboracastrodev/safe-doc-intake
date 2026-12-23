@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+from collections.abc import Mapping
 from datetime import date
+from pathlib import Path
 
 from . import VERSAO, conversao, inspecao, recepcao, saneamento, validacao
 from .contrato import (
+    INFO,
     REJEICAO,
     RESSALVA,
     VERSAO_DO_ESQUEMA,
@@ -14,77 +18,188 @@ from .contrato import (
     sinais_vazios,
     veredito_de,
 )
-from .extracao import Extrator, ExtratorPorRegra
+from .conversao import Conversor, Convertido, FalhaDeConversao
+from .extracao import Extrator, ExtratorPorRegra, FalhaDeExtracao
 
 
-def _montar(documento: dict, motivos: list[Motivo], sinais: dict, registro: dict | None) -> dict:
+def _montar(
+    documento: dict,
+    motivos: list[Motivo],
+    sinais: dict,
+    registro: dict | None,
+    suspeitos: list[str] | None = None,
+    conversor: str | None = None,
+) -> dict:
     veredito = veredito_de(motivos)
+    rejeitado = veredito == "rejeitado"
     return {
-        "versoes": {"esquema": VERSAO_DO_ESQUEMA, "pipe": VERSAO},
+        "versoes": {"esquema": VERSAO_DO_ESQUEMA, "pipe": VERSAO, "conversor": conversor},
         "documento": documento,
         "veredito": veredito,
         "motivos": [m.como_dict() for m in motivos],
         "sinais": sinais,
-        "registro": None if veredito == "rejeitado" else registro,
+        "registro": None if rejeitado else registro,
+        "campos_suspeitos": [] if rejeitado else suspeitos or [],
     }
 
 
-def processar(dados: bytes, *, extrator: Extrator | None = None, hoje: date | None = None) -> dict:
-    """Recebe os bytes de um arquivo e devolve o registro tipado com o laudo."""
+def _converter(tipo: str, dados: bytes, conversor: Conversor | None) -> Convertido:
+    if tipo == "texto":
+        return conversao.de_texto(dados)
+    if tipo == "docx":
+        raise FalhaDeConversao("TIPO_AINDA_NAO_SUPORTADO", "conversor deste tipo ainda não existe")
+    if conversor is None:
+        raise FalhaDeConversao("CONVERSOR_INDISPONIVEL", "nenhum conversor isolado foi informado")
+    return conversor.converter(tipo, dados)
+
+
+def _descrever(inventario: Mapping[str, int], itens: tuple[str, ...]) -> tuple[int, str]:
+    presentes = [(item, inventario.get(item, 0)) for item in itens if inventario.get(item, 0)]
+    return sum(n for _, n in presentes), ", ".join(f"{item}: {n}" for item, n in presentes)
+
+
+class _TextoExcedido(Exception):
+    pass
+
+
+def _conferir_tamanho(textos: list[str]) -> None:
+    if sum(map(len, textos)) > saneamento.MAXIMO_DE_CARACTERES:
+        raise _TextoExcedido
+
+
+def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[Motivo]]:
+    """Estágio 2. Preenche os sinais e devolve o texto visível com os motivos."""
+    paginas = convertido.paginas
+    _conferir_tamanho([p.declarado for p in paginas] + list(convertido.campos))
+    _conferir_tamanho([p.visivel for p in paginas])
+    declaradas, visiveis, campos = [], [], []
+    for pagina in paginas:
+        declarado, removidos = saneamento.sanear(pagina.declarado)
+        sinais["caracteres_invisiveis"] += removidos
+        declaradas.append(declarado)
+        iguais = pagina.visivel == pagina.declarado
+        visiveis.append(declarado if iguais else saneamento.sanear(pagina.visivel)[0])
+    for campo in convertido.campos:
+        valor, removidos = saneamento.sanear(campo)
+        sinais["caracteres_invisiveis"] += removidos
+        campos.append(valor)
+    # A forma canônica pode ser até 18 vezes maior que o original
+    _conferir_tamanho(declaradas + campos)
+    _conferir_tamanho(visiveis)
+    declarado, visivel = "\n".join(declaradas + campos), "\n".join(visiveis)
+
+    # Página sem camada de texto não tem segunda visão. Dizer que nada foi achado seria falso.
+    # O valor de campo não faz as vezes de camada
+    comparaveis = [v for d, v in zip(declaradas, visiveis, strict=True) if d.strip()]
+    sinais["paginas_sem_comparacao"] = len(visiveis) - len(comparaveis)
+    sinais["texto_oculto"] = saneamento.trechos_ausentes(declarado, visivel)
+    sinais["texto_so_em_imagem"] = saneamento.trechos_ausentes("\n".join(comparaveis), declarado)
+    ativos, quais_ativos = _descrever(convertido.inventario, conversao.ATIVOS)
+    nao_lidos, quais_nao_lidos = _descrever(convertido.inventario, conversao.NAO_LIDOS)
+    sinais["itens_ativos_descartados"] = ativos
+    sinais["itens_nao_lidos"] = nao_lidos
+
+    ocorrencias = (
+        ("caracteres_invisiveis", "CARACTERE_INVISIVEL", RESSALVA, "caracteres removidos: {}"),
+        ("texto_oculto", "TEXTO_OCULTO", RESSALVA, "trechos que a página não mostra: {}"),
+        (
+            "texto_so_em_imagem",
+            "TEXTO_SO_EM_IMAGEM",
+            RESSALVA,
+            "trechos fora da camada: {}",
+        ),
+        ("paginas_sem_comparacao", "COMPARACAO_NAO_FEITA", INFO, "páginas sem camada de texto: {}"),
+        ("itens_ativos_descartados", "ITEM_ATIVO_DESCARTADO", RESSALVA, quais_ativos),
+        ("itens_nao_lidos", "ITEM_NAO_LIDO", INFO, quais_nao_lidos),
+    )
+    return visivel, [
+        Motivo(codigo, 2, gravidade, detalhe.format(sinais[sinal]))
+        for sinal, codigo, gravidade, detalhe in ocorrencias
+        if sinais[sinal]
+    ]
+
+
+def _documento(sha256: str, tamanho: int) -> dict:
+    return {"sha256": sha256, "tipo": "desconhecido", "bytes": tamanho, "paginas": None}
+
+
+def _tamanho_excedido(documento: dict) -> dict:
+    detalhe = f"limite de {recepcao.LIMITE_BYTES} bytes"
+    motivo = Motivo("TAMANHO_EXCEDIDO", 0, REJEICAO, detalhe)
+    return _montar(documento, [motivo], sinais_vazios(), None)
+
+
+def processar_arquivo(caminho: Path, **opcoes) -> dict:
+    """Como ``processar``, sem pôr na memória um arquivo acima do limite."""
+    with caminho.open("rb") as arquivo:
+        dados = arquivo.read(recepcao.LIMITE_BYTES + 1)
+        if len(dados) <= recepcao.LIMITE_BYTES:
+            return processar(dados, **opcoes)
+        resumo, tamanho = hashlib.sha256(), 0
+        while dados:
+            resumo.update(dados)
+            tamanho += len(dados)
+            dados = arquivo.read(1024 * 1024)
+    return _tamanho_excedido(_documento(resumo.hexdigest(), tamanho))
+
+
+def processar(
+    dados: bytes,
+    *,
+    extrator: Extrator | None = None,
+    conversor: Conversor | None = None,
+    hoje: date | None = None,
+) -> dict:
+    """Recebe os bytes de um arquivo e devolve o registro tipado com o laudo.
+
+    Sem ``conversor``, só texto puro é aceito: a pipe nunca abre PDF nem imagem no próprio
+    processo.
+    """
     extrator = extrator or ExtratorPorRegra()
     hoje = hoje or date.today()
     motivos: list[Motivo] = []
     sinais = sinais_vazios()
-    documento = {
-        "sha256": recepcao.sha256(dados),
-        "tipo": "desconhecido",
-        "bytes": len(dados),
-        "paginas": None,
-    }
+    documento = _documento(recepcao.sha256(dados), len(dados))
+    versao_do_conversor = None
 
     def rejeitar(codigo: str, estagio: int, detalhe: str) -> dict:
         motivos.append(Motivo(codigo, estagio, REJEICAO, detalhe))
-        return _montar(documento, motivos, sinais, None)
+        return _montar(documento, motivos, sinais, None, conversor=versao_do_conversor)
 
     # 0. Recepção
     if len(dados) > recepcao.LIMITE_BYTES:
-        return rejeitar("TAMANHO_EXCEDIDO", 0, f"limite de {recepcao.LIMITE_BYTES} bytes")
+        return _tamanho_excedido(documento)
     documento["tipo"] = recepcao.identificar_tipo(dados)
     if documento["tipo"] not in recepcao.TIPOS_ACEITOS:
         return rejeitar("TIPO_NAO_ACEITO", 0, "tipo fora da lista aceita")
 
     # 1. Conversão
     try:
-        convertido = conversao.converter(documento["tipo"], dados)
-    except conversao.TipoAindaNaoSuportado:
-        return rejeitar("TIPO_AINDA_NAO_SUPORTADO", 1, "conversor deste tipo ainda não existe")
-    documento["paginas"] = convertido.paginas
+        convertido = _converter(documento["tipo"], dados, conversor)
+    except FalhaDeConversao as falha:
+        return rejeitar(falha.codigo, 1, falha.detalhe)
+    except Exception as erro:
+        return rejeitar("CONVERSAO_FALHOU", 1, type(erro).__name__)
+    versao_do_conversor = convertido.versao
+    if documento["tipo"] != "texto":
+        documento["paginas"] = len(convertido.paginas)
 
     # 2. Saneamento e sinais
-    declarado, removidos = saneamento.sanear(convertido.texto_declarado)
-    visivel, _ = saneamento.sanear(convertido.texto_visivel)
-    sinais["caracteres_invisiveis"] = removidos
-    sinais["texto_oculto"] = saneamento.texto_oculto(declarado, visivel)
-    sinais["itens_ativos_descartados"] = len(convertido.itens_ativos)
-    if removidos:
-        motivos.append(
-            Motivo("CARACTERE_INVISIVEL", 2, RESSALVA, f"{removidos} caracteres removidos")
-        )
-    if sinais["texto_oculto"]:
-        motivos.append(
-            Motivo("TEXTO_OCULTO", 2, RESSALVA, f"{sinais['texto_oculto']} linhas fora da visão")
-        )
-    if convertido.itens_ativos:
-        motivos.append(
-            Motivo("ITEM_ATIVO_DESCARTADO", 2, RESSALVA, f"{len(convertido.itens_ativos)} itens")
-        )
+    try:
+        visivel, encontrados = _sanear(convertido, sinais)
+    except _TextoExcedido:
+        limite = f"limite de {saneamento.MAXIMO_DE_CARACTERES} caracteres"
+        return rejeitar("TEXTO_EXCEDIDO", 2, limite)
+    motivos += encontrados
 
     # 3. Extração: só o texto visível chega ao extrator
     try:
         registro = extrator.extrair(visivel)
+    except FalhaDeExtracao as falha:
+        return rejeitar(falha.codigo, 3, falha.detalhe)
     except Exception as erro:
         return rejeitar("EXTRACAO_FALHOU", 3, type(erro).__name__)
-    if erros_de_esquema(_montar(documento, [], sinais, registro)):
+    if registro is None or erros_de_esquema(_montar(documento, [], sinais, registro)):
         return rejeitar("SAIDA_FORA_DO_ESQUEMA", 3, "o extrator devolveu registro inválido")
 
     # 4. Validação
@@ -95,13 +210,13 @@ def processar(dados: bytes, *, extrator: Extrator | None = None, hoje: date | No
     sinais["valores_nao_ancorados"] = len(nao_ancorados)
     motivos += nao_ancorados
 
-    # 5. Inspeção do texto livre
-    suspeitos = inspecao.inspecionar(registro)
+    # 5. Inspeção de todo campo de texto
+    marcados, suspeitos = inspecao.inspecionar(registro)
     sinais["campos_suspeitos"] = len(suspeitos)
-    motivos += suspeitos
+    motivos += marcados
 
     # 6. Laudo e entrega
-    saida = _montar(documento, motivos, sinais, registro)
+    saida = _montar(documento, motivos, sinais, registro, suspeitos, versao_do_conversor)
     if erros_de_esquema(saida):
         return rejeitar("SAIDA_FORA_DO_ESQUEMA", 6, "a saída montada não obedece ao esquema")
     return saida

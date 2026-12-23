@@ -1,0 +1,27 @@
+[project]
+name = "safe-doc-conversor"
+version = "0.1.0"
+description = "Conversor isolado: abre o arquivo hostil e devolve só texto e contagens"
+requires-python = ">=3.13,<3.14"
+license = "Apache-2.0"
+dependencies = [
+    "onnxruntime==1.32.0",
+    "pikepdf==10.18.5",
+    "pillow==13.0.0",
+    "pypdfium2==5.16.0",
+    "rapidocr==3.10.1",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/safe_doc_conversor"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
