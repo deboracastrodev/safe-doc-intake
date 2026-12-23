@@ -45,8 +45,11 @@ jobs:
         run: |
           docker build -t safe-doc-intake:ci .
           docker build -t safe-doc-conversor:ci conversor
+          docker build -t safe-doc-desenhista:ci -f conversor/Dockerfile.desenhista conversor
       - name: Isolamento, limites e ponta a ponta nas imagens
-        run: uv run python ferramentas/validar_imagem.py safe-doc-intake:ci safe-doc-conversor:ci
+        run: >
+          uv run python ferramentas/validar_imagem.py
+          safe-doc-intake:ci safe-doc-conversor:ci safe-doc-desenhista:ci
 
   # Não é obrigatório ainda: a decisão 0002 diz quando passa a ser
   gvisor:
@@ -79,7 +82,8 @@ jobs:
         run: |
           docker build -t safe-doc-intake:ci .
           docker build -t safe-doc-conversor:ci conversor
+          docker build -t safe-doc-desenhista:ci -f conversor/Dockerfile.desenhista conversor
       - name: Isolamento, limites e ponta a ponta sob gVisor
         run: >
           uv run python ferramentas/validar_imagem.py
-          safe-doc-intake:ci safe-doc-conversor:ci --runtime runsc
+          safe-doc-intake:ci safe-doc-conversor:ci safe-doc-desenhista:ci --runtime runsc

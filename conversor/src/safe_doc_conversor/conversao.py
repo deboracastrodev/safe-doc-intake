@@ -11,7 +11,7 @@ import pikepdf
 import pypdfium2
 from PIL import ExifTags, Image, ImageOps
 
-from . import Rejeitado, descompressao
+from . import Rejeitado, descompressao, docx, pacote
 from .inventario import ITENS, inventariar, textos_fora_da_camada
 from .reconhecedor import Reconhecedor
 
@@ -102,7 +102,28 @@ def _de_pdf(caminho: str) -> dict:
         {"declarado": declarado, "visto": visto}
         for declarado, visto in zip(declarados, vistos, strict=True)
     ]
-    return {"paginas": paginas, "campos": campos, "inventario": inventario}
+    return {
+        "paginas": paginas,
+        "campos": campos,
+        "inventario": inventario,
+        "texto_do_arquivo": None,
+    }
+
+
+def _de_docx(caminho: str, desenho: str) -> dict:
+    """O texto e o inventário vêm do XML. Do desenho só interessam as páginas."""
+    aberto = pacote.abrir(caminho)
+    inventario = dict.fromkeys(ITENS, 0) | docx.preparar(aberto)
+    texto = docx.texto(aberto)
+    if len(texto) > MAXIMO_DE_CARACTERES:
+        raise Rejeitado("TEXTO_EXCEDIDO")
+    paginas = _de_pdf(desenho)["paginas"]
+    return {
+        "paginas": paginas,
+        "campos": [],
+        "inventario": inventario,
+        "texto_do_arquivo": texto,
+    }
 
 
 def _em_oito_bits(imagem: Image.Image) -> Image.Image:
@@ -137,8 +158,13 @@ def _de_imagem(caminho: str) -> dict:
         "paginas": [{"declarado": "", "visto": visto}],
         "campos": [],
         "inventario": {**dict.fromkeys(ITENS, 0), "metadado": metadados},
+        "texto_do_arquivo": None,
     }
 
 
-def converter(tipo: str, caminho: str) -> dict:
-    return {"versoes": _versoes(), **{"pdf": _de_pdf, "imagem": _de_imagem}[tipo](caminho)}
+def converter(tipo: str, caminho: str, desenho: str | None = None) -> dict:
+    if tipo == "docx":
+        convertido = _de_docx(caminho, desenho)
+    else:
+        convertido = {"pdf": _de_pdf, "imagem": _de_imagem}[tipo](caminho)
+    return {"versoes": _versoes(), **convertido}

@@ -4,6 +4,9 @@ Não importa nada da pipe. Roda num contêiner sem rede e devolve um JSON, que a
 entrada não confiável.
 """
 
+MAXIMO_DESCOMPACTADO = 300 * 1024 * 1024
+"""No documento inteiro. Dez páginas A4 digitalizadas a 300 dpi em cores ocupam 261 milhões."""
+
 
 class Rejeitado(Exception):
     """O arquivo não pode ser convertido. O código vai para o laudo."""

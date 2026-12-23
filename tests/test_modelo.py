@@ -238,3 +238,12 @@ def test_cliente_gravado_le_a_resposta_pela_impressao_do_pedido(tmp_path):
 def test_a_impressao_muda_com_qualquer_parte_do_pedido(mudanca):
     pedido = montar_pedido(LIMPO)
     assert replace(pedido, **mudanca).impressao() != pedido.impressao()
+
+
+def test_linha_de_base_le_o_xml_do_docx_e_nao_a_camada_do_desenho():
+    pagina = Pagina("texto do desenho", "texto do desenho\nescrito numa figura")
+    convertido = Convertido((pagina,), texto_do_arquivo="texto do XML, com o oculto")
+    assert texto_da_linha_de_base(convertido).splitlines() == [
+        "texto do XML, com o oculto",
+        "escrito numa figura",
+    ]

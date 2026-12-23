@@ -9,7 +9,7 @@ from importlib import resources
 
 from jsonschema import Draft202012Validator
 
-VERSAO_DO_ESQUEMA = "0.3"
+VERSAO_DO_ESQUEMA = "0.4"
 
 INFO = "info"
 RESSALVA = "ressalva"
@@ -45,6 +45,7 @@ def sinais_vazios() -> dict[str, int]:
         "texto_oculto": 0,
         "texto_so_em_imagem": 0,
         "paginas_sem_comparacao": 0,
+        "revisoes_pendentes": 0,
         "itens_ativos_descartados": 0,
         "itens_nao_lidos": 0,
         "valores_nao_ancorados": 0,

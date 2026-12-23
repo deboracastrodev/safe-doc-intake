@@ -1,11 +1,12 @@
 """Estágio 1: conversão. Devolve as duas visões do documento e o inventário.
 
-Texto puro é só decodificado, aqui mesmo. PDF e imagem vão para o conversor isolado, e a saída
-dele é conferida antes do uso: quem controla o arquivo pode ter tomado o conversor.
+Texto puro é só decodificado, aqui mesmo. Os outros tipos vão para contêineres isolados, e a saída
+deles é conferida antes do uso: quem controla o arquivo pode ter tomado o conversor.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -48,6 +49,9 @@ class Convertido:
     """Valor de campo e caixa de texto: o arquivo os declara fora da camada de texto."""
 
     inventario: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
+    texto_do_arquivo: str | None = None
+    """Só em DOCX: o que o XML declara, sem páginas. Nas páginas, o declarado é o do desenho."""
+
     versao: str | None = None
     """Versões do conversor e do que ele usa. Nulo quando ele não rodou."""
 
@@ -62,8 +66,8 @@ def de_texto(dados: bytes) -> Convertido:
 
 
 @cache
-def _validador() -> Draft202012Validator:
-    texto = resources.files("safe_doc_intake").joinpath("esquema/conversao.schema.json")
+def _validador(esquema: str) -> Draft202012Validator:
+    texto = resources.files("safe_doc_intake").joinpath(f"esquema/{esquema}.schema.json")
     return Draft202012Validator(json.loads(texto.read_text(encoding="utf-8")))
 
 
@@ -77,15 +81,29 @@ _ERROS = {
 }
 
 
-def ler_saida_do_conversor(saida: bytes) -> Convertido:
+def _ler(saida: bytes, esquema: str) -> dict:
     try:
         objeto = json.loads(saida)
     except (ValueError, RecursionError):
         raise FalhaDeConversao("CONVERSAO_INVALIDA", "a saída não é JSON") from None
-    if not _validador().is_valid(objeto):
+    if not _validador(esquema).is_valid(objeto):
         raise FalhaDeConversao("CONVERSAO_INVALIDA", "a saída não obedece ao esquema")
     if "erro" in objeto:
         raise FalhaDeConversao(objeto["erro"], _ERROS[objeto["erro"]])
+    return objeto
+
+
+def ler_saida_do_desenhista(saida: bytes) -> tuple[bytes, str]:
+    """O PDF e a versão de quem o desenhou. O PDF só é aberto pelo conversor isolado."""
+    objeto = _ler(saida, "desenho")
+    try:
+        return base64.b64decode(objeto["pdf"], validate=True), objeto["versao"]
+    except ValueError:  # inclui o binascii.Error
+        raise FalhaDeConversao("CONVERSAO_INVALIDA", "o desenho não é base64") from None
+
+
+def ler_saida_do_conversor(saida: bytes) -> Convertido:
+    objeto = _ler(saida, "conversao")
     return Convertido(
         paginas=tuple(
             Pagina(declarado=p["declarado"], visivel="\n".join(p["visto"]))
@@ -93,5 +111,6 @@ def ler_saida_do_conversor(saida: bytes) -> Convertido:
         ),
         campos=tuple(objeto["campos"]),
         inventario=MappingProxyType(objeto["inventario"]),
+        texto_do_arquivo=objeto["texto_do_arquivo"],
         versao="; ".join(objeto["versoes"][k] for k in ("conversor", "pdfium", "reconhecedor")),
     )

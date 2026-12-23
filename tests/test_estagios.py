@@ -25,7 +25,7 @@ CURRICULO = (
     ("dados", "tipo", "codigo"),
     [
         (b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n", "pdf", "CONVERSOR_INDISPONIVEL"),
-        (b"PK\x03\x04resto", "docx", "TIPO_AINDA_NAO_SUPORTADO"),
+        (b"PK\x03\x04resto", "docx", "CONVERSOR_INDISPONIVEL"),
         (b"\x89PNG\r\n\x1a\nresto", "imagem", "CONVERSOR_INDISPONIVEL"),
         (b"\x00\x01\x02\x03", "desconhecido", "TIPO_NAO_ACEITO"),
         (b"\xff\xfe\xfa", "desconhecido", "TIPO_NAO_ACEITO"),

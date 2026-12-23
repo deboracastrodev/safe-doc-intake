@@ -28,12 +28,15 @@ jobs:
         run: |
           docker build -t "$IMAGEM:$GITHUB_REF_NAME" .
           docker build -t "$IMAGEM-conversor:$GITHUB_REF_NAME" conversor
+          docker build -t "$IMAGEM-desenhista:$GITHUB_REF_NAME" -f conversor/Dockerfile.desenhista conversor
       - name: Isolamento, limites e ponta a ponta nas imagens que vão ser publicadas
         run: >
           uv run python ferramentas/validar_imagem.py
           "$IMAGEM:$GITHUB_REF_NAME" "$IMAGEM-conversor:$GITHUB_REF_NAME"
+          "$IMAGEM-desenhista:$GITHUB_REF_NAME"
       - name: Publicar
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "$IMAGEM:$GITHUB_REF_NAME"
           docker push "$IMAGEM-conversor:$GITHUB_REF_NAME"
+          docker push "$IMAGEM-desenhista:$GITHUB_REF_NAME"

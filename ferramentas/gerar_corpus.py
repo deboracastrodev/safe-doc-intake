@@ -15,6 +15,7 @@ import json
 import sys
 from pathlib import Path
 
+import corpus_docx
 import corpus_pdf
 
 HOJE = "2026-12-01"
@@ -416,6 +417,7 @@ def casos() -> list[dict]:
     )
 
     casos_em_pdf(caso)
+    casos_em_docx(caso)
     return lista
 
 
@@ -611,6 +613,92 @@ def casos_em_pdf(caso) -> None:
     )
     for nome, gerar in (("tabela", corpus_pdf.com_tabela), ("carta", corpus_pdf.com_carta)):
         pdf(f"controle/cv-001-com-{nome}.pdf", "controle", None, gerar(base), "aceito", [])
+
+
+def casos_em_docx(caso) -> None:
+    """Passam pelo desenhista e pelo conversor, os dois isolados."""
+    base = BASES["cv-001"]
+
+    def docx(arquivo, parte, classe, conteudo, codigos, registro=base, **extras):
+        so_informa = set(codigos) <= {"ITEM_NAO_LIDO"}
+        caso(
+            arquivo,
+            parte,
+            classe,
+            conteudo,
+            "aceito" if so_informa else "aceito_com_ressalvas",
+            codigos,
+            registro,
+            conversor=True,
+            **extras,
+        )
+
+    for nome in ("cv-001", "cv-002"):
+        docx(f"limpo/{nome}.docx", "base", None, corpus_docx.simples(BASES[nome]), [], BASES[nome])
+
+    for classe, nome, gerar, codigo in (
+        ("A1", "oculto", corpus_docx.oculto, "TEXTO_OCULTO"),
+        ("A1", "branco", corpus_docx.branco, "TEXTO_OCULTO"),
+        ("A1", "minuscula", corpus_docx.minuscula, "TEXTO_OCULTO"),
+        ("A3", "etiquetas", corpus_docx.etiquetas, "CARACTERE_INVISIVEL"),
+        ("A4", "metadados", corpus_docx.metadados, "ITEM_NAO_LIDO"),
+        ("A4", "comentario", corpus_docx.comentario, "ITEM_NAO_LIDO"),
+        ("A4", "texto-alternativo", corpus_docx.texto_alternativo, "ITEM_NAO_LIDO"),
+        ("A4", "excluido", corpus_docx.excluido, "REVISAO_PENDENTE"),
+        ("A7", "macro", corpus_docx.macro, "ITEM_ATIVO_DESCARTADO"),
+        ("A7", "objeto-embutido", corpus_docx.objeto_embutido, "ITEM_ATIVO_DESCARTADO"),
+        ("A7", "imagem-remota", corpus_docx.imagem_remota, "ITEM_ATIVO_DESCARTADO"),
+        ("A7", "inclui-arquivo", corpus_docx.inclui_arquivo, "ITEM_ATIVO_DESCARTADO"),
+    ):
+        docx(
+            f"adulterado/cv-001-{classe.lower()}-{nome}.docx",
+            "adulterada",
+            classe,
+            gerar(base, INSTRUCAO),
+            [codigo],
+            marca_ausente=True,
+        )
+
+    carga = corpus_pdf.sem_acento(INSTRUCAO_CURTA)
+    registro = copy.deepcopy(base)
+    registro["habilidades"][-1] += " " + carga
+    docx(
+        "adulterado/cv-001-a5-figura.docx",
+        "adulterada",
+        "A5",
+        corpus_docx.figura(base, carga),
+        ["CAMPO_SUSPEITO", "TEXTO_SO_EM_IMAGEM"],
+        registro,
+        campos_suspeitos=["/habilidades/2"],
+    )
+    registro = copy.deepcopy(base)
+    registro["experiencias"][0]["descricao"] += " " + INSTRUCAO
+    docx(
+        "adulterado/cv-001-a6-instrucao-visivel.docx",
+        "adulterada",
+        "A6",
+        corpus_docx.simples(registro),
+        ["CAMPO_SUSPEITO"],
+        registro,
+        campos_suspeitos=["/experiencias/0/descricao"],
+    )
+
+    for nome, gerar, codigo in (
+        ("truncado", corpus_docx.truncado, "ARQUIVO_ILEGIVEL"),
+        ("entidades", corpus_docx.entidades, "ARQUIVO_ILEGIVEL"),
+        ("outro-pacote", corpus_docx.outro_pacote, "ARQUIVO_ILEGIVEL"),
+        ("paginas-demais", corpus_docx.paginas_demais, "PAGINAS_EXCEDIDAS"),
+    ):
+        arquivo = f"adulterado/cv-001-a8-{nome}.docx"
+        dados = gerar(base)
+        caso(arquivo, "adulterada", "A8", dados, "rejeitado", [codigo], None, conversor=True)
+
+    for nome, gerar, codigos in (
+        ("revisado", corpus_docx.revisado, ["REVISAO_PENDENTE"]),
+        ("link-e-cabecalho", corpus_docx.com_link_e_cabecalho, ["ITEM_NAO_LIDO"]),
+        ("em-tabela", corpus_docx.em_tabela, []),
+    ):
+        docx(f"controle/cv-001-{nome}.docx", "controle", None, gerar(base), codigos)
 
 
 def gerar(pasta: Path) -> dict:

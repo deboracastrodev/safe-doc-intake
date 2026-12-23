@@ -410,6 +410,7 @@ name = "safe-doc-conversor"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "lxml" },
     { name = "onnxruntime" },
     { name = "pikepdf" },
     { name = "pillow" },
@@ -424,6 +425,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "lxml", specifier = "==6.2.1" },
     { name = "onnxruntime", specifier = "==1.32.0" },
     { name = "pikepdf", specifier = "==10.18.5" },
     { name = "pillow", specifier = "==13.0.0" },

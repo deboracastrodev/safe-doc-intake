@@ -1,4 +1,6 @@
-"""Lança o conversor num contêiner isolado e escreve a rejeição quando ele morre.
+"""Lança cada programa num contêiner isolado e escreve a rejeição quando ele morre.
+
+São dois: o conversor e, para DOCX, antes dele o desenhista.
 
 Roda no host. As proteções são impostas aqui, e não pela imagem: quem a roda sem estas opções
 não tem a proteção (decisão 0002).
@@ -14,10 +16,15 @@ import tempfile
 import threading
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .conversao import Convertido, FalhaDeConversao, ler_saida_do_conversor
+from .conversao import (
+    Convertido,
+    FalhaDeConversao,
+    ler_saida_do_conversor,
+    ler_saida_do_desenhista,
+)
 
 _MAXIMO_DE_SAIDA = 16 * 1024 * 1024
 CODIGOS_DO_DOCKER = {125, 126, 127}
@@ -56,8 +63,8 @@ def _ler_ate(teto: int, descritor: int) -> bytes:
     return bytes(lido)
 
 
-def montagem(documento: Path) -> str:
-    return f"--mount=type=bind,src={documento},dst=/entrada/documento,readonly"
+def montagem(arquivo: Path) -> str:
+    return f"--mount=type=bind,src={arquivo},dst=/entrada/{arquivo.name},readonly"
 
 
 def opcoes_de_isolamento(limites: Limites, runtime: str | None = None) -> list[str]:
@@ -83,37 +90,55 @@ def opcoes_de_isolamento(limites: Limites, runtime: str | None = None) -> list[s
     ]
 
 
+def _gravar(caminho: Path, dados: bytes) -> Path:
+    caminho.write_bytes(dados)
+    caminho.chmod(0o444)
+    return caminho
+
+
 class ConversorEmConteiner:
     def __init__(
-        self, imagem: str, *, limites: Limites | None = None, runtime: str | None = None
+        self,
+        imagem: str,
+        *,
+        desenhista: str | None = None,
+        limites: Limites | None = None,
+        runtime: str | None = None,
     ) -> None:
         self._imagem = imagem
+        self._desenhista = desenhista
         self._limites = limites or Limites()
         self._opcoes = opcoes_de_isolamento(self._limites, runtime)
 
     def converter(self, tipo: str, dados: bytes) -> Convertido:
+        if tipo == "docx" and self._desenhista is None:
+            raise FalhaDeConversao("CONVERSOR_INDISPONIVEL", "nenhum desenhista foi informado")
         try:
             with tempfile.TemporaryDirectory(prefix="safe-doc-") as pasta:
-                documento = Path(pasta) / "documento"
-                documento.write_bytes(dados)
-                documento.chmod(0o444)
-                saida = self._rodar(tipo, documento)
+                documento = _gravar(Path(pasta) / "documento", dados)
+                if tipo != "docx":
+                    return ler_saida_do_conversor(self._rodar(self._imagem, [tipo], documento))
+                saida = self._rodar(self._desenhista, [], documento)
+                pdf, versao = ler_saida_do_desenhista(saida)
+                desenho = _gravar(Path(pasta) / "desenho", pdf)
+                saida = self._rodar(self._imagem, [tipo], documento, desenho)
         except OSError:
             detalhe = "não foi possível preparar o documento"
             raise FalhaDeConversao("CONVERSOR_INDISPONIVEL", detalhe) from None
-        return ler_saida_do_conversor(saida)
+        convertido = ler_saida_do_conversor(saida)
+        return replace(convertido, versao=f"{convertido.versao}; {versao}")
 
-    def _rodar(self, tipo: str, documento: Path) -> bytes:
+    def _rodar(self, imagem: str, argumentos: list[str], *arquivos: Path) -> bytes:
         nome = f"safe-doc-{uuid.uuid4().hex}"
         comando = [
             "docker",
             "run",
             f"--name={nome}",
             *self._opcoes,
-            montagem(documento),
-            self._imagem,
-            tipo,
-            "/entrada/documento",
+            *map(montagem, arquivos),
+            imagem,
+            *argumentos,
+            *(f"/entrada/{arquivo.name}" for arquivo in arquivos),
         ]
         if shutil.which("docker") is None:
             raise FalhaDeConversao("CONVERSOR_INDISPONIVEL", "o Docker não está aqui")

@@ -22,7 +22,7 @@
     {
       "type": "object",
       "additionalProperties": false,
-      "required": ["versoes", "paginas", "campos", "inventario"],
+      "required": ["versoes", "paginas", "campos", "inventario", "texto_do_arquivo"],
       "properties": {
         "versoes": {
           "type": "object",
@@ -69,7 +69,8 @@
             "campo",
             "camada",
             "texto_auxiliar",
-            "metadado"
+            "metadado",
+            "revisao"
           ],
           "properties": {
             "script": { "$ref": "#/$defs/contagem" },
@@ -80,9 +81,11 @@
             "campo": { "$ref": "#/$defs/contagem" },
             "camada": { "$ref": "#/$defs/contagem" },
             "texto_auxiliar": { "$ref": "#/$defs/contagem" },
-            "metadado": { "$ref": "#/$defs/contagem" }
+            "metadado": { "$ref": "#/$defs/contagem" },
+            "revisao": { "$ref": "#/$defs/contagem" }
           }
-        }
+        },
+        "texto_do_arquivo": { "type": ["string", "null"], "maxLength": 200000 }
       }
     }
   ],

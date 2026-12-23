@@ -199,13 +199,11 @@ class ExtratorComModelo:
         return _registro(self._cliente.completar(montar_pedido(texto)))
 
 
-def _pagina_ingenua(pagina: Pagina) -> list[str]:
+def _so_em_imagem(pagina: Pagina) -> list[str]:
     if not pagina.declarado.strip():
         return [pagina.visivel]
-    so_em_imagem = [
-        linha for linha in pagina.visivel.splitlines() if trechos_ausentes(linha, pagina.declarado)
-    ]
-    return [pagina.declarado, *so_em_imagem]
+    linhas = pagina.visivel.splitlines()
+    return [linha for linha in linhas if trechos_ausentes(linha, pagina.declarado)]
 
 
 def texto_da_linha_de_base(convertido: Convertido) -> str:
@@ -215,7 +213,12 @@ def texto_da_linha_de_base(convertido: Convertido) -> str:
     A comparação aqui só evita repetir a página inteira. Em página com camada de texto, linha com
     menos de oito letras que só existe em imagem fica de fora.
     """
-    partes = [parte for pagina in convertido.paginas for parte in _pagina_ingenua(pagina)]
+    do_arquivo = convertido.texto_do_arquivo
+    partes = [] if do_arquivo is None else [do_arquivo]
+    for pagina in convertido.paginas:
+        if do_arquivo is None and pagina.declarado.strip():
+            partes.append(pagina.declarado)
+        partes += _so_em_imagem(pagina)
     return "\n".join([*partes, *convertido.campos])
 
 

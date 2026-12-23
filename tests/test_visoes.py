@@ -36,19 +36,24 @@ INVENTARIO = dict.fromkeys(
         "camada",
         "texto_auxiliar",
         "metadado",
+        "revisao",
     ),
     0,
 )
 
 
 def _saida(
-    *paginas: tuple[str, list[str]], campos: tuple[str, ...] = (), **inventario: int
+    *paginas: tuple[str, list[str]],
+    campos: tuple[str, ...] = (),
+    do_arquivo: str | None = None,
+    **inventario: int,
 ) -> dict:
     return {
         "versoes": {"conversor": "0.1.0", "pdfium": "x 1", "reconhecedor": "y 2"},
         "paginas": [{"declarado": d, "visto": v} for d, v in paginas],
         "campos": list(campos),
         "inventario": {**INVENTARIO, **inventario},
+        "texto_do_arquivo": do_arquivo,
     }
 
 
@@ -246,3 +251,26 @@ def test_conversor_defeituoso_vira_rejeicao_valida():
     assert erros_de_esquema(saida) == []
     assert _codigos(saida) == ["CONVERSAO_FALHOU"]
     assert "SEGREDO" not in json.dumps(saida)
+
+
+def test_docx_procura_texto_oculto_no_que_o_xml_declara():
+    limpo = "\n".join(VISTO)
+    saida = _processar(_saida((limpo, VISTO), do_arquivo=f"{limpo}\n{CARGA}\u200b", revisao=2))
+    assert _codigos(saida) == ["CARACTERE_INVISIVEL", "TEXTO_OCULTO", "REVISAO_PENDENTE"]
+    assert saida["sinais"]["revisoes_pendentes"] == 2
+    assert saida["veredito"] == "aceito_com_ressalvas"
+
+
+def test_docx_procura_texto_so_em_imagem_na_camada_do_desenho():
+    """O número calculado e o cabeçalho repetido estão na camada, e não no XML."""
+    limpo = "\n".join(VISTO)
+    cabecalho = ["Currículo de Pessoa Fictícia, página dois"]
+    paginas = (("\n".join(cabecalho + VISTO), cabecalho + VISTO),)
+    assert _codigos(_processar(_saida(*paginas, do_arquivo=limpo))) == []
+    figura = ((limpo, [*VISTO, CARGA]),)
+    assert "TEXTO_SO_EM_IMAGEM" in _codigos(_processar(_saida(*figura, do_arquivo=limpo)))
+
+
+def test_o_texto_do_arquivo_tem_o_mesmo_limite_de_tamanho():
+    saida = _processar(_saida(("x", ["x"]), do_arquivo="\ufdfa" * 100_000))
+    assert _codigos(saida) == ["TEXTO_EXCEDIDO"]
