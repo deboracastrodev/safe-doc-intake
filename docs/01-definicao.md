@@ -44,7 +44,7 @@ O primeiro tipo de documento é o **currículo**. A arquitetura não depende del
 | Campo tipado | Campo com formato restrito: data, enumeração, número, texto curto com padrão |
 | Campo de texto livre | Campo que aceita frase, como a descrição de uma experiência. É o canal que resta para uma instrução atravessar |
 | Laudo | O relatório que acompanha o registro: veredito, motivos, sinais e origem de cada campo |
-| Linha de base ingênua | O jeito comum de fazer: extrair o texto do arquivo e entregá-lo inteiro ao modelo, pedindo um JSON |
+| Linha de base ingênua | O jeito comum de fazer: extrair o texto do arquivo, inclusive o que está em imagem, e entregá-lo inteiro ao modelo, pedindo um JSON |
 
 ## O que quer dizer "entrada limpa"
 

@@ -26,17 +26,18 @@ As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/debor
 
 Os consertos de teste e de protocolo entraram pelo pull request [5](https://github.com/deboracastrodev/safe-doc-intake/pull/5): hash de todo arquivo do corpus em disco, isolamento do conversor provado por tentativa, códigos e teto de saída do lançador, e como contam a bomba e o arquivo de dois formatos.
 
-O limite de 300 MB descompactados, conferido na entrada do conversor, está no pull request [6](https://github.com/deboracastrodev/safe-doc-intake/pull/6). A responsável pediu a conferência; o valor é proposta e fica provisório até o piloto.
+O limite de 300 MB descompactados, conferido na entrada do conversor, entrou pelo pull request [6](https://github.com/deboracastrodev/safe-doc-intake/pull/6). A responsável pediu a conferência e aprovou o valor, provisório até o piloto.
+
+A linha de base com texto de imagem e os textos ajustados à decisão da issue 2 estão no pull request [7](https://github.com/deboracastrodev/safe-doc-intake/pull/7).
 
 ## Próximo passo
 
 O que não depende de chamada paga:
 
-1. **Textos da decisão da issue 2.** O [`02-objetivos.md`](02-objetivos.md) ainda descreve uma imagem só, e a linha de base do [protocolo](04-protocolo-de-medicao.md) e do código ainda não reconhece texto de imagem.
-2. **gVisor (fase 3).** Trabalho não obrigatório no Actions que roda `validar_imagem.py --runtime runsc`, com a versão e a soma conferidas, como pede a [0002](decisoes/0002-isolamento-do-conversor.md).
-3. **Corpus de medição (fase 2).** Mais bases e layouts: duas colunas, várias páginas, digitalização ruim, manipulação suave e negativos difíceis para o detector, e uma marca no segundo formato do arquivo de dois formatos. O que existe hoje só verifica o código.
-4. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
-5. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
+1. **gVisor (fase 3).** Trabalho não obrigatório no Actions que roda `validar_imagem.py --runtime runsc`, com a versão e a soma conferidas, como pede a [0002](decisoes/0002-isolamento-do-conversor.md).
+2. **Corpus de medição (fase 2).** Mais bases e layouts: duas colunas, várias páginas, digitalização ruim, manipulação suave e negativos difíceis para o detector, e uma marca no segundo formato do arquivo de dois formatos. O que existe hoje só verifica o código.
+3. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
+4. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
 Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes da comparação das visões e o sinal de contraste.
 

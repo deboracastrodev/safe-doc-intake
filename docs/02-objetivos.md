@@ -43,7 +43,7 @@ Um resultado que não confirma uma hipótese é publicado do mesmo jeito.
 
 - Documento de pessoa real. O repositório só contém documento sintético, criado aqui.
 - Verificação de veracidade com fonte externa.
-- Serviço hospedado aberto ao público. A primeira entrega é uma imagem de contêiner versionada e uma linha de comando.
+- Serviço hospedado aberto ao público. A primeira entrega são duas imagens de contêiner versionadas, a da pipe e a do conversor, e um lançador, chamado pela linha de comando.
 - Adversário que adapta o ataque observando a pipe em produção. O conjunto de ataques é declarado e fixo em cada rodada; ataque adaptativo é estudo posterior, e o resultado diz isso.
 - Julgamento sobre a pessoa do documento.
 
