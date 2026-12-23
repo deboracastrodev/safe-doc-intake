@@ -11,7 +11,6 @@ import json
 import subprocess
 import sys
 import tempfile
-import textwrap
 from collections import Counter
 from datetime import date
 from pathlib import Path
@@ -61,11 +60,11 @@ class ConversorSemConteiner:
 
 def cabe(gabarito: dict, layout: str) -> bool:
     """Só o layout corrido passa para outra página. Nos demais, o que não cabe seria cortado."""
-    linhas = corpus_pdf.linhas_do_curriculo(gabarito)
     if layout == "duas colunas":
-        esquerda = linhas[: linhas.index("Formação")]
-        return sum(len(textwrap.wrap(linha, 45)) or 1 for linha in esquerda) <= LINHAS_NA_PAGINA
-    return layout == "corrido" or len(linhas) <= LINHAS_NA_PAGINA
+        linhas = corpus_pdf.linhas_da_coluna_esquerda(gabarito)
+    else:
+        linhas = len(corpus_pdf.linhas_do_curriculo(gabarito))
+    return layout == "corrido" or linhas <= LINHAS_NA_PAGINA
 
 
 def errados(esperado, lido, caminho: str = "") -> list[tuple[str, object, object]]:

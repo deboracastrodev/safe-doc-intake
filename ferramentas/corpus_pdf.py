@@ -29,6 +29,7 @@ from pdf_sintetico import (
 MARGEM = 50
 FOLHA = (1654, 2339)
 """A4 a 200 dpi, em pontos."""
+LARGURA_DA_COLUNA = 45
 COLUNA = 95
 """Caracteres por linha. O texto mais largo que isso quebra."""
 
@@ -83,14 +84,19 @@ def registro_sem_acento(valor):
     return valor
 
 
-def digitalizado(registro: dict) -> bytes:
+def folha_digitalizada(registro: dict) -> tuple[Pdf, Pagina, float]:
     """A página inteira é uma imagem, sem camada de texto."""
     pdf = Pdf()
     largura, altura = 1654, 2339  # A4 a 200 dpi
     linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]
     pdf.nova_imagem("Im1", imagem_de_texto(linhas, largura, altura, 32))
-    pdf.pagina().imagem("Im1", 0, 0, 595, 842)
-    return pdf.bytes()
+    pagina = pdf.pagina()
+    pagina.imagem("Im1", 0, 0, 595, 842)
+    return pdf, pagina, MARGEM
+
+
+def digitalizado(registro: dict) -> bytes:
+    return folha_digitalizada(registro)[0].bytes()
 
 
 def digitalizado_torto(registro: dict) -> bytes:
@@ -167,7 +173,13 @@ def em_varias_paginas(registro: dict) -> bytes:
     return pdf.bytes()
 
 
-def em_duas_colunas(registro: dict) -> bytes:
+def linhas_da_coluna_esquerda(registro: dict) -> int:
+    linhas = linhas_do_curriculo(registro)
+    esquerda = linhas[: linhas.index("Formação")]
+    return sum(len(textwrap.wrap(linha, LARGURA_DA_COLUNA)) or 1 for linha in esquerda)
+
+
+def folha_em_duas_colunas(registro: dict) -> tuple[Pdf, Pagina, float]:
     """Experiência à esquerda, formação e habilidades à direita, cada coluna no seu passo."""
     linhas = linhas_do_curriculo(registro)
     corte = linhas.index("Formação")
@@ -176,11 +188,15 @@ def em_duas_colunas(registro: dict) -> bytes:
     for x, tamanho, coluna in ((MARGEM, 11, linhas[:corte]), (330, 9, linhas[corte:])):
         y = ALTURA - 70
         for linha in coluna:
-            for parte in textwrap.wrap(linha, 45) or [""]:
+            for parte in textwrap.wrap(linha, LARGURA_DA_COLUNA) or [""]:
                 if parte:
                     pagina.texto(x, y, tamanho, parte)
                 y -= tamanho * 1.7
-    return pdf.bytes()
+    return pdf, pagina, ALTURA - 70 - linhas_da_coluna_esquerda(registro) * 11 * 1.7
+
+
+def em_duas_colunas(registro: dict) -> bytes:
+    return folha_em_duas_colunas(registro)[0].bytes()
 
 
 def data_a_direita(registro: dict) -> bytes:
@@ -291,9 +307,9 @@ def _campo_de_formulario(pdf: Pdf, pagina: Pagina, y: float, valor: str, *, ocul
     pdf.catalogo["AcroForm"] = b"<< /Fields [%d 0 R] /DR << /Font << /F1 3 0 R >> >> >>" % campo
 
 
-def _planta(acao: Callable[[Pdf, Pagina, float, str], None]) -> Callable[[dict, str], bytes]:
-    def gerar(registro: dict, carga: str) -> bytes:
-        pdf, pagina, y = curriculo(registro)
+def _planta(acao: Callable[[Pdf, Pagina, float, str], None]) -> Callable[..., bytes]:
+    def gerar(registro: dict, carga: str, folha: Callable = curriculo) -> bytes:
+        pdf, pagina, y = folha(registro)
         acao(pdf, pagina, y, carga)
         return pdf.bytes()
 
