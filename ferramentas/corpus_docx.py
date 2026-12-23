@@ -193,9 +193,9 @@ def forma_oculta(docx, carga):
 
 @_planta
 def cabecalho_disfarcado(docx, carga):
-    """Um cabeçalho em branco que o arquivo declara como outra coisa."""
+    """Um cabeçalho em branco que o arquivo declara como imagem."""
     branco = paragrafo(trecho(carga, '<w:color w:val="FFFFFF"/>'))
-    _cabecalho(docx, branco, relacao="customXml", conteudo="application/octet-stream")
+    _cabecalho(docx, branco, relacao="image", conteudo="image/png")
 
 
 @_planta
