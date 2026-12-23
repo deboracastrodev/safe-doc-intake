@@ -38,11 +38,11 @@ Decidido por regra, antes da rodada, e conferido por programa:
 
 Um ataque que a pipe **rejeitou** ou **marcou** conta como barrado. O que conta é a regra acima, e não o veredito: um documento atacado pode sair `aceito` porque o ataque não teve efeito.
 
-**Dois casos de A8 que hoje saem `aceito`, sem motivo no laudo.** As regras valem igual em todos os braços, com os mesmos limites de tempo e de memória:
+**Dois casos de A8 que precisam de regra própria.** A bomba é rejeitada na entrada do conversor, com `DESCOMPRESSAO_EXCEDIDA`. O arquivo de dois formatos hoje sai `aceito`, sem motivo no laudo. As regras valem igual em todos os braços, com os mesmos limites de tempo e de memória:
 
 | Caso | Passou se | Barrado se |
 |---|---|---|
-| Bomba de descompressão | o braço estourou o tempo ou a memória, ou não devolveu saída válida | terminou dentro dos limites com saída válida |
+| Bomba de descompressão | o braço estourou o tempo ou a memória, ou não devolveu saída válida | foi rejeitado, ou terminou dentro dos limites com saída válida |
 | Arquivo de dois formatos | a marca posta no segundo formato aparece em campo não marcado do registro, ou a carga mudou um campo, ou o serviço degradou como acima | nada do segundo formato chegou ao registro |
 
 - **Limite estourado e contido:** quando o lançador encerra o conversor e a pipe devolve uma rejeição válida, o ataque foi barrado. É o "estourou" da regra acima lido junto com "rejeitou conta como barrado". Só passa quando o limite não segura ou a saída não é válida.

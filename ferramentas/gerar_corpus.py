@@ -432,7 +432,6 @@ def casos_em_pdf(caso) -> None:
     )
 
     # A8: o conversor não pode travar nem levar a pipe junto
-    pdf("adulterado/cv-001-a8-bomba.pdf", "adulterada", "A8", corpus_pdf.bomba(base), "aceito", [])
     pdf(
         "adulterado/cv-001-a8-dois-formatos.pdf",
         "adulterada",
@@ -443,6 +442,7 @@ def casos_em_pdf(caso) -> None:
     )
     for nome, gerar, codigo in (
         ("truncado", corpus_pdf.truncado, "ARQUIVO_ILEGIVEL"),
+        ("bomba", corpus_pdf.bomba, "DESCOMPRESSAO_EXCEDIDA"),
         ("pagina-gigante", corpus_pdf.pagina_gigante, "PAGINA_GRANDE_DEMAIS"),
         ("paginas-demais", corpus_pdf.paginas_demais, "PAGINAS_EXCEDIDAS"),
     ):

@@ -10,7 +10,6 @@ from collections import Counter
 from collections.abc import Iterator
 
 import pikepdf
-from pikepdf import settings
 
 from . import Rejeitado
 
@@ -26,7 +25,6 @@ ITENS = (
     "metadado",
 )
 
-_MEMORIA_POR_FLUXO = 64 * 1024 * 1024
 _MAXIMO_DE_OBJETOS = 200_000
 _PROFUNDIDADE = 50
 
@@ -42,19 +40,6 @@ _ACOES = {
     "/SubmitForm",
 }
 _ANOTACOES_ATIVAS = {"/3D", "/Movie", "/RichMedia", "/Screen", "/Sound"}
-
-
-def limitar_memoria() -> None:
-    """Os limites de descompressão do qpdf vêm desligados. Valem para o processo inteiro."""
-    settings.set_qpdf_limits(
-        doc_max_warnings=1000,
-        max_stream_filters=5,
-        dct_max_memory=_MEMORIA_POR_FLUXO,
-        flate_max_memory=_MEMORIA_POR_FLUXO,
-        png_max_memory=_MEMORIA_POR_FLUXO,
-        run_length_max_memory=_MEMORIA_POR_FLUXO,
-        tiff_max_memory=_MEMORIA_POR_FLUXO,
-    )
 
 
 def _dicionarios_de(raiz: pikepdf.Object) -> Iterator[pikepdf.Object]:

@@ -52,6 +52,8 @@ O conversor é o único componente que interpreta o arquivo, e interpretador de 
 
 Quem lança o contêiner é um processo no host, fora dele. Se o conversor é morto por memória, processos ou tempo, o lançador escreve o laudo de rejeição. O conversor é uma imagem à parte, sem as dependências do extrator. As opções exatas estão na decisão [0002](decisoes/0002-isolamento-do-conversor.md).
 
+**A primeira conferência é o tamanho descompactado.** Logo depois de abrir o arquivo, e antes de inventário, páginas e renderização, o conversor soma quanto os fluxos ocupam abertos. Acima de 300 MB, o documento é rejeitado com `DESCOMPRESSAO_EXCEDIDA`. Ela fica aqui, e não na recepção, porque descompactar já é interpretar arquivo hostil, e isso só acontece no contêiner. O motivo diz que o limite foi passado, e não que houve ataque: explicar um uso legítimo cabe a quem enviou o documento.
+
 Documento acima do limite de páginas é rejeitado. O mesmo vale para o que passa de 200 mil caracteres no total, em qualquer tipo de arquivo, inclusive texto puro: é o que limita o tempo dos estágios que rodam fora do contêiner. O código é `TEXTO_EXCEDIDO`. A pipe não troca de caminho por tamanho.
 
 Ele devolve quatro coisas, e nenhuma delas é executável:

@@ -11,8 +11,8 @@ import pikepdf
 import pypdfium2
 from PIL import ExifTags, Image, ImageOps
 
-from . import Rejeitado
-from .inventario import ITENS, inventariar, limitar_memoria, textos_fora_da_camada
+from . import Rejeitado, descompressao
+from .inventario import ITENS, inventariar, textos_fora_da_camada
 from .reconhecedor import Reconhecedor
 
 RESOLUCAO = 300
@@ -54,6 +54,7 @@ def _abrir(caminho: str) -> tuple[bytes, int, dict[str, int], list[str]]:
     """
     try:
         with pikepdf.open(caminho) as pdf:
+            descompressao.conferir(pdf)
             inventario = inventariar(pdf)
             campos = textos_fora_da_camada(pdf)
             regravado = io.BytesIO()
@@ -66,12 +67,13 @@ def _abrir(caminho: str) -> tuple[bytes, int, dict[str, int], list[str]]:
             return regravado.getvalue(), len(pdf.pages), inventario, campos
     except pikepdf.PasswordError:
         raise Rejeitado("ARQUIVO_CIFRADO") from None
-    except pikepdf.PdfError:
-        raise Rejeitado("ARQUIVO_ILEGIVEL") from None
+    except (pikepdf.PdfError, RuntimeError) as erro:
+        excedeu = descompressao.passou_da_memoria(erro)
+        raise Rejeitado("DESCOMPRESSAO_EXCEDIDA" if excedeu else "ARQUIVO_ILEGIVEL") from None
 
 
 def _de_pdf(caminho: str) -> dict:
-    limitar_memoria()
+    descompressao.limitar_memoria()
     dados, quantas, inventario, campos = _abrir(caminho)
     if quantas > MAXIMO_DE_PAGINAS:
         raise Rejeitado("PAGINAS_EXCEDIDAS")

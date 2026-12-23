@@ -26,6 +26,7 @@ Versões travadas com hash em `conversor/uv.lock`. As diretas:
 | A pipe valida a saída do conversor contra um esquema fechado | Quem controla o arquivo pode ter tomado o conversor |
 | `--pull=never` e `--log-driver=none` | O lançador não busca imagem na rede, e o texto do documento não fica no log do Docker |
 | Página acima de 20 milhões de pontos a 300 dpi é rejeitada | Reduzir a resolução seria trocar de caminho por tamanho, o que a 0001 proíbe |
+| Mais de 300 MB descompactados, no documento inteiro, é rejeição | Dez páginas A4 em cores a 300 dpi ocupam 261 milhões de bytes. O limite é absoluto porque a proporção acusaria página em branco digitalizada, que comprime mil vezes. **Custo:** digitalização legítima de muitas páginas em cores a 600 dpi também é rejeitada. Bomba dentro de objeto comprimido também para no limite, mas sai como `ARQUIVO_ILEGIVEL`, porque o qpdf não diz a causa. Provisório até o piloto |
 | O valor de campo e a caixa de texto contam como declarados, numa lista à parte da camada de texto | Outro programa os extrairia. Assim, campo oculto vira texto oculto, e campo à vista não vira alarme nem faz um digitalizado parecer ter camada de texto |
 | Numa lista de opções, contam o valor guardado e o rótulo mostrado | Se só o rótulo contasse, uma carga posta como valor sumiria do laudo. O custo é ressalva quando o valor é um código comprido que a página não mostra |
 | O PDFium recebe o arquivo regravado pelo pikepdf, e não o original | Os dois consertam arquivo quebrado de jeitos diferentes. Sem isso, o inventário descrevia um documento e a página vinha de outro, e uma contagem de páginas falsa escondia páginas |
@@ -59,4 +60,4 @@ Se o processo da pipe morre com `SIGKILL`, ninguém encerra o contêiner, e ele 
 
 - **gVisor.** O lançador aceita `--runtime runsc`, mas nada rodou sob ele. Até lá, vale só o piso.
 - Duas colunas, digitalização ruim e documento com mais de duas páginas.
-- Bomba de descompressão que chegue ao limite de memória: o PDFium absorveu a do corpus sem estourar.
+- Arquivo que passe pela conta do descompactado e ainda assim chegue ao limite de memória na renderização.
