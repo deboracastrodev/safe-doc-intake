@@ -80,6 +80,9 @@ def test_comando_leva_todas_as_protecoes(docker):
     ("codigo", "esperado"),
     [
         (125, "CONVERSOR_INDISPONIVEL"),
+        (126, "CONVERSOR_INDISPONIVEL"),
+        (127, "CONVERSOR_INDISPONIVEL"),
+        (124, "CONVERSAO_INTERROMPIDA"),
         (137, "CONVERSAO_INTERROMPIDA"),
         (1, "CONVERSAO_INTERROMPIDA"),
     ],
@@ -110,6 +113,14 @@ def test_saida_sem_fim_e_cortada(docker):
     chamadas = docker("exec cat /dev/zero")
     assert _motivo() == ("CONVERSAO_INVALIDA", "saída acima do limite")
     assert [c.split()[0] for c in chamadas()] == ["run", "rm"]
+
+
+@pytest.mark.parametrize(("a_mais", "codigo"), [(0, "ARQUIVO_CIFRADO"), (1, "CONVERSAO_INVALIDA")])
+def test_teto_de_saida_no_limite_exato(docker, tmp_path, a_mais, codigo):
+    saida = tmp_path / "saida"
+    saida.write_text(ERRO.ljust(16 * 1024 * 1024 + a_mais))
+    docker(f"exec cat {saida}")
+    assert _motivo()[0] == codigo
 
 
 def test_sem_docker(tmp_path, monkeypatch):

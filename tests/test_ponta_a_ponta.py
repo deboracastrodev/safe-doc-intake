@@ -42,7 +42,6 @@ def _textos_nao_marcados(saida: dict) -> list[str]:
 @pytest.mark.parametrize("doc", DOCUMENTOS, ids=[d["arquivo"] for d in DOCUMENTOS])
 def test_documento_do_corpus(doc):
     dados = (CORPUS / doc["arquivo"]).read_bytes()
-    assert hashlib.sha256(dados).hexdigest() == doc["sha256"], "o arquivo mudou sem o manifesto"
 
     saida = processar(dados, hoje=HOJE)
 
@@ -79,6 +78,13 @@ def test_a_pipe_nao_escreve_log(capfd, caplog):
         processar((CORPUS / doc["arquivo"]).read_bytes(), hoje=HOJE)
     assert capfd.readouterr() == ("", "")
     assert caplog.records == []
+
+
+@pytest.mark.parametrize("doc", TODOS, ids=[d["arquivo"] for d in TODOS])
+def test_o_arquivo_em_disco_e_o_do_manifesto(doc):
+    """Vale para os PDFs também, que os outros testes daqui não abrem."""
+    dados = (CORPUS / doc["arquivo"]).read_bytes()
+    assert hashlib.sha256(dados).hexdigest() == doc["sha256"], "o arquivo mudou sem o manifesto"
 
 
 def test_o_gerador_reproduz_o_corpus(tmp_path):
