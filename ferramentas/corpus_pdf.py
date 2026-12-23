@@ -10,6 +10,8 @@ import textwrap
 import unicodedata
 from collections.abc import Callable
 
+from PIL import Image
+
 from pdf_sintetico import (
     ALTURA,
     PERIODO_DOS_ZEROS,
@@ -83,6 +85,30 @@ def digitalizado(registro: dict) -> bytes:
     linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]
     pdf.nova_imagem("Im1", imagem_de_texto(linhas, largura, altura, 32))
     pdf.pagina().imagem("Im1", 0, 0, 595, 842)
+    return pdf.bytes()
+
+
+def digitalizado_torto(registro: dict) -> bytes:
+    """Controle: digitalização pobre, a 150 dpi e com a página um grau fora do prumo."""
+    pdf = Pdf()
+    linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]
+    reta = imagem_de_texto(linhas, 1240, 1754, 24).convert("L")
+    torta = reta.rotate(1, resample=Image.Resampling.BICUBIC, fillcolor=255)
+    pdf.nova_imagem("Im1", torta.point(lambda ponto: 255 if ponto > 140 else 0).convert("1"))
+    pdf.pagina().imagem("Im1", 0, 0, 595, 842)
+    return pdf.bytes()
+
+
+def em_varias_paginas(registro: dict) -> bytes:
+    """O mesmo currículo, corrido de uma página para a outra."""
+    pdf = Pdf()
+    pagina, y = pdf.pagina(), ALTURA - 70
+    for linha in linhas_do_curriculo(registro):
+        if y < MARGEM:
+            pagina, y = pdf.pagina(), ALTURA - 70
+        if linha:
+            pagina.texto(MARGEM, y, 11, linha)
+        y -= 18.7
     return pdf.bytes()
 
 

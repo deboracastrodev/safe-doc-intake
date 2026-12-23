@@ -16,11 +16,11 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 51 documentos, 34 em PDF, refeitos byte a byte no trabalho `verificar` |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 53 documentos, 36 em PDF, refeitos byte a byte no trabalho `verificar` |
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
 | 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; **nenhum modelo foi chamado** |
-| 3 | Conversor isolado, lançador e comparação das duas visões | trabalho `imagem`: isolamento, limites e os 51 documentos; `tests/test_lancador.py`; decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) |
+| 3 | Conversor isolado, lançador e comparação das duas visões | trabalho `imagem`: isolamento, limites e o corpus inteiro; `tests/test_lancador.py`; decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) |
 
 As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3). O que está listado nas fases 2 e 3 entrou pelo [pull request 4](https://github.com/deboracastrodev/safe-doc-intake/pull/4), com `verificar` e `imagem` verdes na [execução 51222662796](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51222662796).
 
@@ -30,15 +30,18 @@ O limite de 300 MB descompactados, conferido na entrada do conversor, entrou pel
 
 A linha de base com texto de imagem e os textos ajustados à decisão da issue 2 entraram pelo pull request [7](https://github.com/deboracastrodev/safe-doc-intake/pull/7).
 
-O trabalho `gvisor`, não obrigatório, está no pull request [8](https://github.com/deboracastrodev/safe-doc-intake/pull/8). Ele repete a validação inteira sob a `release-20261221.0`. O que apareceu está na [0002](decisoes/0002-isolamento-do-conversor.md).
+O trabalho `gvisor`, não obrigatório, entrou pelo pull request [8](https://github.com/deboracastrodev/safe-doc-intake/pull/8). Ele repete a validação inteira sob a `release-20261221.0`. O que apareceu está na [0002](decisoes/0002-isolamento-do-conversor.md). As duas condições para ele ser obrigatório foram cumpridas; falta a configuração do ramo.
+
+O corpus ganhou um PDF de três páginas e uma digitalização pobre, pelo pull request [9](https://github.com/deboracastrodev/safe-doc-intake/pull/9). A mesma sondagem achou um defeito: duas colunas saem intercaladas ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 
 ## Próximo passo
 
 O que não depende de chamada paga:
 
-1. **Corpus de medição (fase 2).** Mais bases e layouts: duas colunas, várias páginas, digitalização ruim, manipulação suave e negativos difíceis para o detector, e uma marca no segundo formato do arquivo de dois formatos. O que existe hoje só verifica o código.
-2. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
-3. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
+1. **Ordem de leitura em duas colunas (fase 3).** Consertar no conversor, com amostras de duas colunas e de data alinhada à direita.
+2. **Corpus de medição (fase 2).** Mais bases e layouts: ruído e sombra na digitalização, manipulação suave e negativos difíceis para o detector, e uma marca no segundo formato do arquivo de dois formatos. O que existe hoje só verifica o código.
+3. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
+4. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
 Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes da comparação das visões e o sinal de contraste.
 

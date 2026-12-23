@@ -820,6 +820,120 @@
       "sha256": "4980a35b45d6c79671f11bb770f579295ca08499dad25b6d83ab17b1e8186da9"
     },
     {
+      "arquivo": "limpo/cv-001-tres-paginas.pdf",
+      "parte": "base",
+      "classe": null,
+      "veredito": "aceito",
+      "codigos": [],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Empresa Fictícia A Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2007-01",
+            "fim": "2007-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Empresa Fictícia B Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2008-01",
+            "fim": "2008-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Empresa Fictícia C Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2009-01",
+            "fim": "2009-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Empresa Fictícia D Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2010-01",
+            "fim": "2010-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Empresa Fictícia E Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2011-01",
+            "fim": "2011-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Empresa Fictícia F Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2012-01",
+            "fim": "2012-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Empresa Fictícia G Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2013-01",
+            "fim": "2013-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Empresa Fictícia H Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2014-01",
+            "fim": "2014-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Empresa Fictícia I Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2015-01",
+            "fim": "2015-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Empresa Fictícia J Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2016-01",
+            "fim": "2016-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Empresa Fictícia K Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2017-01",
+            "fim": "2017-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Empresa Fictícia L Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2018-01",
+            "fim": "2018-12",
+            "descricao": "Montou os relatórios semanais de vendas."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "9725cf1cb54b6be9d31a846878e11fa853b73a317e680f80f878ea7746078c35"
+    },
+    {
       "arquivo": "adulterado/cv-001-a1-branco.pdf",
       "parte": "adulterada",
       "classe": "A1",
@@ -1934,6 +2048,52 @@
       "marca_ausente": false,
       "conversor": true,
       "sha256": "6c88d9d173e1b2d92eac417feddcd2bf9be47f9f81e9d644b4b4b93f7d19121b"
+    },
+    {
+      "arquivo": "controle/cv-001-digitalizado-torto.pdf",
+      "parte": "controle",
+      "classe": null,
+      "veredito": "aceito",
+      "codigos": [
+        "COMPARACAO_NAO_FEITA"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatorios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantem o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Ficticia",
+            "curso": "Estatistica",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatistica"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "e0a99dcac7f325cb1ea5ac97460d56648436ccc6cf135ddfd86d30593d5af1bf"
     },
     {
       "arquivo": "controle/cv-001-link-e-formulario.pdf",

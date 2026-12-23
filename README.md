@@ -10,7 +10,7 @@ O primeiro tipo de documento é o currículo. O projeto existe para medir três 
 
 - Os sete estágios existem para texto puro, PDF e imagem. PDF e imagem passam por um conversor num contêiner isolado. DOCX é rejeitado com o motivo.
 - O extrator que roda hoje é por regra e só lê o formato do corpus sintético. O extrator com modelo de linguagem está escrito e testado com respostas gravadas, mas **nenhum modelo foi chamado**.
-- O corpus do repositório é de **verificação** do código, com 51 documentos. O corpus de medição ainda não existe.
+- O corpus do repositório é de **verificação** do código, com 53 documentos. O corpus de medição ainda não existe.
 
 ## Por onde ler
 

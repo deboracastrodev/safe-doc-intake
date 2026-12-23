@@ -67,6 +67,8 @@ O conversor abre arquivo hostil e usa um interpretador com CVE frequente ([0001]
 
 Medido em 23/12/2026, com a `release-20261221.0` e `--directfs=false`, numa máquina sem AppArmor e com cgroup v1. O trabalho `gvisor` do Actions repete tudo em `ubuntu-latest`.
 
+**As duas condições para o trabalho ser obrigatório foram cumpridas** na [execução 51315794007](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51315794007): o `runsc` funcionou como runtime do Docker com AppArmor ligado, e os 51 documentos foram aprovados, com o trabalho inteiro em 3 min 10 s. Torná-lo obrigatório é configuração do ramo `main`, que cabe a quem é dono do repositório.
+
 - **O conversor real funciona, em tempo aceitável.** Um PDF levou 7,4 s e um digitalizado, 7,6 s. No runtime comum, a mesma ordem de grandeza.
 - **O gVisor ignora o `nodev` da pasta temporária.** Um dispositivo criado ali, com root e a capacidade `MKNOD`, abriu. No piso, o conversor não tem nenhuma das duas coisas, e a validação prova que ele não consegue criar dispositivo.
 - **O relógio de processador de dentro do gVisor não serve para conferir o limite.** Com meio processador, ele contou 0,86, e o host mediu 0,5. A validação passou a medir do host.
