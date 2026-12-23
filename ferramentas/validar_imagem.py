@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -36,7 +37,7 @@ ISOLAMENTO_DA_PIPE = ["--rm", "--network", "none", "--read-only", "--cap-drop", 
 # montagem e o conjunto limite, que só mudam com --read-only e --cap-drop. As tentativas devolvem
 # o nome do erro, para não confundir a montagem que recusa (EROFS) com a permissão do arquivo
 SONDA = """
-import errno, json, os, shutil, socket, subprocess
+import errno, json, os, shutil, socket, stat, subprocess
 def tentar(acao):
     try:
         acao()
@@ -59,6 +60,7 @@ print(json.dumps({
     "raiz_somente_leitura": bool(os.statvfs("/").f_flag & os.ST_RDONLY),
     "escreve_em_tmp": tentar(lambda: open("/tmp/x", "w")),
     "executa_em_tmp": tentar(executar_em_tmp),
+    "cria_dispositivo": tentar(lambda: os.mknod("/tmp/d", stat.S_IFCHR, os.makedev(1, 3))),
     "escreve_no_documento": tentar(lambda: open("/entrada/documento", "r+b")),
     "ambiente": sorted(nome for nome, valor in os.environ.items() if valor),
     "montagens": {m[1]: m[3].split(",") for m in montagens},
@@ -78,14 +80,6 @@ except OSError:
     pass
 print(criados, flush=True)
 os._exit(0)
-"""
-
-SONDA_DE_PROCESSADOR = """
-import time
-inicio, gasto = time.monotonic(), time.process_time()
-while time.monotonic() - inicio < 2:
-    pass
-print((time.process_time() - gasto) / (time.monotonic() - inicio))
 """
 
 AMBIENTE_ESPERADO = {
@@ -177,13 +171,17 @@ def conferir_isolamento_do_conversor(imagem: str, runtime: str | None) -> list[s
         "raiz_somente_leitura": True,
         "escreve_em_tmp": "permitido",
         "executa_em_tmp": "EACCES",
+        "cria_dispositivo": "EPERM",
         "escreve_no_documento": "EROFS",
     }
     if runtime is None:
         esperado["seccomp"] = "2"  # o gVisor intercepta as chamadas de outro jeito
+    opcoes_de_tmp = {"noexec", "nosuid", "nodev", "size=65536k"}
+    if runtime is not None:
+        opcoes_de_tmp.remove("nodev")  # o gVisor ignora esta opção: resta "cria_dispositivo"
     falhas = _divergencias("conversor", achado, esperado)
     for alvo, exigidas in (
-        ("/tmp", {"noexec", "nosuid", "nodev", "size=65536k"}),  # noqa: S108
+        ("/tmp", opcoes_de_tmp),  # noqa: S108
         ("/entrada/documento", {"ro"}),
     ):
         if faltam := exigidas - set(achado["montagens"].get(alvo, [])):
@@ -191,6 +189,24 @@ def conferir_isolamento_do_conversor(imagem: str, runtime: str | None) -> list[s
     if a_mais := set(achado["ambiente"]) - AMBIENTE_ESPERADO:
         falhas.append(f"conversor: variáveis inesperadas no ambiente: {sorted(a_mais)}")
     return falhas
+
+
+def _uso_de_processador(imagem: str, runtime: str | None) -> float:
+    """Um só processo ocupado, com meio processador: não depende de quantos o host tem.
+
+    Medido do host, porque o relógio de dentro do gVisor conta também o tempo parado.
+    """
+    opcoes = opcoes_de_isolamento(replace(Limites(), processadores="0.5"), runtime)
+    ocupado = _rodar(["--detach", *opcoes], PYTHON_DO_CONVERSOR, imagem, "while True: pass")
+    nome = ocupado.stdout.strip()
+    if not nome:
+        raise SystemExit(f"a sonda de processador não rodou em {imagem}: {ocupado.stderr[-500:]}")
+    try:
+        time.sleep(2)  # deixa a partida do contêiner fora da conta
+        medido = docker("stats", "--no-stream", "--format", "{{.CPUPerc}}", nome)
+        return float(medido.stdout.strip().rstrip("%") or 0) / 100
+    finally:
+        docker("rm", "--force", nome)
 
 
 def conferir_processos_e_processador(imagem: str, runtime: str | None) -> list[str]:
@@ -205,13 +221,8 @@ def conferir_processos_e_processador(imagem: str, runtime: str | None) -> list[s
     if not barrado and not 0 < int(execucao.stdout or 0) < limites.processos:
         falhas.append(f"conversor: criou {execucao.stdout.strip()!r} processos")
 
-    # Um só processo ocupado, com meio processador: não depende de quantos o host tem
-    metade = replace(limites, processadores="0.5")
-    execucao = _rodar(
-        opcoes_de_isolamento(metade, runtime), PYTHON_DO_CONVERSOR, imagem, SONDA_DE_PROCESSADOR
-    )
-    if execucao.returncode != 0 or not 0 < float(execucao.stdout) < 0.75:
-        falhas.append(f"conversor: usou {execucao.stdout.strip()!r} de um processador, limite 0.5")
+    if not 0 < (uso := _uso_de_processador(imagem, runtime)) < 0.75:
+        falhas.append(f"conversor: usou {uso} de um processador, limite 0.5")
     return falhas
 
 

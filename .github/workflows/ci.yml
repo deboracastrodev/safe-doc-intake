@@ -47,3 +47,39 @@ jobs:
           docker build -t safe-doc-conversor:ci conversor
       - name: Isolamento, limites e ponta a ponta nas imagens
         run: uv run python ferramentas/validar_imagem.py safe-doc-intake:ci safe-doc-conversor:ci
+
+  # Não é obrigatório ainda: a decisão 0002 diz quando passa a ser
+  gvisor:
+    runs-on: ubuntu-latest
+    needs: verificar
+    continue-on-error: true
+    timeout-minutes: 25
+    env:
+      # A soma fica aqui, e não vem do mesmo lugar que o pacote. Trocar as duas juntas
+      VERSAO: "20261221.0"
+      SOMA: d0c91b4fc45192c864f18097fbe455f475c7841c361fa1509686769693525e5eb4f3d30e1ddebc2fa3bd49aca3b9ef954c2459c108c12a290df95ba237db116f
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar o gVisor, com a soma conferida
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/gvisor.tar.zstd" \
+            "https://storage.googleapis.com/gvisor/releases/release/$VERSAO/x86_64/gvisor.tar.zstd"
+          echo "$SOMA  $RUNNER_TEMP/gvisor.tar.zstd" | sha512sum --check
+          sudo mkdir /opt/gvisor
+          sudo tar --zstd -xf "$RUNNER_TEMP/gvisor.tar.zstd" -C /opt/gvisor
+          sudo /opt/gvisor/runsc install -- --directfs=false
+          sudo systemctl restart docker
+          jq .runtimes /etc/docker/daemon.json
+          cat /sys/module/apparmor/parameters/enabled
+      - name: Instalar o uv
+        run: pipx install uv
+      - name: Instalar as dependências travadas
+        run: uv sync --frozen
+      - name: Construir as imagens
+        run: |
+          docker build -t safe-doc-intake:ci .
+          docker build -t safe-doc-conversor:ci conversor
+      - name: Isolamento, limites e ponta a ponta sob gVisor
+        run: >
+          uv run python ferramentas/validar_imagem.py
+          safe-doc-intake:ci safe-doc-conversor:ci --runtime runsc

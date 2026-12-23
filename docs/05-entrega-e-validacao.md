@@ -2,7 +2,7 @@
 
 ## O que é "entregar" neste projeto
 
-A entrega é uma **imagem de contêiner versionada**, publicada no registro de pacotes do GitHub, com a linha de comando da pipe como ponto de entrada. Quem consome roda a imagem com a rede desligada e recebe o JSON na saída padrão.
+A entrega são **duas imagens de contêiner versionadas**, a da pipe e a do conversor, e um lançador no host. As imagens são publicadas no registro de pacotes do GitHub. Para texto puro, basta rodar a imagem da pipe com a rede desligada. Para PDF e imagem, a linha de comando roda no host e lança o conversor. O JSON sai na saída padrão.
 
 Um serviço hospedado, com endereço público, fica fora da primeira fase: ele pede conta em provedor, custo recorrente e uma superfície de ataque própria, e nada do que o projeto quer medir depende dele.
 
@@ -12,7 +12,7 @@ Todos rodam no GitHub Actions. Os dois primeiros estão em `.github/workflows/`;
 
 ### 1. Verificação de cada mudança (`ci.yml`)
 
-Roda em todo pull request e em todo push no ramo principal. Uma mudança só entra com os dois trabalhos verdes.
+Roda em todo pull request e em todo push no ramo principal. Uma mudança só entra com `verificar` e `imagem` verdes.
 
 | Trabalho | Passo | O que prova |
 |---|---|---|
@@ -25,6 +25,7 @@ Roda em todo pull request e em todo push no ramo principal. Uma mudança só ent
 | | isolamento | de dentro do contêiner: só existe a interface local, a raiz está montada como somente leitura, o conjunto de capacidades está vazio e o usuário não é root; no conversor, também o seccomp e nenhuma variável inesperada no ambiente |
 | | limites | estouro de tempo e de memória vira rejeição válida, e nenhum contêiner sobra |
 | | ponta a ponta nas imagens | o corpus inteiro: o texto pela imagem da pipe, o PDF pela pipe no host com o conversor isolado; toda saída obedece ao esquema e bate com o manifesto |
+| `gvisor` | os mesmos, sob gVisor | não obrigatório: a imagem também funciona com o kernel do host fora do alcance direto do conversor |
 
 Nenhum passo chama modelo pago nem usa segredo. O extrator dos testes é o de regra ou o de respostas gravadas.
 
@@ -56,4 +57,4 @@ Disparo manual, nunca automático. Recebe o braço, o corpus e o teto de gasto; 
 - As ações do GitHub estão fixadas por versão, e não por hash de commit. Fixar por hash é tarefa da fase seguinte.
 - O teste de isolamento prova como a imagem é executada no fluxo. Quem roda a imagem de outro jeito precisa repetir as mesmas opções; elas estão no `README`.
 - A entrega são duas imagens e um lançador no host, chamado pela linha de comando ([0002](decisoes/0002-isolamento-do-conversor.md)). A imagem da pipe, sozinha, só aceita texto puro: ela não lança o conversor, porque o acesso ao Docker nunca entra num contêiner da pipe.
-- O isolamento foi testado com o runtime comum do Docker. Sob gVisor, nada rodou ainda.
+- O isolamento obrigatório é o do runtime comum do Docker. O trabalho `gvisor` repete a validação inteira sob gVisor, sem ser obrigatório, até quem responde pelo projeto decidir, com o critério da [0002](decisoes/0002-isolamento-do-conversor.md).
