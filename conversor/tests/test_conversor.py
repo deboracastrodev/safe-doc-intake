@@ -19,6 +19,7 @@ from safe_doc_conversor import Rejeitado, conversao, descompressao
 from safe_doc_conversor.__main__ import main
 from safe_doc_conversor.inventario import inventariar, textos_fora_da_camada
 from safe_doc_conversor.leitura import MAXIMO_DE_CAIXAS, Caixa, endireitar, linhas_em_ordem
+from safe_doc_conversor.reconhecedor import Reconhecedor, recortar
 
 CORPUS = Path(__file__).parent.parent.parent / "corpus"
 MARCA = "MARCA-7F3A"
@@ -176,6 +177,44 @@ def test_caixas_da_mesma_linha_se_juntam_e_colunas_nao():
     caixas = [(100, 10, 200, 30), (0, 11, 90, 31), (400, 10, 500, 30), (0, 50, 90, 70)]
     textos = ["Fictícia", "Pessoa", "outra coluna", "linha de baixo"]
     assert _ler(caixas, textos) == ["Pessoa Fictícia", "outra coluna", "linha de baixo"]
+
+
+def _folha(*linhas: tuple[int, int, str], fundo: str = "white", letra: str = "black"):
+    """Uma folha A4 a 300 pontos por polegada, com letra de 11 pontos."""
+    folha = Image.new("RGB", (2480, 3508), fundo)
+    fonte = ImageFont.load_default(46)
+    for x, y, linha in linhas:
+        ImageDraw.Draw(folha).text((x, y), linha, fill=letra, font=fonte)
+    return folha
+
+
+@pytest.mark.parametrize(
+    ("linhas", "cores"),
+    [
+        ([(200, 200, "Idiomas: ingles avancado")], {}),
+        ([(200, 3300, "Curso de Docker, 2020")], {}),
+        ([(200, 200, "Nome: Joao"), (200, 270, "DEPOIS")], {}),
+        ([(200, 200, "Disponivel para viagens")], {"fundo": "#203040", "letra": "white"}),
+    ],
+    ids=["no alto", "no fim", "duas curtas", "fundo escuro"],
+)
+def test_folha_quase_vazia_e_lida(linhas, cores):
+    assert Reconhecedor().linhas(_folha(*linhas, **cores)) == [linha for *_, linha in linhas]
+
+
+def test_o_recorte_guarda_tudo_o_que_tem_tinta():
+    folha = Image.new("L", (2000, 3000), 255)
+    assert recortar(folha).size == folha.size
+    folha.putpixel((10, 10), 0)
+    assert recortar(folha).size == (736, 736)
+    folha.putpixel((1990, 2990), 0)
+    assert recortar(folha).size == folha.size
+    canto = Image.new("L", (2000, 3000), 255)
+    canto.putpixel((1999, 2999), 0)
+    assert recortar(canto).getpixel((735, 735)) == 0
+    pequena = Image.new("L", (40, 50), 0)
+    pequena.putpixel((20, 20), 255)
+    assert recortar(pequena).size == pequena.size
 
 
 def test_texto_girado_na_margem_nao_gruda_na_linha():

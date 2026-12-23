@@ -173,6 +173,19 @@ def em_varias_paginas(registro: dict) -> bytes:
     return pdf.bytes()
 
 
+def com_a_ultima_linha_sozinha(registro: dict) -> bytes:
+    """A última linha não coube e ficou só ela numa segunda página."""
+    pdf = Pdf()
+    pagina, y = pdf.pagina(), ALTURA - 70
+    *linhas, ultima = linhas_do_curriculo(registro)
+    for linha in linhas:
+        if linha:
+            pagina.texto(MARGEM, y, 11, linha)
+        y -= 18.7
+    pdf.pagina().texto(MARGEM, ALTURA - 70, 11, ultima)
+    return pdf.bytes()
+
+
 def linhas_da_coluna_esquerda(registro: dict) -> int:
     linhas = linhas_do_curriculo(registro)
     esquerda = linhas[: linhas.index("Formação")]
