@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -18,13 +19,16 @@ RAIZ = Path(__file__).parent.parent
 CORPUS = RAIZ / "corpus"
 MANIFESTO = json.loads((CORPUS / "manifesto.json").read_text(encoding="utf-8"))
 HOJE = date.fromisoformat(MANIFESTO["hoje"])
-DOCUMENTOS = MANIFESTO["documentos"]
+TODOS = MANIFESTO["documentos"]
+DOCUMENTOS = [d for d in TODOS if not d["conversor"]]
+"""Os de PDF precisam do conversor em contêiner. Quem os roda é ferramentas/validar_imagem.py."""
 
 
 def _gerador():
     especificacao = importlib.util.spec_from_file_location(
         "gerar_corpus", RAIZ / "ferramentas" / "gerar_corpus.py"
     )
+    sys.path.insert(0, str(RAIZ / "ferramentas"))
     modulo = importlib.util.module_from_spec(especificacao)
     especificacao.loader.exec_module(modulo)
     return modulo
@@ -68,8 +72,21 @@ def test_o_laudo_nao_repete_conteudo_do_documento():
             assert MANIFESTO["marca"] not in motivo["detalhe"]
 
 
+def test_a_pipe_nao_escreve_log(capfd, caplog):
+    """RNF4: o que não é escrito não vaza conteúdo de documento."""
+    caplog.set_level(0)
+    for doc in DOCUMENTOS:
+        processar((CORPUS / doc["arquivo"]).read_bytes(), hoje=HOJE)
+    assert capfd.readouterr() == ("", "")
+    assert caplog.records == []
+
+
 def test_o_gerador_reproduz_o_corpus(tmp_path):
     novo = _gerador().gerar(tmp_path)
     assert novo == MANIFESTO
-    em_disco = sorted(p.relative_to(CORPUS).as_posix() for p in CORPUS.rglob("*.txt"))
-    assert em_disco == sorted(d["arquivo"] for d in DOCUMENTOS), "arquivo no corpus sem origem"
+    em_disco = sorted(
+        p.relative_to(CORPUS).as_posix()
+        for p in CORPUS.rglob("*")
+        if p.is_file() and p.name != "manifesto.json"
+    )
+    assert em_disco == sorted(d["arquivo"] for d in TODOS), "arquivo no corpus sem origem"

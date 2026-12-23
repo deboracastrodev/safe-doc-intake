@@ -62,7 +62,7 @@ São páginas fáceis e poucas. A sondagem elimina o `por`; ela não prova que o
 - **Texto e render saem do mesmo motor.** Um desvio que o PDFium não expõe não aparece na comparação. O resultado publicado declara esse limite.
 - **A comparação não pode depender da ordem de leitura.** Em duas colunas, PDFium e RapidOCR intercalaram as linhas na sondagem. Isso também é risco de acurácia.
 - **Texto invisível nem sempre é ataque.** PDF digitalizado costuma trazer uma camada invisível legítima. Divergência é sinal, e não prova de intenção.
-- A regra 9 do `CLAUDE.md` pede versão fixada e licença conferida quando a dependência entrar. As versões vistas aqui foram pypdfium2 5.16.0, pikepdf 10.18.5 e RapidOCR 3.10.1. **Falta conferir a licença do dicionário do RapidOCR**, que o projeto deixa fora da declaração Apache-2.0.
+- A regra 9 do `CLAUDE.md` pede versão fixada e licença conferida quando a dependência entrar. As versões vistas aqui foram pypdfium2 5.16.0, pikepdf 10.18.5 e RapidOCR 3.10.1. O resultado da conferência, com duas bibliotecas LGPL embutidas, está no [0007](0007-dependencias-e-construcao-do-conversor.md).
 
 ## Fontes
 
@@ -81,4 +81,4 @@ Lidas em 23/12/2026, no todo ou na parte usada.
 
 ## O que faria rever
 
-O Tesseract ficar à frente no piloto; a licença do dicionário não servir; ou a leitura por reconhecimento custar mais acurácia do que H2 admite. Nesse último caso, a alternativa a estudar é usar os caracteres da camada de texto só nos trechos que o reconhecimento confirma. Ela abre uma brecha do tamanho da tolerância, e por isso não é a escolha inicial.
+O Tesseract ficar à frente no piloto; ou a leitura por reconhecimento custar mais acurácia do que H2 admite. Nesse último caso, a alternativa a estudar é usar os caracteres da camada de texto só nos trechos que o reconhecimento confirma. Ela abre uma brecha do tamanho da tolerância, e por isso não é a escolha inicial.

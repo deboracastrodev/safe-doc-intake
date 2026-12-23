@@ -16,24 +16,24 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 1 | Especificação alinhada às decisões. **O código ainda não acompanha**: é da fase 3 | [`03-especificacao.md`](03-especificacao.md) |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 42 documentos, 27 em PDF, refeitos byte a byte no trabalho `verificar` |
+| 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
+| 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
+| 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; **nenhum modelo foi chamado** |
+| 3 | Conversor isolado, lançador e comparação das duas visões | trabalho `imagem`: isolamento, limites e os 42 documentos |
 
-A entrega da fase 1 está no [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3), **aguardando merge** de quem responde pelo projeto, porque encosta nos pontos da issue 2. A prova da execução do Actions está nos trabalhos `verificar` e `imagem` dele.
+Tudo isso está no [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3), **aguardando merge** de quem responde pelo projeto, porque encosta nos pontos da issue 2. A prova da execução do Actions está nos trabalhos `verificar` e `imagem` dele.
 
 ## Próximo passo
 
-**Na fase 1**, o que não depende de resposta:
+O que não depende de resposta nem de chamada paga:
 
-1. Conferir a licença do dicionário do RapidOCR, a única pendência de licença da decisão 0001.
-2. Ler o que resta do levantamento. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Boa parte do que falta está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`. Liberar cada um depende de quem responde pelo ambiente.
+1. **gVisor (fase 3).** Trabalho não obrigatório no Actions que roda `validar_imagem.py --runtime runsc`, com a versão e a soma conferidas, como pede a [0002](decisoes/0002-isolamento-do-conversor.md).
+2. **Corpus de medição (fase 2).** Mais bases e layouts: duas colunas, várias páginas, digitalização ruim, manipulação suave e negativos difíceis para o detector. O que existe hoje só verifica o código.
+3. **DOCX (fases 2 e 3).** Gerador e conversor. Enquanto for rejeitado, não entra em rodada medida.
+4. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
-**Na fase 2**, que já pode começar em paralelo:
-
-1. Gerador de PDF sintético, reproduzível byte a byte, com pelo menos uma variante por classe de ataque.
-2. Casos que as decisões pediram: página em duas colunas, fonte pequena, e-mail e URL, página digitalizada, texto só em imagem, sobreposição de períodos no limite, e negativos difíceis para o detector.
-3. Gerador de DOCX sintético, depois do PDF.
-
-A linha de base ingênua usa o mesmo extrator com modelo. O código pode ser escrito com respostas gravadas; rodar de verdade espera o piloto.
+Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes da comparação das visões e o sinal de contraste.
 
 ## Decisões pendentes de quem responde pelo projeto
 
@@ -50,4 +50,6 @@ A linha de base ingênua usa o mesmo extrator com modelo. O código pode ser esc
 
 ## Em que ponto a última sessão parou
 
-Sessão de 23/12/2026: decisões 0001 a 0005 escritas, a 0006 preparada e as issues 1 e 2 abertas. Nenhum código da pipe mudou, nenhum modelo foi chamado e nenhuma medição foi feita. Os números de sondagem nos registros são teste de viabilidade e não entram em resultado.
+Sessão de 23/12/2026: fase 1 registrada e, depois da decisão sobre a issue 1, a parte das fases 2 e 3 listada acima. Nenhum modelo foi chamado e nenhuma medição foi feita. Os números de sondagem nos registros são teste de viabilidade e não entram em resultado.
+
+As respostas gravadas foram escritas à mão. Elas provam o que o código faz com cada resposta, e não que um modelo responde assim.

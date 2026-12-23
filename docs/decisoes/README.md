@@ -10,6 +10,7 @@ Um registro por decisão, com o contexto, o critério, as alternativas, a fonte 
 | [0004](0004-regras-de-coerencia.md) | Constantes das regras de coerência | aceita |
 | [0005](0005-texto-so-em-imagem.md) | Texto que só existe em imagem | aceita |
 | [0006](0006-modelo-e-provedor.md) | Modelo de linguagem e provedor | **provisória**: Haiku 5.5, até o piloto |
+| [0007](0007-dependencias-e-construcao-do-conversor.md) | Dependências e construção do conversor | aceita; constantes provisórias até o piloto |
 
 ## Como ler a evidência
 

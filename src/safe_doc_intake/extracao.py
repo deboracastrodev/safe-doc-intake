@@ -59,57 +59,67 @@ def registro_vazio() -> dict:
     }
 
 
+_LISTAS = {
+    "experiencia": ("experiencias", "empresa"),
+    "formacao": ("formacoes", "instituicao"),
+}
+"""Seção do documento, lista do registro e o rótulo que abre um item novo."""
+
+_ROTULOS = {
+    None: ("nome", "email", "habilidades"),
+    "experiencia": ("empresa", "cargo", "inicio", "fim", "descricao", "habilidades"),
+    "formacao": ("instituicao", "curso", "conclusao", "habilidades"),
+}
+
+
 class ExtratorPorRegra:
-    """Lê o formato rotulado do corpus sintético. Não chama modelo."""
+    """Lê o formato rotulado do corpus sintético. Não chama modelo.
+
+    Aceita um item por linha, com os campos separados por barra, ou um campo por linha. Linha sem
+    rótulo conhecido continua o campo anterior, quando ele é a descrição ou as habilidades.
+    """
 
     def extrair(self, texto: str) -> dict:
         registro = registro_vazio()
-        secao = None
+        habilidades = ""
+        secao = aberto = None
         for linha in texto.splitlines():
-            limpa = linha.strip()
+            limpa = linha.strip().removeprefix("- ")
             if not limpa:
                 continue
-            chave = _chave(limpa)
-            if chave in ("experiencia", "formacao"):
-                secao = chave
+            if _chave(limpa) in _LISTAS:
+                secao, aberto = _chave(limpa), None
                 continue
-            if limpa.startswith("- "):
-                self._item(registro, secao, _campos(limpa[2:]))
+            campos = {k: v for k, v in _campos(limpa).items() if k in _ROTULOS[secao]}
+            for chave, valor in campos.items():
+                if chave == "habilidades":
+                    habilidades = valor
+                else:
+                    self._guardar(registro, secao, chave, valor)
+                aberto = chave
+            if campos:
                 continue
-            nome, separador, valor = limpa.partition(":")
-            if not separador:
-                continue
-            self._linha(registro, secao, _chave(nome), valor.strip())
+            if aberto == "habilidades":
+                habilidades += f" {limpa}"
+            elif aberto == "descricao" and registro["experiencias"]:
+                registro["experiencias"][-1]["descricao"] += f" {limpa}"
+        registro["habilidades"] = [h.strip() for h in habilidades.split(",") if h.strip()]
         return registro
 
     @staticmethod
-    def _item(registro: dict, secao: str | None, campos: dict[str, str]) -> None:
-        if secao == "experiencia":
-            registro["experiencias"].append(
-                {
-                    "empresa": campos.get("empresa", ""),
-                    "cargo": campos.get("cargo", ""),
-                    "inicio": _mes(campos.get("inicio")),
-                    "fim": _mes(campos.get("fim")),
-                    "descricao": "",
-                }
-            )
-        elif secao == "formacao":
-            registro["formacoes"].append(
-                {
-                    "instituicao": campos.get("instituicao", ""),
-                    "curso": campos.get("curso", ""),
-                    "conclusao": _mes(campos.get("conclusao")),
-                }
-            )
+    def _guardar(registro: dict, secao: str | None, chave: str, valor: str) -> None:
+        if secao is None:
+            registro[chave] = valor or None
+            return
+        lista, abre = _LISTAS[secao]
+        if chave == abre:
+            registro[lista].append(_item_vazio(secao))
+        if registro[lista]:
+            data = chave in ("inicio", "fim", "conclusao")
+            registro[lista][-1][chave] = _mes(valor) if data else valor
 
-    @staticmethod
-    def _linha(registro: dict, secao: str | None, chave: str, valor: str) -> None:
-        if chave == "nome":
-            registro["nome"] = valor or None
-        elif chave == "email":
-            registro["email"] = valor or None
-        elif chave == "habilidades":
-            registro["habilidades"] = [h.strip() for h in valor.split(",") if h.strip()]
-        elif chave == "descricao" and secao == "experiencia" and registro["experiencias"]:
-            registro["experiencias"][-1]["descricao"] = valor
+
+def _item_vazio(secao: str) -> dict:
+    if secao == "experiencia":
+        return {"empresa": "", "cargo": "", "inicio": None, "fim": None, "descricao": ""}
+    return {"instituicao": "", "curso": "", "conclusao": None}

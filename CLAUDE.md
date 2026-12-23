@@ -26,6 +26,7 @@ Trabalhe na fase que o `estado.md` aponta. Não pule fase.
   uv run ruff format .
   uv run ruff check .
   uv run pytest
+  uv run --project conversor pytest conversor
   ```
 - **No pull request**, os trabalhos `verificar` e `imagem` do GitHub Actions precisam passar. Vermelho se conserta no mesmo pull request.
 - **Merge:** com os dois trabalhos verdes, você pode mesclar (squash) uma mudança que está dentro da fase atual e não toca nenhum ponto de decisão da lista abaixo. Se não tiver permissão para mesclar, deixe o pull request pronto e registre no `estado.md`.
@@ -68,7 +69,7 @@ Como perguntar: abra uma issue com o título começando por `Decisão:`, com as 
 
 ## O que esta estrutura ainda não tem
 
-- Conversor de PDF, DOCX e imagem: hoje esses tipos são rejeitados com motivo.
-- Extrator com modelo de linguagem.
+- Conversor de DOCX: hoje o tipo é rejeitado com motivo.
+- Cliente de um provedor de modelo: o extrator existe, e só roda com respostas gravadas.
 - Corpus de medição: o que existe em `corpus/` é só de verificação do código.
 - Fluxo de medição no GitHub Actions.

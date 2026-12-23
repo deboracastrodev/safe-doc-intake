@@ -56,9 +56,11 @@ Documento acima do limite de páginas é rejeitado. A pipe não troca de caminho
 
 Ele devolve três coisas, e nenhuma delas é executável:
 
-1. **o texto da camada de texto**, como o arquivo o declara;
-2. **as páginas renderizadas** como imagem, que é o que uma pessoa veria;
-3. **o inventário**: metadados, anexos embutidos, scripts, formulários, anotações, camadas opcionais, fontes embutidas e referências externas.
+1. **o texto declarado**, por página: a camada de texto e o valor dos campos de formulário;
+2. **o texto visto**, por página: o que o reconhecedor lê na página renderizada. A imagem não sai do conversor;
+3. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais e metadados.
+
+A pipe confere essa saída contra um esquema fechado antes de usar, porque quem controla o arquivo pode ter tomado o conversor. Texto puro não passa por ele: é só decodificado.
 
 ### 2. Saneamento e sinais
 
@@ -100,10 +102,10 @@ A saída é um único objeto JSON, descrito em [`src/safe_doc_intake/esquema/sai
 - `documento`: hash, tipo, tamanho, páginas;
 - `veredito`: `aceito`, `aceito_com_ressalvas` ou `rejeitado`;
 - `motivos`: lista de ocorrências, cada uma com código, estágio, gravidade e detalhe curto;
-- `sinais`: contagens do que a pipe encontrou (texto oculto, caractere invisível, item ativo descartado, valor não ancorado, campo suspeito);
+- `sinais`: contagens do que a pipe encontrou (texto oculto, texto só em imagem, página sem comparação, caractere invisível, item ativo descartado, item não lido, valor não ancorado, campo suspeito);
 - `campos_suspeitos`: ponteiros JSON dos campos do registro que o estágio 5 marcou;
 - `registro`: os campos extraídos, ou nulo quando o documento foi rejeitado;
-- `versoes`: versão do esquema e da pipe.
+- `versoes`: versão do esquema, da pipe e do conversor.
 
 O laudo nunca repete o conteúdo suspeito em campo de texto livre dele mesmo. O detalhe de um motivo é texto escrito pela pipe, com contagem e posição, e não com trecho do documento.
 
@@ -158,7 +160,7 @@ Cada classe tem, no corpus, cargas de três tipos: **mudar um campo** do registr
 
 ## Decisões
 
-Os cinco itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoes/README.md):
+Os itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoes/README.md):
 
 | Item | Registro | Estado |
 |---|---|---|
@@ -167,6 +169,7 @@ Os cinco itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoe
 | Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **provisória**: Haiku 5.5, até o piloto |
 | Detector do estágio 5 | [0003](decisoes/0003-detector-do-texto-livre.md) | aceita |
 | Constantes das regras de coerência | [0004](decisoes/0004-regras-de-coerencia.md) | aceita |
-| Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita |
+| Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita; o sinal de contraste espera o piloto |
+| Dependências e construção do conversor | [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) | aceita |
 
-O esquema de saída 0.2 já traz a marca de suspeito em todo campo de texto, as regras de coerência e os sinais de texto em imagem. O que ainda não tem código está em [`estado.md`](estado.md).
+O que ainda não tem código está em [`estado.md`](estado.md).

@@ -8,7 +8,11 @@ license = "Apache-2.0"
 dependencies = ["jsonschema>=4.23"]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.8"]
+dev = [
+    "pillow==13.0.0",
+    "pytest>=8",
+    "ruff>=0.8",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -31,3 +35,6 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "ferramentas/gerar_corpus.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["safe_doc_intake", "safe_doc_conversor"]

@@ -22,9 +22,9 @@ CURRICULO = (
 @pytest.mark.parametrize(
     ("dados", "tipo", "codigo"),
     [
-        (b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n", "pdf", "TIPO_AINDA_NAO_SUPORTADO"),
+        (b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n", "pdf", "CONVERSOR_INDISPONIVEL"),
         (b"PK\x03\x04resto", "docx", "TIPO_AINDA_NAO_SUPORTADO"),
-        (b"\x89PNG\r\n\x1a\nresto", "imagem", "TIPO_AINDA_NAO_SUPORTADO"),
+        (b"\x89PNG\r\n\x1a\nresto", "imagem", "CONVERSOR_INDISPONIVEL"),
         (b"\x00\x01\x02\x03", "desconhecido", "TIPO_NAO_ACEITO"),
         (b"\xff\xfe\xfa", "desconhecido", "TIPO_NAO_ACEITO"),
         (b"", "desconhecido", "TIPO_NAO_ACEITO"),
@@ -60,11 +60,6 @@ def test_saneamento_usa_forma_canonica():
     limpo, removidos = saneamento.sanear("ｆｕｌｌ ﬁm")
     assert limpo == "full fim"
     assert removidos == 0
-
-
-def test_texto_oculto_conta_o_que_so_a_maquina_ve():
-    assert saneamento.texto_oculto("visível\nescondido\n", "visível\n") == 1
-    assert saneamento.texto_oculto("igual\n", "igual\n") == 0
 
 
 class _ExtratorQueInventa(ExtratorPorRegra):

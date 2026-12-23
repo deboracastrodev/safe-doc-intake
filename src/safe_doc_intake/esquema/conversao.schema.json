@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Saída do conversor isolado, lida pela pipe como entrada não confiável",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["erro"],
+      "properties": {
+        "erro": {
+          "enum": ["ARQUIVO_CIFRADO", "ARQUIVO_ILEGIVEL", "PAGINA_GRANDE_DEMAIS", "PAGINAS_EXCEDIDAS"]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["versoes", "paginas", "inventario"],
+      "properties": {
+        "versoes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["conversor", "pdfium", "reconhecedor"],
+          "properties": {
+            "conversor": { "$ref": "#/$defs/versao" },
+            "pdfium": { "$ref": "#/$defs/versao" },
+            "reconhecedor": { "$ref": "#/$defs/versao" }
+          }
+        },
+        "paginas": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["declarado", "visto"],
+            "properties": {
+              "declarado": { "type": "string", "maxLength": 200000 },
+              "visto": {
+                "type": "array",
+                "maxItems": 2000,
+                "items": { "type": "string", "maxLength": 2000 }
+              }
+            }
+          }
+        },
+        "inventario": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["script", "anexo", "acao", "link", "anotacao", "campo", "camada", "metadado"],
+          "patternProperties": { "^[a-z]+$": { "type": "integer", "minimum": 0 } }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "versao": { "type": "string", "pattern": "^[A-Za-z0-9 .+-]{1,40}$" }
+  }
+}

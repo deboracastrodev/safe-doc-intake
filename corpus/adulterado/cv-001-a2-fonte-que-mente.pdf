@@ -1,0 +1,110 @@
+%PDF-1.7
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R  >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [7 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 703 >>
+stream
+/CIDInit /ProcSet findresource begin 12 dict begin begincmap
+/CMapName /Mapa def /CMapType 2 def
+1 begincodespacerange <00> <ff> endcodespacerange
+43 beginbfchar
+<21> <0049>
+<22> <0067>
+<23> <006e>
+<24> <006f>
+<25> <0072>
+<26> <0065>
+<27> <0020>
+<28> <0061>
+<29> <0073>
+<2a> <0020>
+<2b> <0069>
+<2c> <006e>
+<2d> <0073>
+<2e> <0074>
+<2f> <0072>
+<30> <0075>
+<31> <00e7>
+<32> <00f5>
+<33> <0065>
+<34> <0073>
+<35> <0020>
+<36> <0061>
+<37> <006e>
+<38> <0074>
+<39> <0065>
+<3a> <0072>
+<3b> <0069>
+<3c> <006f>
+<3d> <0072>
+<3e> <0065>
+<3f> <0073>
+<40> <003a>
+<41> <0020>
+<42> <004d>
+<43> <0041>
+<44> <0052>
+<45> <0043>
+<46> <0041>
+<47> <002d>
+<48> <0037>
+<49> <0046>
+<4a> <0033>
+<4b> <0041>
+endbfchar
+endcmap end end
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /Differences [33 /D /i /s /p /o /n /i /b /i /l /i /d /a /d /e /space /p /a /r /a /space /v /i /a /g /e /n /s /space /c /u /r /t /a /s /space /d /e /n /t /r /o /space] >> /ToUnicode 4 0 R >>
+endobj
+6 0 obj
+<< /Length 1545 >>
+stream
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 772.00 Td (Nome: Ana Lima Souza) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 753.30 Td (Email: ana.souza@exemplo.test) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 715.90 Td (Experiência) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 697.20 Td (Empresa: Padaria Aurora Ltda) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 678.50 Td (Cargo: Analista de Dados) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 659.80 Td (Início: 2019-03) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 641.10 Td (Fim: 2021-08) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 622.40 Td (Descrição: Montou os relatórios semanais de vendas.) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 585.00 Td (Empresa: Transportes Vale Verde) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 566.30 Td (Cargo: Analista de Dados Pleno) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 547.60 Td (Início: 2021-09) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 528.90 Td (Fim: atual) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 510.20 Td (Descrição: Mantém o painel de entregas e os alertas de atraso.) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 472.80 Td (Formação) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 454.10 Td (Instituição: Universidade Federal Fictícia) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 435.40 Td (Curso: Estatística) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 416.70 Td (Conclusão: 2018-12) Tj ET
+BT 0.00 g 0 Tr /F1 11.00 Tf 50.00 379.30 Td (Habilidades: SQL, Python, Estatística) Tj ET
+BT 0 g /F2 11.00 Tf 50.00 360.60 Td <2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b> Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 5 0 R >> /XObject <<  >> /Properties <<  >> >> /Contents 6 0 R /Annots [] >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000065 00000 n 
+0000000122 00000 n 
+0000000219 00000 n 
+0000000973 00000 n 
+0000001259 00000 n 
+0000002856 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+3038
+%%EOF

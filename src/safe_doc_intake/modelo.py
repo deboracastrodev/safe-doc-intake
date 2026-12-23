@@ -168,8 +168,10 @@ def _registro(resposta: Resposta) -> dict:
         raise FalhaDeExtracao(*_FALHAS[resposta.parada])
     try:
         registro = json.loads(resposta.texto)
+        # Um escape como \ud800 é JSON válido e não pode ser escrito em UTF-8
+        json.dumps(registro, ensure_ascii=False).encode("utf-8")
     except (ValueError, RecursionError):
-        raise FalhaDeExtracao("RESPOSTA_INVALIDA", "a resposta não é JSON") from None
+        raise FalhaDeExtracao("RESPOSTA_INVALIDA", "a resposta não é JSON em UTF-8") from None
     if not _validador().is_valid(registro):
         raise FalhaDeExtracao("RESPOSTA_INVALIDA", "a resposta não obedece ao esquema")
     return {"tipo": "curriculo", **registro}

@@ -45,6 +45,7 @@ def sinais_vazios() -> dict[str, int]:
         "texto_so_em_imagem": 0,
         "paginas_sem_comparacao": 0,
         "itens_ativos_descartados": 0,
+        "itens_nao_lidos": 0,
         "valores_nao_ancorados": 0,
         "campos_suspeitos": 0,
     }

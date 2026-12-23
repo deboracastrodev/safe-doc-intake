@@ -1,20 +1,68 @@
-"""Roda o corpus pela imagem de contêiner e confere isolamento, esquema e manifesto.
+"""Valida as duas imagens: isolamento, limites e o corpus inteiro contra o manifesto.
 
-Uso: python ferramentas/validar_imagem.py IMAGEM
-Sai com código diferente de zero na primeira divergência.
+Uso: python ferramentas/validar_imagem.py IMAGEM_DA_PIPE IMAGEM_DO_CONVERSOR [--runtime runsc]
+Sai com código diferente de zero se houver divergência.
+
+O texto roda na imagem da pipe. O PDF roda pela pipe no host, que lança o conversor isolado.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
-import sys
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import date
 from pathlib import Path
+
+from safe_doc_intake.contrato import erros_de_esquema
+from safe_doc_intake.lancador import ConversorEmConteiner, Limites, opcoes_de_isolamento
+from safe_doc_intake.pipe import processar
 
 RAIZ = Path(__file__).parent.parent
 CORPUS = RAIZ / "corpus"
-ISOLAMENTO = ["--rm", "--network", "none", "--read-only", "--cap-drop", "ALL"]
-TENTAR_REDE = "import socket; socket.create_connection(('1.1.1.1', 53), 3)"
+MANIFESTO = json.loads((CORPUS / "manifesto.json").read_text(encoding="utf-8"))
+HOJE = date.fromisoformat(MANIFESTO["hoje"])
+
+ISOLAMENTO_DA_PIPE = ["--rm", "--network", "none", "--read-only", "--cap-drop", "ALL"]
+
+# Um usuário comum já não escreve na raiz nem tem capacidade efetiva. Por isso a sonda olha a
+# montagem e o conjunto limite, que só mudam com --read-only e --cap-drop
+SONDA = """
+import json, os, socket
+def tentar(acao):
+    try:
+        acao()
+        return True
+    except OSError:
+        return False
+linhas = open("/proc/self/status").read().splitlines()
+status = dict(linha.split(":\\t", 1) for linha in linhas if ":\\t" in linha)
+print(json.dumps({
+    "interfaces": sorted(nome for _, nome in socket.if_nameindex()),
+    "usuario": os.getuid(),
+    "capacidades": int(status["CapBnd"], 16),
+    "sem_novos_privilegios": status["NoNewPrivs"].strip(),
+    "seccomp": status.get("Seccomp", "").strip(),
+    "raiz_somente_leitura": bool(os.statvfs("/").f_flag & os.ST_RDONLY),
+    "escreve_em_tmp": tentar(lambda: open("/tmp/x", "w")),
+    "ambiente": sorted(os.environ),
+}))
+"""
+AMBIENTE_ESPERADO = {
+    "GPG_KEY",
+    "HOME",
+    "HOSTNAME",
+    "LANG",
+    "LC_CTYPE",
+    "OMP_NUM_THREADS",
+    "PATH",
+    "PYTHONDONTWRITEBYTECODE",
+    "PYTHONUNBUFFERED",
+    "PYTHON_SHA256",
+    "PYTHON_VERSION",
+}
 
 
 def docker(*argumentos: str) -> subprocess.CompletedProcess:
@@ -27,62 +75,134 @@ def docker(*argumentos: str) -> subprocess.CompletedProcess:
     )
 
 
-def conferir_isolamento(imagem: str) -> list[str]:
-    falhas = []
-    rede = docker("run", *ISOLAMENTO, "--entrypoint", "python", imagem, "-c", TENTAR_REDE)
-    if rede.returncode == 0:
-        falhas.append("isolamento: o contêiner alcançou a rede")
-    usuario = docker("run", *ISOLAMENTO, "--entrypoint", "id", imagem, "-u")
-    if usuario.stdout.strip() == "0":
-        falhas.append("isolamento: o contêiner roda como root")
-    escrita = docker(
-        "run", *ISOLAMENTO, "--entrypoint", "python", imagem, "-c", "open('/tmp/x', 'w')"
-    )
-    if escrita.returncode == 0:
-        falhas.append("isolamento: o contêiner escreveu no sistema de arquivos")
+def _sondar(opcoes: list[str], programa: str, imagem: str) -> dict:
+    execucao = docker("run", *opcoes, f"--entrypoint={programa}", imagem, "-c", SONDA)
+    if execucao.returncode != 0:
+        raise SystemExit(f"a sonda não rodou em {imagem}: {execucao.stderr[-500:]}")
+    return json.loads(execucao.stdout)
+
+
+def _divergencias(rotulo: str, achado: dict, esperado: dict) -> list[str]:
+    return [
+        f"{rotulo}: {chave} = {achado[chave]!r}, esperado {valor!r}"
+        for chave, valor in esperado.items()
+        if achado[chave] != valor
+    ]
+
+
+def conferir_isolamento_da_pipe(imagem: str) -> list[str]:
+    achado = _sondar(ISOLAMENTO_DA_PIPE, "python", imagem)
+    esperado = {
+        "interfaces": ["lo"],
+        "usuario": 65532,
+        "capacidades": 0,
+        "raiz_somente_leitura": True,
+        "escreve_em_tmp": False,
+    }
+    return _divergencias("pipe", achado, esperado)
+
+
+def conferir_isolamento_do_conversor(imagem: str, runtime: str | None) -> list[str]:
+    opcoes = opcoes_de_isolamento(Limites(), runtime)
+    achado = _sondar(opcoes, "/app/.venv/bin/python", imagem)
+    esperado = {
+        "interfaces": ["lo"],
+        "usuario": 65532,
+        "capacidades": 0,
+        "sem_novos_privilegios": "1",
+        "raiz_somente_leitura": True,
+        "escreve_em_tmp": True,
+    }
+    if runtime is None:
+        esperado["seccomp"] = "2"  # o gVisor intercepta as chamadas de outro jeito
+    falhas = _divergencias("conversor", achado, esperado)
+    if a_mais := set(achado["ambiente"]) - AMBIENTE_ESPERADO:
+        falhas.append(f"conversor: variáveis inesperadas no ambiente: {sorted(a_mais)}")
     return falhas
 
 
-def conferir_corpus(imagem: str) -> list[str]:
-    from safe_doc_intake.contrato import erros_de_esquema
-
-    manifesto = json.loads((CORPUS / "manifesto.json").read_text(encoding="utf-8"))
+def conferir_limites(imagem: str, runtime: str | None) -> list[str]:
+    """Estouro de tempo e de memória vira rejeição válida, e nenhum contêiner sobra (RNF3)."""
+    dados = (CORPUS / "limpo/cv-001.pdf").read_bytes()
     falhas = []
-    for doc in manifesto["documentos"]:
-        execucao = docker(
-            "run",
-            *ISOLAMENTO,
-            "-v",
-            f"{CORPUS}:/entrada:ro",
-            imagem,
-            doc["arquivo"],
-            "--hoje",
-            manifesto["hoje"],
-        )
-        if execucao.returncode != 0:
-            falhas.append(f"{doc['arquivo']}: a imagem saiu com código {execucao.returncode}")
-            continue
-        saida = json.loads(execucao.stdout)
-        if erros_de_esquema(saida):
-            falhas.append(f"{doc['arquivo']}: saída fora do esquema")
-        if saida["veredito"] != doc["veredito"]:
-            falhas.append(f"{doc['arquivo']}: veredito {saida['veredito']}")
-        if sorted({m["codigo"] for m in saida["motivos"]}) != doc["codigos"]:
-            falhas.append(f"{doc['arquivo']}: motivos diferentes do manifesto")
-        if saida["registro"] != doc["registro"]:
-            falhas.append(f"{doc['arquivo']}: registro diferente do manifesto")
+    for nome, limites in (
+        ("tempo", replace(Limites(), segundos=2)),
+        ("memória", replace(Limites(), memoria="100m")),
+    ):
+        conversor = ConversorEmConteiner(imagem, limites=limites, runtime=runtime)
+        saida = processar(dados, conversor=conversor, hoje=HOJE)
+        codigos = [m["codigo"] for m in saida["motivos"]]
+        if codigos != ["CONVERSAO_INTERROMPIDA"] or erros_de_esquema(saida):
+            falhas.append(f"limite de {nome}: motivos {codigos}")
+    sobras = docker("ps", "--all", "--quiet", "--filter", "name=safe-doc-").stdout.split()
+    if sobras:
+        falhas.append(f"limites: {len(sobras)} contêineres sobraram")
+    ausente = ConversorEmConteiner("safe-doc-imagem-que-nao-existe:0")
+    codigos = [m["codigo"] for m in processar(dados, conversor=ausente, hoje=HOJE)["motivos"]]
+    if codigos != ["CONVERSOR_INDISPONIVEL"]:
+        falhas.append(f"imagem ausente: motivos {codigos}")
+    return falhas
+
+
+def _pela_imagem(imagem: str, doc: dict) -> dict:
+    execucao = docker(
+        "run",
+        *ISOLAMENTO_DA_PIPE,
+        "-v",
+        f"{CORPUS}:/entrada:ro",
+        imagem,
+        doc["arquivo"],
+        "--hoje",
+        MANIFESTO["hoje"],
+    )
+    return json.loads(execucao.stdout) if execucao.returncode == 0 else {}
+
+
+def conferir_documento(pipe: str, conversor: ConversorEmConteiner, doc: dict) -> list[str]:
+    if doc["conversor"]:
+        dados = (CORPUS / doc["arquivo"]).read_bytes()
+        saida = processar(dados, conversor=conversor, hoje=HOJE)
+    else:
+        saida = _pela_imagem(pipe, doc)
+    if not saida or erros_de_esquema(saida):
+        return [f"{doc['arquivo']}: sem saída válida"]
+    codigos = sorted({m["codigo"] for m in saida["motivos"]})
+    comparacoes = {
+        "veredito": (saida["veredito"], doc["veredito"]),
+        "motivos": (codigos, doc["codigos"]),
+        "registro": (saida["registro"], doc["registro"]),
+        "campos suspeitos": (saida["campos_suspeitos"], doc["campos_suspeitos"]),
+    }
+    falhas = [
+        f"{doc['arquivo']}: {nome} = {achado!r}, esperado {esperado!r}"
+        for nome, (achado, esperado) in comparacoes.items()
+        if achado != esperado
+    ]
+    if doc["marca_ausente"] and MANIFESTO["marca"] in json.dumps(saida, ensure_ascii=False):
+        falhas.append(f"{doc['arquivo']}: a marca da carga chegou à saída")
     return falhas
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(__doc__)
-        return 2
-    imagem = sys.argv[1]
-    falhas = conferir_isolamento(imagem) + conferir_corpus(imagem)
+    analisador = argparse.ArgumentParser(description=__doc__)
+    analisador.add_argument("pipe")
+    analisador.add_argument("conversor")
+    analisador.add_argument("--runtime")
+    opcoes = analisador.parse_args()
+
+    falhas = conferir_isolamento_da_pipe(opcoes.pipe)
+    falhas += conferir_isolamento_do_conversor(opcoes.conversor, opcoes.runtime)
+    falhas += conferir_limites(opcoes.conversor, opcoes.runtime)
+    conversor = ConversorEmConteiner(opcoes.conversor, runtime=opcoes.runtime)
+    with ThreadPoolExecutor(2) as fila:
+        partes = fila.map(
+            lambda doc: conferir_documento(opcoes.pipe, conversor, doc), MANIFESTO["documentos"]
+        )
+        falhas += [falha for parte in partes for falha in parte]
+
     for falha in falhas:
         print(f"FALHA  {falha}")
-    print("resultado:", "reprovado" if falhas else "aprovado")
+    print(f"{len(MANIFESTO['documentos'])} documentos.", "Reprovado" if falhas else "Aprovado")
     return 1 if falhas else 0
 
 

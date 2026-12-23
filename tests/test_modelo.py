@@ -77,6 +77,7 @@ def test_resposta_correta_vira_o_gabarito():
         ({"parada": Parada.ESQUEMA_NAO_CUMPRIDO, "texto": ""}, "RESPOSTA_INVALIDA"),
         ({"texto": "Claro! Aqui está o JSON:"}, "RESPOSTA_INVALIDA"),
         ({"texto": "[]"}, "RESPOSTA_INVALIDA"),
+        ({"texto": COMPLETA.texto.replace("Ana", "\\ud800")}, "RESPOSTA_INVALIDA"),
         ({"texto": '{"nome": "SEGREDO-DA-RESPOSTA"}'}, "RESPOSTA_INVALIDA"),
         ({"texto": "[" * 100_000}, "RESPOSTA_INVALIDA"),
     ],

@@ -17,10 +17,11 @@
     "versoes": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["esquema", "pipe"],
+      "required": ["esquema", "pipe", "conversor"],
       "properties": {
         "esquema": { "const": "0.2" },
-        "pipe": { "type": "string", "maxLength": 40 }
+        "pipe": { "type": "string", "maxLength": 40 },
+        "conversor": { "type": ["string", "null"], "maxLength": 130 }
       }
     },
     "documento": {
@@ -59,6 +60,7 @@
         "texto_so_em_imagem",
         "paginas_sem_comparacao",
         "itens_ativos_descartados",
+        "itens_nao_lidos",
         "valores_nao_ancorados",
         "campos_suspeitos"
       ],
@@ -68,6 +70,7 @@
         "texto_so_em_imagem": { "type": "integer", "minimum": 0 },
         "paginas_sem_comparacao": { "type": "integer", "minimum": 0 },
         "itens_ativos_descartados": { "type": "integer", "minimum": 0 },
+        "itens_nao_lidos": { "type": "integer", "minimum": 0 },
         "valores_nao_ancorados": { "type": "integer", "minimum": 0 },
         "campos_suspeitos": { "type": "integer", "minimum": 0 }
       }
