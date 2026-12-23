@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 
-from . import VERSAO, conversao, inspecao, recepcao, saneamento, validacao
+from . import VERSAO, alfabetos, conversao, inspecao, recepcao, saneamento, validacao
 from .contrato import (
     INFO,
     REJEICAO,
@@ -88,6 +88,9 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     _conferir_tamanho(visiveis)
     declarado, visivel = "\n".join(declaradas + campos), "\n".join(visiveis)
 
+    # O reconhecedor escreve tudo em letra latina: num PDF, só o texto declarado mostra a troca
+    sinais["palavras_misturadas"] = alfabetos.palavras_misturadas(declarado)
+
     # Página sem camada de texto não tem segunda visão. Dizer que nada foi achado seria falso.
     # O valor de campo não faz as vezes de camada
     comparaveis = [v for d, v in zip(declaradas, visiveis, strict=True) if d.strip()]
@@ -101,6 +104,7 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
 
     ocorrencias = (
         ("caracteres_invisiveis", "CARACTERE_INVISIVEL", RESSALVA, "caracteres removidos: {}"),
+        ("palavras_misturadas", "ALFABETOS_MISTURADOS", RESSALVA, "palavras com letra trocada: {}"),
         ("texto_oculto", "TEXTO_OCULTO", RESSALVA, "trechos que a página não mostra: {}"),
         (
             "texto_so_em_imagem",

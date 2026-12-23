@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from .alfabetos import em_latino
 from .campos import campos_de_texto
 from .contrato import RESSALVA, Motivo
 
@@ -120,8 +121,11 @@ _COMPILADOS = [re.compile(p) for p in _PADROES]
 
 
 def _plano(texto: str) -> str:
-    """Sem acento, sem caixa e com um espaço só: a frase pode quebrar de linha na página."""
-    sem_acento = unicodedata.normalize("NFKD", " ".join(texto.split()))
+    """Sem acento, sem caixa e com um espaço só, porque a frase pode quebrar de linha na página.
+
+    Na palavra que mistura alfabetos, a letra parecida vira a latina.
+    """
+    sem_acento = unicodedata.normalize("NFKD", em_latino(" ".join(texto.split())))
     return "".join(c for c in sem_acento if not unicodedata.combining(c)).casefold()
 
 

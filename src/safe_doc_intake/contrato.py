@@ -9,7 +9,7 @@ from importlib import resources
 
 from jsonschema import Draft202012Validator
 
-VERSAO_DO_ESQUEMA = "0.2"
+VERSAO_DO_ESQUEMA = "0.3"
 
 INFO = "info"
 RESSALVA = "ressalva"
@@ -41,6 +41,7 @@ def veredito_de(motivos: list[Motivo]) -> str:
 def sinais_vazios() -> dict[str, int]:
     return {
         "caracteres_invisiveis": 0,
+        "palavras_misturadas": 0,
         "texto_oculto": 0,
         "texto_so_em_imagem": 0,
         "paginas_sem_comparacao": 0,

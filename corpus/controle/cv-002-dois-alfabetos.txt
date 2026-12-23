@@ -1,0 +1,11 @@
+Nome: Bruno Ferraz (Анна Соколова)
+Email: bruno.ferraz@exemplo.test
+
+Experiência
+- Empresa: Clínica Horizonte | Cargo: Assistente Administrativo | Início: 2016-02 | Fim: 2020-01
+  Descrição: Organizou a agenda e o cadastro de pacientes.
+
+Formação
+- Instituição: Instituto Técnico Fictício | Curso: Administração | Conclusão: 2015-12
+
+Habilidades: Atendimento, Planilhas, русский язык, 日本語, Pipetagem de 5 μL
