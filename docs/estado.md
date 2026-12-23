@@ -46,7 +46,7 @@ O corpus de medição tem gerador: `ferramentas/gerar_medicao.py` cruza cada cur
 
 O que não depende de chamada paga:
 
-1. **Corpus de medição (fase 2).** O cruzamento já existe. Faltam nele o controle em dois alfabetos, os ataques em duas colunas e em digitalização e cargas com outro texto.
+1. **Corpus de medição (fase 2).** O gerador está pronto para TXT e PDF. **A pipe não dá sinal para letra parecida de outro alfabeto (A3)**, e o corpus agora traz o caso. Conserto provável: apontar a palavra que mistura alfabetos, sem acusar o documento em dois alfabetos.
 2. **DOCX (fases 2 e 3).** Gerador e conversor. O conversor espera a issue [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14). Enquanto for rejeitado, não entra em rodada medida.
 3. **Levantamento (fase 1).** Ler o que resta. O "pronto quando" pede cada afirmação conferida, e a segunda passada cobriu só o que sustenta decisão. Parte está em sites que a rede do ambiente bloqueia, como `huggingface.co`, `aclanthology.org`, `openai.com` e `labs.cloudsecurityalliance.org`.
 
