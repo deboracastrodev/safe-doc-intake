@@ -38,7 +38,7 @@ O detector do estágio 5 foi refeito e confrontado com 360 frases escritas às c
 
 O corpus ganhou manipulação suave, um currículo de quem trabalha com IA, digitalização com sombra, texto quase branco e a marca dentro do segundo formato. A sondagem de digitalização ruim está na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md): sombra e granulado não atrapalham; sujeira e foco ruim, sim.
 
-As bases do corpus de medição saem de `ferramentas/bases.py`, em quantidade parametrizada. Em texto, a pipe lê todas sem erro. Em PDF, a sondagem achou letra trocada e e-mail vazio em duas colunas, quase sempre sem aviso; os números estão na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
+As bases do corpus de medição saem de `ferramentas/bases.py`, em quantidade parametrizada. Em texto, a pipe lê todas sem erro. Em PDF, a sondagem achou letra trocada e e-mail vazio em duas colunas, sem aviso no laudo. A coluna curta foi consertada em parte; os números estão na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
 
 ## Próximo passo
 

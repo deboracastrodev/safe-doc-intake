@@ -86,19 +86,19 @@ Medido em 23/12/2026 com os 20 primeiros currículos de `ferramentas/bases.py`, 
 | Layout | Páginas com algum campo errado | Com aviso no laudo |
 |---|---|---|
 | Corrido | 9 de 20 | 0 |
-| 8 pt | 6 de 17 | 0 |
-| Data à direita | 7 de 17 | 0 |
-| Duas colunas | 8 de 17 | 1 |
+| 8 pt | 7 de 18 | 0 |
+| Data à direita | 8 de 18 | 0 |
+| Duas colunas | 7 de 17 | 0 |
 
 - **Letra parecida.** "Pl." vira "PI.", "UTI" vira "UTi" e "CI/CD" vira "Cl/CD". Na fonte usada, o I maiúsculo e o l minúsculo têm quase o mesmo desenho. A taxa depende das palavras que o gerador sorteia, e aqui elas favorecem o erro.
-- **E-mail vazio em 4 de 17 páginas de duas colunas.** Nos dois casos olhados de perto, a coluna da direita tinha só duas ou três linhas de texto, sem formarem o trecho seguido que separa uma coluna, e a página foi lida como tabela. Basta um currículo sem formação.
+- **E-mail vazio em 2 de 17 páginas de duas colunas.** Eram 4 na primeira contagem, antes de a coluna direita de duas linhas ser aceita. Nas duas que restam, as duas únicas linhas da direita estão quase na altura das da esquerda, como numa tabela. Acontece em currículo sem formação.
 - **A comparação das visões tolera esses erros por construção:** ela existe para achar texto escondido, e não letra trocada. A camada de texto do PDF tinha o valor certo nos casos de e-mail olhados. Usá-la para corrigir a leitura contraria o item 5 da [0001](0001-conversor-e-reconhecedor.md) e abre caminho para quem controla o arquivo. Fica como questão para o piloto.
 
 Quem refaz: `uv run python ferramentas/sondar_bases.py 0 20`.
 
 ## Ordem de leitura
 
-O conversor endireita a página torta, acha a calha entre as colunas e lê uma coluna de cada vez. Duas colunas são separadas quando cada lado tem ao menos três linhas seguidas e o lado esquerdo não casa, linha a linha, com o direito. Assim, a data alinhada à direita e a tabela de rótulo e valor continuam lidas por linha.
+O conversor endireita a página torta, acha a calha entre as colunas e lê uma coluna de cada vez. Duas colunas são separadas quando cada lado tem ao menos três linhas seguidas e o lado esquerdo não casa, linha a linha, com o direito. À direita bastam duas linhas, se ao menos metade delas não casa em altura com nenhuma da esquerda. Assim, a data alinhada à direita e a tabela de rótulo e valor continuam lidas por linha.
 
 Medido em 23/12/2026, em posições sorteadas que não foram usadas no ajuste, com até três graus de inclinação e 400 páginas por layout:
 
@@ -106,8 +106,9 @@ Medido em 23/12/2026, em posições sorteadas que não foram usadas no ajuste, c
 |---|---|
 | Uma coluna; data à direita; rótulo e valor | 400 de 400 em cada um |
 | Duas colunas, cada uma com o seu passo entre linhas | 400 de 400, com linhas curtas e com linhas cheias |
+| Duas colunas, a da direita com até três linhas | 351 de 400; eram 199 antes da regra das duas linhas |
 | Duas colunas com as linhas na mesma altura | 230 de 400 |
 
 Quem refaz: `uv run --project conversor python ferramentas/sondar_ordem.py`. São caixas sintéticas, sem o reconhecedor no caminho: provam a regra, e não a acurácia em documento real.
 
-**O limite:** colunas com as linhas na mesma altura têm a geometria de uma tabela, e 170 das 400 saíram fora de ordem. Nada no laudo avisa. As constantes são provisórias até o piloto.
+**O limite:** colunas com as linhas na mesma altura têm a geometria de uma tabela, e 170 das 400 saíram fora de ordem. O mesmo vale para a coluna curta, com 49 das 400. Nada no laudo avisa. As constantes são provisórias até o piloto.

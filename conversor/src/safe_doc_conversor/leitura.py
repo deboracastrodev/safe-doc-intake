@@ -69,17 +69,27 @@ def _mesma_altura(a: Caixa, b: Caixa) -> bool:
     return comum > 0.5 * min(a.altura, b.altura)
 
 
-def _tem_linhas_seguidas(lado: list[Trecho], altura: float) -> bool:
+def _tem_linhas_seguidas(lado: list[Trecho], altura: float, quantas: int = LINHAS_SEGUIDAS) -> bool:
     seguidas, anterior = 0, None
     for caixa, _ in lado:
         if anterior and _mesma_altura(anterior, caixa):
             continue
         perto = anterior and caixa.topo - anterior.topo <= PASSO * altura
         seguidas = seguidas + 1 if perto else 1
-        if seguidas == LINHAS_SEGUIDAS:
+        if seguidas == quantas:
             return True
         anterior = caixa
     return False
+
+
+def _e_coluna_curta(esquerda: list[Trecho], direita: list[Trecho], altura: float) -> bool:
+    """Duas linhas à direita bastam se metade delas não casa em altura com nenhuma da esquerda.
+
+    A data alinhada à direita casa sempre com a linha a que pertence.
+    """
+    meios = [caixa.meio for caixa, _ in esquerda]
+    soltas = sum(all(abs(c.meio - m) >= altura / 4 for m in meios) for c, _ in direita)
+    return 2 * soltas >= len(direita) and _tem_linhas_seguidas(direita, altura, 2)
 
 
 def _sao_rotulos(esquerda: list[Trecho], direita: list[Trecho], altura: float) -> bool:
@@ -105,7 +115,9 @@ def _partir(trechos: list[Trecho], corte: float, altura: float) -> tuple[int, in
         if (
             (melhor is None or fim - inicio > melhor[1] - melhor[0])
             and _tem_linhas_seguidas(esquerda, altura)
-            and _tem_linhas_seguidas(direita, altura)
+            and (
+                _tem_linhas_seguidas(direita, altura) or _e_coluna_curta(esquerda, direita, altura)
+            )
             and not _sao_rotulos(esquerda, direita, altura)
         ):
             melhor = (inicio, fim)
@@ -115,7 +127,7 @@ def _partir(trechos: list[Trecho], corte: float, altura: float) -> tuple[int, in
 
 def _colunas(trechos: list[Trecho]) -> list[list[Trecho]]:
     """Os blocos na ordem de leitura: o que vem acima, cada coluna, o que vem abaixo."""
-    if not 2 * LINHAS_SEGUIDAS <= len(trechos) <= MAXIMO_DE_CAIXAS:
+    if not LINHAS_SEGUIDAS + 2 <= len(trechos) <= MAXIMO_DE_CAIXAS:
         return [trechos]
     altura = median(caixa.altura for caixa, _ in trechos)
     cortes: list[float] = []
