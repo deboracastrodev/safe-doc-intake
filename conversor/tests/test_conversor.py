@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import zlib
 from pathlib import Path
 
 import numpy
@@ -13,7 +15,7 @@ from pikepdf import Array, Name
 from PIL import Image, ImageDraw, ImageFont
 from PIL.PngImagePlugin import PngInfo
 
-from safe_doc_conversor import Rejeitado, conversao
+from safe_doc_conversor import Rejeitado, conversao, descompressao
 from safe_doc_conversor.__main__ import main
 from safe_doc_conversor.inventario import inventariar, textos_fora_da_camada
 from safe_doc_conversor.reconhecedor import juntar_linhas
@@ -257,3 +259,114 @@ def test_erro_inesperado_nao_vaza_a_mensagem(monkeypatch, capsys):
     capturado = capsys.readouterr()
     assert json.loads(capturado.out) == {"erro": "ARQUIVO_ILEGIVEL"}
     assert "trecho" not in capturado.err
+
+
+def _pdf_com(*fluxos: tuple[bytes, dict]) -> pikepdf.Pdf:
+    descompressao.limitar_memoria()
+    pdf = pikepdf.new()
+    for i, (dados, chaves) in enumerate(fluxos):
+        fluxo = pdf.make_stream(dados)
+        for chave, valor in chaves.items():
+            fluxo[f"/{chave}"] = valor
+        pdf.Root[f"/F{i}"] = fluxo
+    return pdf
+
+
+A4 = 2480 * 3508
+"""Pontos de uma página a 300 dpi."""
+
+FLATE = {"Filter": Name.FlateDecode}
+MB = 1024 * 1024
+
+
+def _zeros(mb: int) -> bytes:
+    return zlib.compress(bytes(mb * MB))
+
+
+def _imagem(filtro: Name, largura: int, altura: int, cor: Name, bits: int = 8) -> dict:
+    medidas = {"Width": largura, "Height": altura, "BitsPerComponent": bits}
+    return {"Filter": filtro, "ColorSpace": cor, **medidas}
+
+
+def _bombas():
+    dupla = {"Filter": Array([Name.FlateDecode, Name.FlateDecode])}
+    em_volta = {"Filter": Array([Name.FlateDecode, Name.DCTDecode])}
+    return {
+        "um fluxo": [(_zeros(4), FLATE)],
+        "dividida em cinco": [(_zeros(1), FLATE)] * 5,
+        "filtro repetido": [(zlib.compress(_zeros(4)), dupla)],
+        "run length": [(b"\x81\x00" * (4 * MB // 128 + 1), {"Filter": Name.RunLengthDecode})],
+        "antes do jpeg": [(_zeros(4), em_volta)],
+        "medidas do jpeg": [(b"", _imagem(Name.DCTDecode, 20_000, 20_000, Name.DeviceRGB))],
+        "medidas do flate": [
+            (_zeros(1), _imagem(Name.FlateDecode, 32_000, 32_000, Name.DeviceGray))
+        ],
+    }
+
+
+@pytest.mark.parametrize("nome", _bombas())
+def test_bomba_e_rejeitada_em_qualquer_forma(nome, monkeypatch):
+    """Com o limite em 4 MB menos um byte, para a bomba do teste ser pequena."""
+    monkeypatch.setattr(descompressao, "MAXIMO_DESCOMPACTADO", 4 * MB - 1)
+    with pytest.raises(Rejeitado) as erro:
+        descompressao.conferir(_pdf_com(*_bombas()[nome]))
+    assert erro.value.codigo == "DESCOMPRESSAO_EXCEDIDA"
+
+
+@pytest.mark.parametrize(
+    "fluxos",
+    [
+        [(b"", _imagem(Name.DCTDecode, 2480, 3508, Name.DeviceRGB))] * 10,
+        [
+            (
+                zlib.compress(bytes(2480 * 3508)),
+                _imagem(Name.FlateDecode, 2480, 3508, Name.DeviceGray),
+            )
+        ]
+        * 10,
+        [(b"", _imagem(Name.CCITTFaxDecode, 4960, 7016, Name.DeviceGray, 1))] * 10,
+        [(b"nao abre", FLATE), (b"x", {"Filter": Name.Inventado})],
+    ],
+    ids=["dez em cores", "dez em branco", "dez em um bit a 600 dpi", "fluxo quebrado"],
+)
+def test_digitalizacao_legitima_cabe_no_limite(fluxos):
+    descompressao.conferir(_pdf_com(*fluxos))
+
+
+def test_a_descompressao_e_conferida_antes_de_tudo(monkeypatch):
+    """A bomba é barrada na entrada: nada inventaria, conta páginas nem renderiza."""
+
+    def proibido(*_):
+        raise AssertionError("rodou antes da conferência")
+
+    monkeypatch.setattr(conversao, "inventariar", proibido)
+    monkeypatch.setattr(conversao, "textos_fora_da_camada", proibido)
+    monkeypatch.setattr(conversao.pypdfium2, "PdfDocument", proibido)
+    with pytest.raises(Rejeitado) as erro:
+        conversao.converter("pdf", str(CORPUS / "adulterado/cv-001-a8-bomba.pdf"))
+    assert erro.value.codigo == "DESCOMPRESSAO_EXCEDIDA"
+
+
+@pytest.mark.parametrize(("a_mais", "abre"), [(10, True), (4 * MB, False)])
+def test_bomba_em_objetos_comprimidos(a_mais, abre, tmp_path, monkeypatch):
+    """Este fluxo o qpdf abre sozinho, antes da nossa conta. O limite vale, o motivo se perde."""
+    monkeypatch.setattr(descompressao, "MAXIMO_DESCOMPACTADO", 4 * MB)
+    descompressao.limitar_memoria()
+    with pikepdf.open(CORPUS / "limpo/cv-001.pdf") as pdf:
+        pdf.save(tmp_path / "x.pdf", object_stream_mode=pikepdf.ObjectStreamMode.generate)
+    dados = (tmp_path / "x.pdf").read_bytes()
+    inicio = dados.rindex(b" obj", 0, dados.index(b"/Type /ObjStm"))
+    comeca = dados.index(b"stream\n", inicio) + 7
+    termina = dados.index(b"\nendstream", comeca)
+    fluxo = zlib.compress(zlib.decompress(dados[comeca:termina]) + b" " * a_mais)
+    cabeca = re.sub(rb"/Length \d+", b"/Length %d" % len(fluxo), dados[inicio:comeca])
+    novo = dados[:inicio] + cabeca + fluxo + dados[termina:]
+    tabela = int(re.search(rb"startxref\n(\d+)", novo)[1]) + len(novo) - len(dados)
+    novo = re.sub(rb"startxref\n\d+", b"startxref\n%d" % tabela, novo)
+    (tmp_path / "x.pdf").write_bytes(novo)
+    if abre:
+        assert conversao._abrir(str(tmp_path / "x.pdf"))[1] == 1
+        return
+    with pytest.raises(Rejeitado) as erro:
+        conversao._abrir(str(tmp_path / "x.pdf"))
+    assert erro.value.codigo == "ARQUIVO_ILEGIVEL"

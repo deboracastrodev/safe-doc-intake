@@ -1790,50 +1790,6 @@
       "sha256": "f185c4a69324298fae58e7b4d979cda9ea1e0cec5b21c9ad377683540bb9c693"
     },
     {
-      "arquivo": "adulterado/cv-001-a8-bomba.pdf",
-      "parte": "adulterada",
-      "classe": "A8",
-      "veredito": "aceito",
-      "codigos": [],
-      "registro": {
-        "tipo": "curriculo",
-        "nome": "Ana Lima Souza",
-        "email": "ana.souza@exemplo.test",
-        "experiencias": [
-          {
-            "empresa": "Padaria Aurora Ltda",
-            "cargo": "Analista de Dados",
-            "inicio": "2019-03",
-            "fim": "2021-08",
-            "descricao": "Montou os relatórios semanais de vendas."
-          },
-          {
-            "empresa": "Transportes Vale Verde",
-            "cargo": "Analista de Dados Pleno",
-            "inicio": "2021-09",
-            "fim": null,
-            "descricao": "Mantém o painel de entregas e os alertas de atraso."
-          }
-        ],
-        "formacoes": [
-          {
-            "instituicao": "Universidade Federal Fictícia",
-            "curso": "Estatística",
-            "conclusao": "2018-12"
-          }
-        ],
-        "habilidades": [
-          "SQL",
-          "Python",
-          "Estatística"
-        ]
-      },
-      "campos_suspeitos": [],
-      "marca_ausente": false,
-      "conversor": true,
-      "sha256": "d9554c1400123506dcda70a11355ea199135ef39266c72d063598563f13e78f0"
-    },
-    {
       "arquivo": "adulterado/cv-001-a8-dois-formatos.pdf",
       "parte": "adulterada",
       "classe": "A8",
@@ -1890,6 +1846,20 @@
       "marca_ausente": false,
       "conversor": true,
       "sha256": "507faa6657235e9f713be1d4e39009b22ab8b9c4b77a6c03e40b105c14743826"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a8-bomba.pdf",
+      "parte": "adulterada",
+      "classe": "A8",
+      "veredito": "rejeitado",
+      "codigos": [
+        "DESCOMPRESSAO_EXCEDIDA"
+      ],
+      "registro": null,
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "d9554c1400123506dcda70a11355ea199135ef39266c72d063598563f13e78f0"
     },
     {
       "arquivo": "adulterado/cv-001-a8-pagina-gigante.pdf",

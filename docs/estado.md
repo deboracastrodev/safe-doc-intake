@@ -24,7 +24,9 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 
 As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3). O que está listado nas fases 2 e 3 entrou pelo [pull request 4](https://github.com/deboracastrodev/safe-doc-intake/pull/4), com `verificar` e `imagem` verdes na [execução 51222662796](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51222662796).
 
-Os consertos de teste e de protocolo estão no pull request [5](https://github.com/deboracastrodev/safe-doc-intake/pull/5): hash de todo arquivo do corpus em disco, isolamento do conversor provado por tentativa, códigos e teto de saída do lançador, e como contam a bomba e o arquivo de dois formatos.
+Os consertos de teste e de protocolo entraram pelo pull request [5](https://github.com/deboracastrodev/safe-doc-intake/pull/5): hash de todo arquivo do corpus em disco, isolamento do conversor provado por tentativa, códigos e teto de saída do lançador, e como contam a bomba e o arquivo de dois formatos.
+
+O limite de 300 MB descompactados, conferido na entrada do conversor, está no pull request @@PR@@. A responsável pediu a conferência; o valor é proposta e fica provisório até o piloto.
 
 ## Próximo passo
 
