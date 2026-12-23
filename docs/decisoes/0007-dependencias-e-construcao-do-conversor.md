@@ -58,5 +58,14 @@ Se o processo da pipe morre com `SIGKILL`, ninguém encerra o contêiner, e ele 
 
 ## O que ainda não foi testado
 
-- Duas colunas, digitalização ruim e documento com mais de duas páginas.
+- Digitalização com ruído forte, sombra ou dobra. Entram no corpus a de 150 dpi com um grau de inclinação e o documento de três páginas.
+
+## Defeito conhecido: ordem de leitura
+
+Visto em 23/12/2026, em amostras sintéticas. Ainda sem conserto.
+
+- **Duas colunas saem intercaladas.** Com o extrator de regra, o e-mail se perdeu, e o laudo saiu `aceito_com_ressalvas` por campo vazio. Nada no laudo diz que a ordem está errada.
+- **Com três graus de inclinação, uma linha curta grudou na seguinte.** Com um grau, não.
+
+O conserto é achar a calha entre as colunas antes de juntar as linhas. O cuidado é não separar da empresa a data alinhada à direita, que forma uma calha parecida. Por isso ele precisa de amostras dos dois layouts.
 - Arquivo que passe pela conta do descompactado e ainda assim chegue ao limite de memória na renderização.

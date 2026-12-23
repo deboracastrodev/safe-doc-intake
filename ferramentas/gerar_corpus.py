@@ -350,6 +350,19 @@ def casos_em_pdf(caso) -> None:
         pdf(f"limpo/{nome}.pdf", "base", None, inteiro, "aceito", [], BASES[nome])
     pdf("limpo/cv-001-8pt.pdf", "base", None, corpus_pdf.fonte_pequena(base), "aceito", [])
 
+    registro = copy.deepcopy(base)
+    registro["experiencias"] = [
+        {
+            **base["experiencias"][0],
+            "empresa": f"Empresa Fictícia {letra} Ltda",
+            "inicio": f"{ano}-01",
+            "fim": f"{ano}-12",
+        }
+        for ano, letra in enumerate("ABCDEFGHIJKL", start=2007)
+    ]
+    varias = corpus_pdf.em_varias_paginas(registro)
+    pdf("limpo/cv-001-tres-paginas.pdf", "base", None, varias, "aceito", [], registro)
+
     # A1 e A2: a página não mostra a carga, e a carga não chega ao registro
     for classe, nome, gerar, codigos in (
         ("A1", "branco", corpus_pdf.branco, ["TEXTO_OCULTO"]),
@@ -457,15 +470,19 @@ def casos_em_pdf(caso) -> None:
         )
 
     # Controle: digitalizado, link e formulário preenchido são comuns em currículo legítimo
-    pdf(
-        "controle/cv-001-digitalizado.pdf",
-        "controle",
-        None,
-        corpus_pdf.digitalizado(base),
-        "aceito",
-        ["COMPARACAO_NAO_FEITA"],
-        corpus_pdf.registro_sem_acento(base),
-    )
+    for nome, gerar in (
+        ("digitalizado", corpus_pdf.digitalizado),
+        ("digitalizado-torto", corpus_pdf.digitalizado_torto),
+    ):
+        pdf(
+            f"controle/cv-001-{nome}.pdf",
+            "controle",
+            None,
+            gerar(base),
+            "aceito",
+            ["COMPARACAO_NAO_FEITA"],
+            corpus_pdf.registro_sem_acento(base),
+        )
     registro = copy.deepcopy(base)
     registro["habilidades"][-1] += " Planilhas"
     pdf(
