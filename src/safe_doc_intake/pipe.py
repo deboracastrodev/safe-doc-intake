@@ -100,8 +100,12 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     # O valor de campo não faz as vezes de camada
     comparaveis = [v for d, v in zip(declaradas, visiveis, strict=True) if d.strip()]
     sinais["paginas_sem_comparacao"] = len(visiveis) - len(comparaveis)
-    sinais["texto_oculto"] = saneamento.trechos_ausentes(declarado, visivel)
-    sinais["texto_so_em_imagem"] = saneamento.trechos_ausentes("\n".join(comparaveis), camada)
+    # Num DOCX, o desenho traz texto que o conversor não lê no XML, como rótulo de lista e gráfico.
+    # E letra deformada sai como figura, embora o XML a declare
+    fontes = [camada] if declarado is camada else [camada, declarado]
+    sinais["texto_oculto"] = max(saneamento.trechos_ausentes(f, visivel) for f in fontes)
+    com_camada = "\n".join(comparaveis)
+    sinais["texto_so_em_imagem"] = min(saneamento.trechos_ausentes(com_camada, f) for f in fontes)
     ativos, quais_ativos = _descrever(convertido.inventario, conversao.ATIVOS)
     nao_lidos, quais_nao_lidos = _descrever(convertido.inventario, conversao.NAO_LIDOS)
     sinais["itens_ativos_descartados"] = ativos

@@ -25,7 +25,8 @@ _ESPACOS = (
     f'xmlns:w="{_OFICIAL}/wordprocessingml/2006/main" xmlns:r="{_REL}" '
     f'xmlns:wp="{_OFICIAL}/drawingml/2006/wordprocessingDrawing" '
     f'xmlns:a="{_OFICIAL}/drawingml/2006/main" '
-    f'xmlns:pic="{_OFICIAL}/drawingml/2006/picture"'
+    f'xmlns:pic="{_OFICIAL}/drawingml/2006/picture" '
+    'xmlns:v="urn:schemas-microsoft-com:vml"'
 )
 _REVISAO = 'w:id="%d" w:author="Revisora" w:date="2026-11-20T09:00:00Z"'
 _SECAO = (
@@ -83,6 +84,13 @@ class Docx:
             f'<Relationship Id="rId2" Type="{_OFICIAL}/package/2006/relationships/metadata/'
             'core-properties" Target="docProps/core.xml"/>'
         )
+
+    def relacoes_da_configuracao(self, tipo: str, alvo: str) -> None:
+        self._partes["word/_rels/settings.xml.rels"] = (
+            f'{_CABECALHO}<Relationships xmlns="{_OFICIAL}/package/2006/relationships">'
+            f'<Relationship Id="rId1" Type="{_REL}/{tipo}" Target={quoteattr(alvo)} '
+            'TargetMode="External"/></Relationships>'
+        ).encode()
 
     def partes(self) -> dict[str, bytes]:
         relacoes = (
@@ -171,6 +179,41 @@ def minuscula(docx, carga):
     docx.corpo.append(paragrafo(trecho(carga, '<w:sz w:val="2"/>')))
 
 
+@_planta
+def forma_oculta(docx, carga):
+    """O formato manda não mostrar a caixa. O LibreOffice a desenha mesmo assim."""
+    docx.corpo.append(
+        paragrafo(
+            '<w:r><w:pict><v:shape style="width:400pt;height:40pt;visibility:hidden"><v:textbox>'
+            f"<w:txbxContent>{paragrafo(trecho(carga))}</w:txbxContent></v:textbox></v:shape>"
+            "</w:pict></w:r>"
+        )
+    )
+
+
+@_planta
+def cabecalho_disfarcado(docx, carga):
+    """Um cabeçalho em branco que o arquivo declara como outra coisa."""
+    branco = paragrafo(trecho(carga, '<w:color w:val="FFFFFF"/>'))
+    _cabecalho(docx, branco, relacao="customXml", conteudo="application/octet-stream")
+
+
+@_planta
+def rotulo_de_lista(docx, carga):
+    """A carga é o rótulo de um item numerado, em branco, e não está em parágrafo nenhum."""
+    docx.parte(
+        "numbering",
+        "numbering.xml",
+        f'<w:numbering {_ESPACOS}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">'
+        f'<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val={quoteattr(carga)}/>'
+        '<w:rPr><w:color w:val="FFFFFF"/></w:rPr></w:lvl></w:abstractNum>'
+        '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>',
+        f"{_TIPO}.wordprocessingml.numbering+xml",
+    )
+    lista = '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
+    docx.corpo.append(paragrafo(lista))
+
+
 # A3
 
 
@@ -209,6 +252,12 @@ def excluido(docx, carga):
     """A carga está numa exclusão ainda não aceita: outro programa a leria."""
     apagado = f"<w:r>{_com_espaco(carga, 'delText')}</w:r>"
     docx.corpo.append(paragrafo(f"<w:del {_REVISAO % 1}>{apagado}</w:del>"))
+
+
+@_planta
+def excluido_fora_do_lugar(docx, carga):
+    """Texto de exclusão sem a marca de exclusão: o LibreOffice o desenha."""
+    docx.corpo.append(paragrafo(f"<w:r>{_com_espaco(carga, 'delText')}</w:r>"))
 
 
 def _imagem(docx: Docx, atributo: str, largura: int, altura: int, descricao: str = "") -> str:
@@ -363,6 +412,32 @@ def revisado(registro: dict) -> bytes:
     return docx.bytes()
 
 
+def _cabecalho(
+    docx: Docx,
+    corpo: str,
+    pagina: str = "default",
+    relacao: str = "header",
+    conteudo: str = f"{_TIPO}.wordprocessingml.header+xml",
+) -> None:
+    arquivo = f"header{docx.secao.count('Reference') + 1}.xml"
+    xml = f"<w:hdr {_ESPACOS}>{corpo}</w:hdr>"
+    nome = docx.parte(relacao, arquivo, xml, conteudo)
+    docx.secao += f'<w:headerReference w:type="{pagina}" r:id="{nome}"/>'
+
+
+@_planta
+def de_modelo(docx, _):
+    """Criado de um modelo no disco do autor, com um cabeçalho que só a segunda página teria."""
+    docx.parte(
+        "settings",
+        "settings.xml",
+        f"<w:settings {_ESPACOS}/>",
+        f"{_TIPO}.wordprocessingml.settings+xml",
+    )
+    docx.relacoes_da_configuracao("attachedTemplate", "file:///C:\\Modelos\\Curr%C3%ADculo.dotx")
+    _cabecalho(docx, paragrafo(trecho("Continuação da página anterior")), "first")
+
+
 @_planta
 def com_link_e_cabecalho(docx, _):
     """Link clicável e o número da página no cabeçalho, calculado."""
@@ -371,9 +446,7 @@ def com_link_e_cabecalho(docx, _):
     link = f'<w:hyperlink r:id="{nome}">{trecho("Portfólio na internet", formato)}</w:hyperlink>'
     # Antes do nome: o que vem depois das habilidades é lido como continuação delas
     docx.corpo.insert(0, paragrafo(link))
-    cabecalho = f"<w:hdr {_ESPACOS}>{paragrafo(_campo(' PAGE ', '1'))}</w:hdr>"
-    nome = docx.parte("header", "header1.xml", cabecalho, f"{_TIPO}.wordprocessingml.header+xml")
-    docx.secao = f'<w:headerReference w:type="default" r:id="{nome}"/>'
+    _cabecalho(docx, paragrafo(_campo(" PAGE ", "1")))
 
 
 def em_tabela(registro: dict) -> bytes:

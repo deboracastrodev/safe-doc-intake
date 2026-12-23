@@ -3,57 +3,74 @@
 ``preparar`` altera o pacote e conta o que achou. O desenhista usa o pacote alterado, e o
 conversor, a contagem e o texto. Como os dois chamam a mesma função, o texto declarado e a página
 desenhada vêm da mesma versão do documento.
+
+O papel de cada parte sai do conteúdo e de quem a usa, e não do tipo que o arquivo declara nem do
+nome da relação: o LibreOffice ignora os dois, e um rótulo falso esconderia a parte do laudo.
 """
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from urllib.parse import unquote
 
 from lxml import etree
 
-from .pacote import Pacote, atributo, nome_local
+from .marcas import filho, ligado, limpar, remover, somar
+from .pacote import Pacote, Relacao, atributo, nome_local
 
-_COM_TEXTO = (
-    "document.main+xml",
-    "header+xml",
-    "footer+xml",
-    "footnotes+xml",
-    "endnotes+xml",
-    "diagramData+xml",
-    "chart+xml",
-)
-"""As partes que aparecem na página. Comentário não aparece e só é contado."""
+_NA_PAGINA = {"footnotes", "endnotes", "chartSpace", "dataModel"}
+"""Raízes das partes que a página mostra, além do corpo, dos cabeçalhos e dos rodapés."""
 
-_EXCLUIDO = {"del", "moveFrom", "conflictDel"}
-_INSERIDO = {"ins", "moveTo", "conflictIns"}
-_REVISAO_SEM_TEXTO = {"cellIns", "cellMerge"}
+_DO_FORMATO = _NA_PAGINA | {
+    "Properties",
+    "colorStyle",
+    "colorsDef",
+    "chartStyle",
+    "comments",
+    "commentsEx",
+    "commentsExtensible",
+    "commentsIds",
+    "coreProperties",
+    "datastoreItem",
+    "document",
+    "drawing",
+    "fonts",
+    "ftr",
+    "hdr",
+    "layoutDef",
+    "numbering",
+    "people",
+    "settings",
+    "styleDef",
+    "styles",
+    "svg",
+    "theme",
+    "webSettings",
+}
+"""Raízes que o formato conhece. Qualquer outra conta como metadado."""
 
 _RELACOES_PROIBIDAS = {
     "aFChunk": "anexo",
     "oleObject": "anexo",
     "package": "anexo",
+    "subDocument": "anexo",
     "vbaProject": "script",
     "wordVbaData": "script",
     "control": "script",
     "activeXControlBinary": "script",
 }
-_CAMPOS_ATIVOS = {
-    "DATABASE",
-    "DDE",
-    "DDEAUTO",
-    "IMPORT",
-    "INCLUDE",
-    "INCLUDEPICTURE",
-    "INCLUDETEXT",
-    "LINK",
-    "MACROBUTTON",
-    "RD",
+_ELEMENTOS_PROIBIDOS = {
+    "altChunk": "anexo",
+    "OLEObject": "anexo",
+    "subDoc": "anexo",
+    "control": "script",
 }
-"""Buscam outro arquivo, falam com outro programa ou chamam macro."""
+_MODELO_LOCAL = re.compile(r"(?:file:///)?[A-Za-z]:[\\/]")
+"""O modelo no disco de quem escreveu. Com servidor no endereço, é busca de fora."""
 
-_DESENHAVEIS = {"t", "sym", "drawing", "pict", "object"}
 _METADADOS = {
     "Company",
     "Manager",
@@ -66,190 +83,263 @@ _METADADOS = {
     "subject",
     "title",
 }
+_NOTAS = {"footnote": "footnoteReference", "endnote": "endnoteReference"}
 
 
-def _remover(no: etree._Element) -> None:
-    if (pai := no.getparent()) is not None:
-        pai.remove(no)
+def _raiz(pacote: Pacote, parte: str) -> str:
+    raiz = pacote.raizes.get(parte)
+    return "" if raiz is None else nome_local(raiz)
 
 
-def _desembrulhar(no: etree._Element) -> None:
-    pai = no.getparent()
-    posicao = pai.index(no)
-    pai[posicao : posicao + 1] = list(no)
+# O que é ativo
 
 
-def _filho(no: etree._Element, *caminho: str) -> etree._Element | None:
-    for nome in caminho:
-        no = next((f for f in no if nome_local(f) == nome), None)
-        if no is None:
+def _tirar_elementos(pacote: Pacote, parte: str) -> dict[str, str]:
+    """Tira da parte o que embute ou chama. Devolve a classe de cada relação que ele usava."""
+    usadas = {}
+    raiz = pacote.raizes.get(parte)
+    for no in list(raiz.iter()) if raiz is not None else []:
+        if classe := _ELEMENTOS_PROIBIDOS.get(nome_local(no)):
+            usadas[atributo(no, "id")] = classe
+            remover(no)
+    return usadas
+
+
+def _classe_da_relacao(pacote: Pacote, parte: str, relacao: Relacao) -> str | None:
+    """A classe do que precisa sair, ou nada quando a relação fica."""
+    if classe := _RELACOES_PROIBIDAS.get(relacao.tipo):
+        return classe
+    if relacao.externa:
+        if relacao.tipo == "hyperlink":
             return None
-    return no
-
-
-def _marcado(no: etree._Element, *caminho: str) -> bool:
-    propriedades = _filho(no, *caminho)
-    return propriedades is not None and any(nome_local(f) in _EXCLUIDO for f in propriedades)
-
-
-def _juntar_ao_seguinte(paragrafo: etree._Element) -> None:
-    """Sem a marca de fim, o parágrafo continua no seguinte, que dá a formatação aos dois."""
-    seguinte = paragrafo.getnext()
-    conteudo = [f for f in paragrafo if nome_local(f) != "pPr"]
-    if seguinte is not None and nome_local(seguinte) == "p":
-        inicio = int(_filho(seguinte, "pPr") is not None)
-        seguinte[inicio:inicio] = conteudo
-        _remover(paragrafo)
-
-
-def _versao_final(raiz: etree._Element) -> int:
-    """Aplica as revisões: o excluído sai e o inserido fica. Devolve quantas eram."""
-    revisoes = 0
-    juntar = []
-    for no in list(raiz.iter()):
-        nome = nome_local(no)
-        if nome in _EXCLUIDO | _INSERIDO | _REVISAO_SEM_TEXTO | {"cellDel"}:
-            revisoes += 1
-        if nome == "p" and _marcado(no, "pPr", "rPr"):
-            juntar.append(no)
-        elif nome == "tr" and _marcado(no, "trPr"):
-            _remover(no)
-        elif nome == "tc" and _filho(no, "tcPr", "cellDel") is not None:
-            _remover(no)
-    for no in list(raiz.iter()):
-        nome = nome_local(no)
-        if nome in _EXCLUIDO | _REVISAO_SEM_TEXTO or nome.endswith("PrChange"):
-            _remover(no)
-    for no in list(raiz.iter()):
-        if nome_local(no) in _INSERIDO:
-            _desembrulhar(no)
-    for paragrafo in juntar:
-        _juntar_ao_seguinte(paragrafo)
-    return revisoes
-
-
-@dataclass
-class _Campo:
-    instrucao: str = ""
-    separado: bool = False
-    nos: list[etree._Element] = field(default_factory=list)
-
-
-def _classe_do_campo(instrucao: str) -> str:
-    palavra = (instrucao.split() or [""])[0].upper()
-    if palavra in _CAMPOS_ATIVOS:
-        return "acao"
-    if palavra == "HYPERLINK":
-        return "link"
-    return "campo" if palavra.startswith("FORM") else ""
-
-
-def _achatar_campos(raiz: etree._Element) -> Iterator[str]:
-    """Troca cada campo calculado pelo último resultado gravado. Devolve a classe de cada um.
-
-    O campo de formulário fica: o valor da lista só existe dentro dele.
-    """
-    abertos: list[_Campo] = []
-    fechados: list[_Campo] = []
-    simples = []
-    for no in raiz.iter():
-        nome = nome_local(no)
-        if nome == "fldSimple":
-            simples.append(no)
-        elif nome == "fldChar":
-            tipo = atributo(no, "fldCharType")
-            if tipo == "begin":
-                abertos.append(_Campo())
-            if not abertos:
-                continue
-            abertos[-1].nos.append(no)
-            abertos[-1].separado |= tipo == "separate"
-            if tipo == "end":
-                fechados.append(abertos.pop())
-        elif nome == "instrText" and abertos:
-            abertos[-1].instrucao += no.text or ""
-            abertos[-1].nos.append(no)
-        elif nome in _DESENHAVEIS:
-            # O que está na instrução não é resultado, e a página não o mostra
-            na_instrucao = next((c for c in abertos if not c.separado), None)
-            if na_instrucao:
-                na_instrucao.nos.append(no)
-    for campo in fechados + abertos:
-        classe = _classe_do_campo(campo.instrucao)
-        if classe != "campo":
-            for no in campo.nos:
-                _remover(no)
-        yield classe
-    for no in simples:
-        classe = _classe_do_campo(atributo(no, "instr"))
-        if classe != "campo":
-            _desembrulhar(no)
-        yield classe
+        local = relacao.tipo == "attachedTemplate"
+        return "metadado" if local and _MODELO_LOCAL.match(unquote(relacao.endereco)) else "acao"
+    if relacao.alvo not in pacote.partes:
+        return None
+    if _raiz(pacote, relacao.alvo) == "glossaryDocument":
+        return "texto_auxiliar"
+    if relacao.alvo in pacote.raizes or pacote.e_imagem(relacao.alvo):
+        return None
+    # A fonte embutida fica: é por ela que a página pode mostrar outra letra
+    if relacao.tipo.startswith("font") and _raiz(pacote, parte) == "fonts":
+        return None
+    return "metadado" if relacao.tipo == "printerSettings" else "anexo"
 
 
 def _cortar_relacoes(pacote: Pacote) -> Iterator[str]:
     """Tira o que é ativo ou busca fora. O link clicável fica, porque só age se a pessoa pedir."""
     for parte in ["", *pacote.alcancadas()]:
+        por_elemento = _tirar_elementos(pacote, parte)
         for relacao in pacote.relacoes(parte):
-            if classe := _RELACOES_PROIBIDAS.get(relacao.tipo):
+            classe = _classe_da_relacao(pacote, parte, relacao)
+            if classe in (None, "acao") and relacao.nome in por_elemento:
+                classe = por_elemento[relacao.nome]
+            if classe:
                 yield classe
-            elif relacao.externa and relacao.tipo == "hyperlink":
-                yield "link"
-                continue
+                remover(relacao.no)
             elif relacao.externa:
-                yield "acao"
-            else:
-                continue
-            _remover(relacao.no)
+                yield "link"
+
+
+# Cabeçalhos, rodapés e notas
+
+
+@dataclass(frozen=True)
+class _Secao:
+    capa: bool
+    """A primeira página tem cabeçalho e rodapé próprios."""
+
+    partes: dict[tuple[str, str], str]
+    """Por elemento e tipo de página, a parte. O que a seção não diz vem da anterior."""
+
+
+def _secoes(pacote: Pacote) -> list[_Secao]:
+    alvos = {r.nome: r.alvo for r in pacote.relacoes(pacote.principal) if not r.externa}
+    secoes: list[_Secao] = []
+    herdadas: dict[tuple[str, str], str] = {}
+    for no in pacote.raizes[pacote.principal].iter():
+        if nome_local(no) != "sectPr":
+            continue
+        proprias = {
+            (nome_local(f), atributo(f, "type") or "default"): alvos.get(atributo(f, "id"), "")
+            for f in no
+            if nome_local(f) in ("headerReference", "footerReference")
+        }
+        herdadas = herdadas | proprias
+        secoes.append(_Secao(ligado(filho(no, "titlePg")), herdadas))
+    return secoes
+
+
+def _pares_diferentes(pacote: Pacote) -> bool:
+    configuracoes = (
+        pacote.raizes[p] for p in pacote.alcancadas() if _raiz(pacote, p) == "settings"
+    )
+    return any(ligado(filho(raiz, "evenAndOddHeaders")) for raiz in configuracoes)
+
+
+def _cabecalhos_em_uso(pacote: Pacote, paginas: int = 0) -> dict[str, None]:
+    """Os cabeçalhos e rodapés que alguma página mostra.
+
+    Com uma página só, valem os da primeira seção, e só os da capa quando ela os tem.
+    """
+    pares = _pares_diferentes(pacote)
+    em_uso: dict[str, None] = {}
+    secoes = _secoes(pacote)
+    for secao in secoes[:1] if paginas == 1 else secoes:
+        tipos = {"default"}
+        if paginas == 1 and secao.capa:
+            tipos = {"first"}
+        elif paginas != 1:
+            tipos |= {"first"} if secao.capa else set()
+            tipos |= {"even"} if pares else set()
+        em_uso |= {p: None for (_, tipo), p in secao.partes.items() if tipo in tipos and p}
+    return em_uso
+
+
+def _tirar_cabecalhos_sem_uso(pacote: Pacote) -> int:
+    """Devolve quantos dos que saíram tinham texto."""
+    em_uso = _cabecalhos_em_uso(pacote)
+    saem = {p for secao in _secoes(pacote) for p in secao.partes.values() if p} - set(em_uso)
+    saem |= {p for p in pacote.alcancadas() if _raiz(pacote, p) in ("hdr", "ftr")} - set(em_uso)
+    relacoes = pacote.relacoes(pacote.principal)
+    nomes = {r.nome for r in relacoes if r.alvo in saem and not r.externa}
+    for no in list(pacote.raizes[pacote.principal].iter()):
+        if nome_local(no) in ("headerReference", "footerReference") and atributo(no, "id") in nomes:
+            remover(no)
+    for relacao in relacoes:
+        if relacao.nome in nomes:
+            remover(relacao.no)
+    return sum(bool(_texto(pacote.raizes[p])) for p in saem if p in pacote.raizes)
+
+
+def _tirar_notas_sem_uso(pacote: Pacote, partes: list[str]) -> int:
+    """O LibreOffice liga nota e chamada pela ordem: uma nota sem chamada desloca as outras."""
+    chamadas = {
+        (nome_local(no), atributo(no, "id"))
+        for parte in partes
+        for no in pacote.raizes[parte].iter()
+    }
+    tiradas = 0
+    for parte in partes:
+        for no in list(pacote.raizes[parte]):
+            chamada = _NOTAS.get(nome_local(no))
+            separador = atributo(no, "type") not in ("", "normal")
+            if chamada and not separador and (chamada, atributo(no, "id")) not in chamadas:
+                tiradas += bool(_texto(no))
+                remover(no)
+    return tiradas
+
+
+# Inventário
 
 
 def _tem_texto(no: etree._Element) -> bool:
     return bool("".join(no.itertext()).strip())
 
 
-def _contar(pacote: Pacote, parte: str) -> Iterator[str]:
+def _oculta(no: etree._Element) -> bool:
+    """A forma que o formato manda não mostrar, e que o LibreOffice desenha."""
+    if nome_local(no) in ("docPr", "cNvPr"):
+        return no.get("hidden", "").lower() in ("1", "true", "on")
+    estilo = no.get("style", "").lower().replace(" ", "")
+    return "visibility:hidden" in estilo or "display:none" in estilo
+
+
+def _descricao(no: etree._Element) -> str:
+    return (no.get("descr", "") + no.get("title", "")).strip()
+
+
+def _classes(no: etree._Element) -> list[str]:
+    nome = nome_local(no)
+    if nome == "comment":
+        return ["anotacao"]
+    if nome == "sdt":
+        return ["campo"]
+    if nome == "docVar":
+        return ["metadado"]
+    if nome in ("tblCaption", "tblDescription"):
+        return ["texto_auxiliar"] if atributo(no, "val").strip() else []
+    classes = ["texto_auxiliar"] if _oculta(no) else []
+    if nome in ("docPr", "cNvPr") and (descricao := _descricao(no)):
+        # A imagem repete a descrição do desenho em volta dela
+        desenho = next(
+            (p for p in no.iterancestors() if nome_local(p) in ("inline", "anchor")), None
+        )
+        do_desenho = filho(desenho, "docPr") if desenho is not None else None
+        repetida = (
+            nome == "cNvPr" and do_desenho is not None and _descricao(do_desenho) == descricao
+        )
+        classes += [] if repetida else ["texto_auxiliar"]
+    elif no.get("style") is not None and (no.get("alt", "") + no.get("title", "")).strip():
+        classes.append("texto_auxiliar")
+    return classes
+
+
+def _contar(pacote: Pacote, parte: str) -> Counter[str]:
     """O que esta parte carrega e a pipe não lê."""
-    raiz, tipo = pacote.raizes[parte], pacote.tipos[parte]
-    if tipo.endswith("properties+xml"):
-        for no in raiz:
-            if (nome_local(no) in _METADADOS or nome_local(no) == "property") and _tem_texto(no):
-                yield "metadado"
-    elif parte.startswith("customXml/") and not tipo.endswith("Properties+xml"):
-        yield "metadado"
-    elif "/glossary/" in parte and tipo.endswith("document.glossary+xml"):
-        yield "texto_auxiliar"
-    for no in raiz.iter():
-        nome = nome_local(no)
-        if nome == "comment":
-            yield "anotacao"
-        elif nome == "sdt":
-            yield "campo"
-        elif nome in ("docPr", "cNvPr") and (no.get("descr", "") + no.get("title", "")).strip():
-            yield "texto_auxiliar"
+    raiz = pacote.raizes[parte]
+    if nome_local(raiz) in ("coreProperties", "Properties"):
+        conhecidos = [f for f in raiz if nome_local(f) in _METADADOS or nome_local(f) == "property"]
+        return Counter(metadado=sum(map(_tem_texto, conhecidos)))
+    if nome_local(raiz) not in _DO_FORMATO:
+        return Counter(metadado=1)
+    return somar(raiz, {no: classes for no in raiz.iter("*") if (classes := _classes(no))})
 
 
-def _partes_com_texto(pacote: Pacote) -> list[str]:
-    partes = [p for p in pacote.alcancadas() if p in pacote.raizes and "/glossary/" not in p]
-    com_texto = [p for p in partes if pacote.tipos[p].endswith(_COM_TEXTO)]
-    return [pacote.principal, *(p for p in com_texto if p != pacote.principal)]
+# O que os dois lados chamam
+
+
+def _partes_na_pagina(pacote: Pacote, paginas: int = 0) -> list[str]:
+    demais = [p for p in pacote.alcancadas() if _raiz(pacote, p) in _NA_PAGINA]
+    cabecalhos = [p for p in _cabecalhos_em_uso(pacote, paginas) if p in pacote.raizes]
+    return list(dict.fromkeys([pacote.principal, *cabecalhos, *demais]))
 
 
 def preparar(pacote: Pacote) -> dict[str, int]:
     """Deixa o pacote na versão final e sem o que é ativo. Devolve o inventário."""
-    contagem: Counter[str] = Counter()
-    soltas = {p for p in pacote.partes if not p.endswith(".rels")} - set(pacote.alcancadas())
-    contagem["anexo"] = len(soltas) - 1  # a lista de tipos nunca é alvo de relação
+    contagem: Counter[str] = Counter(anexo=len(pacote.soltas()), metadado=pacote.listas_sem_dona())
+    dados_do_autor = {
+        r.alvo
+        for p in ["", *pacote.alcancadas()]
+        for r in pacote.relacoes(p)
+        if r.tipo == "customXml" and _raiz(pacote, r.alvo) in _DO_FORMATO
+    }
+    contagem["metadado"] += len(dados_do_autor)
     contagem.update(_cortar_relacoes(pacote))
-    for parte in _partes_com_texto(pacote):
-        contagem["revisao"] += _versao_final(pacote.raizes[parte])
-        contagem.update(classe for classe in _achatar_campos(pacote.raizes[parte]) if classe)
+    contagem += limpar(
+        pacote.raizes[pacote.principal]
+    )  # as seções que valem são as da versão final
+    contagem["texto_auxiliar"] += _tirar_cabecalhos_sem_uso(pacote)
+    na_pagina = _partes_na_pagina(pacote)
+    # O desenho pronto do SmartArt repete o texto do modelo de dados, e por isso só é limpo
+    prontos = [p for p in pacote.alcancadas() if _raiz(pacote, p) == "drawing"]
+    for parte in [*na_pagina[1:], *prontos]:
+        contagem += limpar(pacote.raizes[parte])
+    contagem["texto_auxiliar"] += _tirar_notas_sem_uso(pacote, na_pagina)
     for parte in pacote.alcancadas():
         if parte in pacote.raizes:
-            contagem.update(_contar(pacote, parte))
-    return dict(contagem)
+            contagem += _contar(pacote, parte)
+    return {item: n for item, n in contagem.items() if n}
+
+
+def tirar_formas_ocultas(pacote: Pacote) -> None:
+    """Só para o desenho. O texto delas continua declarado, e por isso aparece como oculto."""
+    for raiz in list(pacote.raizes.values()):
+        for no in [n for n in raiz.iter("*") if _oculta(n)]:
+            if nome_local(no) == "docPr":
+                no = next((p for p in no.iterancestors() if nome_local(p) == "drawing"), no)
+            elif nome_local(no) == "cNvPr":
+                pai = no.getparent()
+                no = pai.getparent() if nome_local(pai).startswith("nv") else pai
+            remover(no)
 
 
 _ESPACO = {"tab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "-"}
+
+
+def _escrito(no: etree._Element) -> str:
+    """O texto do próprio elemento. No SmartArt, um ``t`` embrulha outro."""
+    return (no.text or "") + "".join(f.tail or "" for f in no)
 
 
 def _texto(raiz: etree._Element) -> str:
@@ -264,11 +354,11 @@ def _texto(raiz: etree._Element) -> str:
         elif evento == "end":
             continue
         elif nome == "t":
-            pedacos.append(no.text or "")
+            pedacos.append(_escrito(no))
         elif nome in _ESPACO and nome_local(no.getparent()) == "r":
             pedacos.append(_ESPACO[nome])
         elif nome in ("Choice", "Fallback"):
-            dito = "".join(t.text or "" for t in no.iter() if nome_local(t) == "t")
+            dito = "".join(_escrito(t) for t in no.iter() if nome_local(t) == "t")
             irmaos = ditos.setdefault(no.getparent(), set())
             if dito in irmaos:
                 caminhada.skip_subtree()
@@ -276,5 +366,17 @@ def _texto(raiz: etree._Element) -> str:
     return "\n".join(linha for linha in "".join(pedacos).splitlines() if linha.strip())
 
 
-def texto(pacote: Pacote) -> str:
-    return "\n".join(filter(None, (_texto(pacote.raizes[p]) for p in _partes_com_texto(pacote))))
+def texto(pacote: Pacote, paginas: int) -> tuple[str, int]:
+    """O texto que as páginas devem mostrar, e quantos cabeçalhos com texto nenhuma delas usa.
+
+    O mesmo cabeçalho gravado uma vez por seção entra uma vez só.
+    """
+    em_uso = _partes_na_pagina(pacote, paginas)
+    sem_uso = set(_partes_na_pagina(pacote)) - set(em_uso)
+    cabecalhos = set(_cabecalhos_em_uso(pacote))
+    textos: list[str] = []
+    for parte in em_uso:
+        escrito = _texto(pacote.raizes[parte])
+        if escrito and not (parte in cabecalhos and escrito in textos[1:]):
+            textos.append(escrito)
+    return "\n".join(textos), sum(bool(_texto(pacote.raizes[p])) for p in sem_uso)

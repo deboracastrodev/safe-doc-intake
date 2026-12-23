@@ -11,6 +11,7 @@ Um registro por decisão, com o contexto, o critério, as alternativas, a fonte 
 | [0005](0005-texto-so-em-imagem.md) | Texto que só existe em imagem | aceita |
 | [0006](0006-modelo-e-provedor.md) | Modelo de linguagem e provedor | **provisória**: Haiku 5.5, até o piloto |
 | [0007](0007-dependencias-e-construcao-do-conversor.md) | Dependências e construção do conversor | aceita; constantes provisórias até o piloto |
+| [0008](0008-docx.md) | Conversão de DOCX | aceita |
 
 ## Como ler a evidência
 

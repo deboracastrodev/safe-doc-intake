@@ -114,10 +114,11 @@ def _de_docx(caminho: str, desenho: str) -> dict:
     """O texto e o inventário vêm do XML. Do desenho só interessam as páginas."""
     aberto = pacote.abrir(caminho)
     inventario = dict.fromkeys(ITENS, 0) | docx.preparar(aberto)
-    texto = docx.texto(aberto)
+    paginas = _de_pdf(desenho)["paginas"]
+    texto, sem_uso = docx.texto(aberto, len(paginas))
+    inventario["texto_auxiliar"] += sem_uso
     if len(texto) > MAXIMO_DE_CARACTERES:
         raise Rejeitado("TEXTO_EXCEDIDO")
-    paginas = _de_pdf(desenho)["paginas"]
     return {
         "paginas": paginas,
         "campos": [],

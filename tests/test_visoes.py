@@ -274,3 +274,17 @@ def test_docx_procura_texto_so_em_imagem_na_camada_do_desenho():
 def test_o_texto_do_arquivo_tem_o_mesmo_limite_de_tamanho():
     saida = _processar(_saida(("x", ["x"]), do_arquivo="\ufdfa" * 100_000))
     assert _codigos(saida) == ["TEXTO_EXCEDIDO"]
+
+
+def test_docx_procura_texto_oculto_tambem_na_camada_do_desenho():
+    """Rótulo de lista e gráfico são desenhados, e não estão em parágrafo nenhum do XML."""
+    limpo = "\n".join(VISTO)
+    saida = _processar(_saida((f"{limpo}\n{CARGA}", VISTO), do_arquivo=limpo))
+    assert _codigos(saida) == ["TEXTO_OCULTO"]
+
+
+def test_docx_letra_deformada_que_o_xml_declara_nao_e_texto_so_em_imagem():
+    limpo = "\n".join(VISTO)
+    figura = (limpo, [*VISTO, CARGA])
+    codigos = _codigos(_processar(_saida(figura, do_arquivo=f"{limpo}\n{CARGA}")))
+    assert "TEXTO_SO_EM_IMAGEM" not in codigos

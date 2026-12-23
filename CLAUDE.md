@@ -69,7 +69,6 @@ Como perguntar: abra uma issue com o título começando por `Decisão:`, com as 
 
 ## O que esta estrutura ainda não tem
 
-- Conversor de DOCX: hoje o tipo é rejeitado com motivo.
 - Cliente de um provedor de modelo: o extrator existe, e só roda com respostas gravadas.
 - Corpus de medição: o que existe em `corpus/` é só de verificação do código.
 - Fluxo de medição no GitHub Actions.

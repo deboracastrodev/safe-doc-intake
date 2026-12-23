@@ -22,6 +22,17 @@ MAXIMO_DE_PARTES = 2000
 TIPOS = "[Content_Types].xml"
 _DATA = (1980, 1, 1, 0, 0, 0)
 _CIFRADA = 0x1
+_IMAGENS = (
+    b"\x89PNG\r\n",
+    b"\xff\xd8\xff",
+    b"GIF8",
+    b"BM",
+    b"II*\0",
+    b"MM\0*",
+    b"II\xbc",  # HD Photo
+    b"\xd7\xcd\xc6\x9a",  # WMF
+    b"\x01\0\x09\0",  # WMF sem cabeçalho
+)
 _PRINCIPAIS = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
     "application/vnd.ms-word.document.macroEnabled.main+xml",
@@ -30,7 +41,7 @@ _PRINCIPAIS = {
 
 def nome_local(no: etree._Element) -> str:
     """Sem o espaço de nomes: o formato estrito do DOCX usa outro, com os mesmos nomes."""
-    return etree.QName(no).localname
+    return etree.QName(no).localname if isinstance(no.tag, str) else ""  # entidade não tem
 
 
 def atributo(no: etree._Element, nome: str) -> str:
@@ -38,6 +49,10 @@ def atributo(no: etree._Element, nome: str) -> str:
 
 
 def ler_xml(dados: bytes) -> etree._Element:
+    """O formato proíbe DTD, e é por ela que entram entidade externa e expansão em cadeia.
+
+    A imagem SVG costuma trazer uma. Ela é aceita, e a DTD não vai para o pacote regravado.
+    """
     leitor = etree.XMLParser(
         resolve_entities=False, no_network=True, remove_comments=True, remove_pis=True
     )
@@ -45,8 +60,7 @@ def ler_xml(dados: bytes) -> etree._Element:
         raiz = etree.fromstring(dados, leitor)  # noqa: S320
     except etree.XMLSyntaxError:
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
-    # O formato proíbe DTD, e é por ela que entram entidade externa e expansão em cadeia
-    if raiz.getroottree().docinfo.internalDTD is not None:
+    if raiz.getroottree().docinfo.internalDTD is not None and nome_local(raiz) != "svg":
         raise Rejeitado("ARQUIVO_ILEGIVEL")
     return raiz
 
@@ -56,6 +70,9 @@ def _ler_zip(caminho: str) -> dict[str, bytes]:
     vistas = set()
     total = 0
     with zipfile.ZipFile(caminho) as pacote:
+        pastas = [e for e in pacote.infolist() if e.is_dir()]
+        if any(e.file_size or e.compress_size for e in pastas):
+            raise Rejeitado("ARQUIVO_ILEGIVEL")
         entradas = [e for e in pacote.infolist() if not e.is_dir()]
         if len(entradas) > MAXIMO_DE_PARTES:
             raise Rejeitado("ARQUIVO_ILEGIVEL")
@@ -86,10 +103,12 @@ def _relacoes_de(parte: str) -> str:
 @dataclass(frozen=True)
 class Relacao:
     no: etree._Element
+    nome: str
     tipo: str
     """Só o fim do endereço: ``hyperlink``, ``image``, ``oleObject``."""
 
     externa: bool
+    endereco: str
     alvo: str
     """Nome da parte, quando a relação é interna."""
 
@@ -111,11 +130,28 @@ class Pacote:
         encontradas = []
         for no in raiz:
             endereco = no.get("Target", "")
-            alvo = posixpath.normpath(posixpath.join("/", pasta, unquote(endereco))).lstrip("/")
+            alvo = self._parte_em(pasta, endereco)
             externa = no.get("TargetMode", "").lower() == "external"
             tipo = no.get("Type", "").rsplit("/", 1)[-1]
-            encontradas.append(Relacao(no, tipo, externa, alvo))
+            nome = no.get("Id", "")
+            encontradas.append(Relacao(no, nome, tipo, externa, endereco, alvo))
         return encontradas
+
+    def _parte_em(self, pasta: str, endereco: str) -> str:
+        """O nome como está escrito vale antes do decodificado, como no LibreOffice."""
+        nomes = [
+            posixpath.normpath(posixpath.join("/", pasta, e)).lstrip("/")
+            for e in (endereco, unquote(endereco))
+        ]
+        return next((n for n in nomes if n in self.partes), nomes[-1])
+
+    def e_imagem(self, parte: str) -> bool:
+        dados = self.partes[parte]
+        return (
+            dados.startswith(_IMAGENS)
+            or (dados[:4] == b"RIFF" and dados[8:12] == b"WEBP")
+            or (dados[:4] == b"\x01\0\0\0" and dados[40:44] == b" EMF")
+        )
 
     def alcancadas(self) -> list[str]:
         """As partes que o documento usa, a partir da raiz, na ordem em que aparecem."""
@@ -124,10 +160,22 @@ class Pacote:
         while pilha:
             parte = pilha.pop()
             alvos = [r.alvo for r in self.relacoes(parte) if not r.externa]
-            novas = [a for a in dict.fromkeys(alvos) if a in self.partes and a not in ordem]
+            novas = [a for a in dict.fromkeys(alvos) if a not in ordem and self._e_conteudo(a)]
             ordem.update(dict.fromkeys(novas))
             pilha += reversed(novas)
         return list(ordem)
+
+    def _e_conteudo(self, parte: str) -> bool:
+        """A lista de tipos e as de relações não são conteúdo, mesmo que uma relação as aponte."""
+        return parte in self.partes and parte != TIPOS and not parte.endswith(".rels")
+
+    def soltas(self) -> set[str]:
+        """O que veio no pacote e nenhuma relação usa."""
+        return {p for p in self.partes if self._e_conteudo(p)} - set(self.alcancadas())
+
+    def listas_sem_dona(self) -> int:
+        donas = {_relacoes_de(p) for p in ["", *filter(self._e_conteudo, self.partes)]}
+        return sum(p.endswith(".rels") and p not in donas for p in self.partes)
 
     def bytes(self) -> bytes:
         """O pacote regravado, só com o que é alcançado."""
@@ -147,13 +195,30 @@ class Pacote:
 
 
 def _tipos(raiz: etree._Element, nomes: list[str]) -> dict[str, str]:
+    """O tipo declarado. Nome de parte não distingue maiúscula."""
     por_extensao, por_parte = {}, {}
     for no in raiz:
         if nome_local(no) == "Default":
             por_extensao[no.get("Extension", "").lower()] = no.get("ContentType", "")
         else:
-            por_parte[unquote(no.get("PartName", "")).lstrip("/")] = no.get("ContentType", "")
-    return {n: por_parte.get(n, por_extensao.get(n.rpartition(".")[2].lower(), "")) for n in nomes}
+            nome = no.get("PartName", "").lstrip("/").lower()
+            por_parte.setdefault(unquote(nome), no.get("ContentType", ""))
+            por_parte[nome] = no.get("ContentType", "")
+    padrao = {n: por_extensao.get(n.rpartition(".")[2].lower(), "") for n in nomes}
+    return {n: por_parte.get(n.lower(), padrao[n]) for n in nomes}
+
+
+def _ler_se_for_xml(pacote: Pacote, nome: str) -> etree._Element | None:
+    """O conteúdo decide. O tipo declarado só diz se um XML quebrado é erro ou é outra coisa."""
+    if pacote.e_imagem(nome):
+        return None
+    try:
+        return ler_xml(pacote.partes[nome])
+    except Rejeitado:
+        tipo = pacote.tipos[nome].lower()
+        if nome.endswith(".rels") or tipo.endswith("xml") or b"<!DOCTYPE" in pacote.partes[nome]:
+            raise
+        return None
 
 
 def abrir(caminho: str) -> Pacote:
@@ -166,13 +231,14 @@ def abrir(caminho: str) -> Pacote:
     pacote = Pacote(partes)
     pacote.raizes[TIPOS] = ler_xml(partes[TIPOS])
     pacote.tipos = _tipos(pacote.raizes[TIPOS], list(partes))
-    for nome, dados in partes.items():
-        if nome != TIPOS and (nome.endswith(".rels") or pacote.tipos[nome].endswith("xml")):
-            pacote.raizes[nome] = ler_xml(dados)
+    for nome in partes:
+        if nome != TIPOS and (raiz := _ler_se_for_xml(pacote, nome)) is not None:
+            pacote.raizes[nome] = raiz
     principais = [r.alvo for r in pacote.relacoes("") if r.tipo == "officeDocument"]
     if len(principais) != 1 or pacote.tipos.get(principais[0]) not in _PRINCIPAIS:
         raise Rejeitado("ARQUIVO_ILEGIVEL")
     pacote.principal = principais[0]
-    if pacote.principal not in pacote.raizes:
+    raiz = pacote.raizes.get(pacote.principal)
+    if raiz is None or nome_local(raiz) != "document":
         raise Rejeitado("ARQUIVO_ILEGIVEL")
     return pacote

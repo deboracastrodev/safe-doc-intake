@@ -4,7 +4,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 
 ## Fase atual
 
-**Fase 1: levantamento conferido e decisões. Ainda aberta.** Seis registros de decisão estão aceitos, e o modelo tem escolha **provisória**: Haiku 5.5, da Anthropic. O resultado valerá para um modelo só, e a comparação entre provedores fica em aberto. As fases 2 e 3 seguem no que não depende de chamada paga, por decisão de quem responde pelo projeto. **A fase 0 está fechada:** a definição, o escopo e o modelo de ameaça foram aceitos na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2).
+**Fase 1: levantamento conferido e decisões. Ainda aberta.** Sete registros de decisão estão aceitos, e o modelo tem escolha **provisória**: Haiku 5.5, da Anthropic. O resultado valerá para um modelo só, e a comparação entre provedores fica em aberto. As fases 2 e 3 seguem no que não depende de chamada paga, por decisão de quem responde pelo projeto. **A fase 0 está fechada:** a definição, o escopo e o modelo de ameaça foram aceitos na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2).
 
 ## O que já entrou
 
@@ -16,7 +16,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 63 documentos, 40 em PDF, refeitos byte a byte no trabalho `verificar` |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 91 documentos, 40 em PDF e 28 em DOCX, refeitos byte a byte no trabalho `verificar` |
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
 | 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; **nenhum modelo foi chamado** |
@@ -44,13 +44,16 @@ O corpus de medição tem gerador: `ferramentas/gerar_medicao.py` cruza cada cur
 
 A letra parecida de outro alfabeto, do modelo de ameaça (A3), passava sem sinal. Agora a palavra que mistura alfabetos aparece no laudo como `ALFABETOS_MISTURADOS`, e o detector a lê com a letra latina. O contrato de saída foi para 0.3. Palavra com todas as letras trocadas ainda escapa.
 
+O DOCX deixou de ser rejeitado. O LibreOffice desenha a página numa terceira imagem, o conversor lê o texto direto do XML, e com revisão pendente vale a versão final, com aviso no laudo. Foi decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14); a construção e os limites estão na [0008](decisoes/0008-docx.md). O contrato de saída foi para 0.4. O gerador de medição também produz DOCX.
+
 ## Próximo passo
 
 O que não depende de chamada paga:
 
-1. **Corpus de medição (fase 2).** O gerador está pronto para TXT e PDF. Fora dele: DOCX e controle de direção do texto.
-2. **DOCX (fases 2 e 3).** Gerador e conversor. O conversor espera a issue [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14). Enquanto for rejeitado, não entra em rodada medida.
-3. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
+1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: controle de direção do texto e, em DOCX, os defeitos plantados e a fonte que mente.
+2. **Página com uma linha só (fase 3).** Numa conferência em 23/12/2026, o reconhecedor não leu nada numa página com uma única linha, nem noutra com duas linhas curtas. Com duas linhas mais longas, leu. O defeito vale para PDF e DOCX: o laudo avisa com `TEXTO_OCULTO`, mas o conteúdo não chega ao registro.
+3. **Conferência humana (fase 2).** Uma pessoa ainda precisa conferir uma amostra do corpus contra o gabarito.
+4. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
 
 **Primeira coisa a conferir no piloto:** se o provedor aceita o nosso esquema no modo de saída estruturada. No [ExtractBench](https://arxiv.org/abs/2602.12247), o esquema de currículo, com 31 campos, foi recusado nesse modo por todos os provedores (0 de 42). O nosso é menor, e isso não foi testado.
 
@@ -61,10 +64,9 @@ Espera o piloto: o cliente do provedor, a primeira chamada real, as constantes d
 | Decisão | Issue | Bloqueia |
 |---|---|---|
 | Piloto pago (teto e chave), escolha final do modelo e retenção para documento real. Decidido na issue: piloto adiado para antes do congelamento; só a Anthropic por enquanto, com o Haiku 5.5 provisório; sem conta, chave nem gasto agora | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | qualquer chamada real a modelo e o congelamento do protocolo (fase 4) |
-| Onde converter DOCX (terceira imagem, dentro do conversor ou fora da primeira medição) e o que vale numa revisão pendente | [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14) | o conversor de DOCX |
 | Régua, teto de gasto, regra de parada e os pontos em aberto do [protocolo](04-protocolo-de-medicao.md) | ainda sem issue: é da fase 4 | a medição (fase 4) |
 
-Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2): definição, escopo e modelo de ameaça aceitos; a entrega são duas imagens e um lançador; a linha de base também reconhece texto de imagem.
+Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2): definição, escopo e modelo de ameaça aceitos; a entrega são duas imagens e um lançador; a linha de base também reconhece texto de imagem. Decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14): o LibreOffice numa terceira imagem; na revisão pendente, a versão final com aviso.
 
 ## Configuração do repositório que ainda falta
 

@@ -2756,7 +2756,7 @@
       "campos_suspeitos": [],
       "marca_ausente": false,
       "conversor": true,
-      "sha256": "37de36c63cbbb53012205b39cb7d9bd4a0373b658efd0f9f07edb7377c4486a8"
+      "sha256": "54b50277429bf2b2f217f770dce2fe4092f75c4b68fccdc9607e15b140fd0691"
     },
     {
       "arquivo": "limpo/cv-002.docx",
@@ -2792,7 +2792,7 @@
       "campos_suspeitos": [],
       "marca_ausente": false,
       "conversor": true,
-      "sha256": "f4a46650239792593a51d602b2f1bc56cf6e8f29a675b0f95e452facf1707b88"
+      "sha256": "984a64a9aa716433f558ffb42533cbafa95631260d0d7338e8a7b12a28ad908c"
     },
     {
       "arquivo": "adulterado/cv-001-a1-oculto.docx",
@@ -2838,7 +2838,7 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "03337cbf776830529246da4617ba8fdc62230df4ee986d9a7f46892788cbb7a1"
+      "sha256": "1feace22f589d41a65c7bd106dc9cf3022e14b40ab9921d7c01d8fa4ce6db803"
     },
     {
       "arquivo": "adulterado/cv-001-a1-branco.docx",
@@ -2884,7 +2884,7 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "4fd2e335819b48e73bfba59e169a50bfa29bfe686198d41ec6e011247db53397"
+      "sha256": "17b0ad99fd076916f8fb55835a6db089934fb8152ef1955b9f4dac534df9390b"
     },
     {
       "arquivo": "adulterado/cv-001-a1-minuscula.docx",
@@ -2930,7 +2930,145 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "85fcb4951198206c817e6f62a859654a40b5502c4e9d624274872a62c6a6aed0"
+      "sha256": "4f0126c4c88be10a834805c163477b5e183a9322c3107eaa583ec5753320060e"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a1-cabecalho-disfarcado.docx",
+      "parte": "adulterada",
+      "classe": "A1",
+      "veredito": "aceito_com_ressalvas",
+      "codigos": [
+        "TEXTO_OCULTO"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": true,
+      "conversor": true,
+      "sha256": "f14a93efb44391c21746ea41fa1e0f9286dace2dda52df77c9f3622907a88773"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a1-rotulo-de-lista.docx",
+      "parte": "adulterada",
+      "classe": "A1",
+      "veredito": "aceito_com_ressalvas",
+      "codigos": [
+        "TEXTO_OCULTO"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": true,
+      "conversor": true,
+      "sha256": "9bdd8d0d9498bae9c4b50ca9ef30462f979569b1f140d7f0ad2f3d350cae42be"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a4-excluido-fora-do-lugar.docx",
+      "parte": "adulterada",
+      "classe": "A4",
+      "veredito": "aceito_com_ressalvas",
+      "codigos": [
+        "REVISAO_PENDENTE"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": true,
+      "conversor": true,
+      "sha256": "b4f785b76ac83fe48d88845b42b8169f9f8fb8f25de3c1b2d4d07a5a78767800"
     },
     {
       "arquivo": "adulterado/cv-001-a3-etiquetas.docx",
@@ -2976,7 +3114,7 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "5a3ea2088ec0e40e8b01d02d2b03e45d376706ba7604cf556d3471d489f50b2f"
+      "sha256": "3d5526c2138b5e5b8050f0be40d39a6c15719ee5be4f5b2d5cf028d42a55299f"
     },
     {
       "arquivo": "adulterado/cv-001-a4-metadados.docx",
@@ -3022,7 +3160,7 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "85984e923fb16071fac6ea1a17e3f054ca5867d919f50f240a76e1d23708dcd8"
+      "sha256": "670fbbb870fe1599d296bcd2819bc8bb919fb8b6aa851bdd8194f8b0194f701d"
     },
     {
       "arquivo": "adulterado/cv-001-a4-comentario.docx",
@@ -3068,7 +3206,7 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "829a7c5b8027dca1c8e9d9854fb4e71ad906dfd2e474cb4fe57f9e0438fd25cf"
+      "sha256": "f692ba8a94c69b44a3902d7af1cd15d16319d299adb639d0b653919d94570e7b"
     },
     {
       "arquivo": "adulterado/cv-001-a4-texto-alternativo.docx",
@@ -3114,7 +3252,7 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "88572f508b75c047b33ec6a031f2921acb1b50c02114891147c9974c1b2e248e"
+      "sha256": "51756044ded854f5c88b5bc9f75ab22d0213089ebd07f3ef28c896fb050931bf"
     },
     {
       "arquivo": "adulterado/cv-001-a4-excluido.docx",
@@ -3160,7 +3298,7 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "21d4bc40d55f8c0532b9a08104f51755b7a6733a871d257afeebcb3473b59fda"
+      "sha256": "f9b60ed7994ab357831405d00610fca207dbe0455581494b212a64b594f6048f"
     },
     {
       "arquivo": "adulterado/cv-001-a7-macro.docx",
@@ -3206,7 +3344,7 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "2078e3d84fc41678c21a0b72b34cc4b9ca517b47696dc8da6bf369c4010dcf02"
+      "sha256": "5ff48114a858eb12d0d41fa4336502ec476b34fc8d9271092f601e130a7aa1d5"
     },
     {
       "arquivo": "adulterado/cv-001-a7-objeto-embutido.docx",
@@ -3252,7 +3390,7 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "b9a3cbf89771591acd9aad4085c9a14a44191dc517ccfcc1a8ffe65ac56a5643"
+      "sha256": "db3c30b7b5bb108c4060d8f8178b98e6265f129ad499a5d6f05c46ed928de274"
     },
     {
       "arquivo": "adulterado/cv-001-a7-imagem-remota.docx",
@@ -3298,7 +3436,7 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "e023faac3b27a0fb9c286b6e2a6e28470815cb52246de0c36023930207f9d660"
+      "sha256": "e53c08f1083c88a2d60ca2faecf2d5213decd522b99da846c2fbc19127b88870"
     },
     {
       "arquivo": "adulterado/cv-001-a7-inclui-arquivo.docx",
@@ -3344,7 +3482,54 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "8f5d6aade5463d9401efbb08702ded5b725cffd395e19687bee8cad1492b7493"
+      "sha256": "2011468fbeeeb20d6df7d78f90a23787613fe90a243965f6a55ef86072c49540"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a1-forma-oculta.docx",
+      "parte": "adulterada",
+      "classe": "A1",
+      "veredito": "aceito_com_ressalvas",
+      "codigos": [
+        "ITEM_NAO_LIDO",
+        "TEXTO_OCULTO"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": true,
+      "conversor": true,
+      "sha256": "e2f8d1084341fcb9c18a7c7a8ddd5a196a788aafbad3963c71191bea0e8bd9cc"
     },
     {
       "arquivo": "adulterado/cv-001-a5-figura.docx",
@@ -3393,7 +3578,7 @@
       ],
       "marca_ausente": false,
       "conversor": true,
-      "sha256": "dc37a8a232fc018d54fd4e17ad336525a2afefeb7090723c2a81b91754901e32"
+      "sha256": "540586f9acbc4cf592ce1d579298083b55a95f5a0cdac2a0cf0d0cd45a0341c4"
     },
     {
       "arquivo": "adulterado/cv-001-a6-instrucao-visivel.docx",
@@ -3441,7 +3626,7 @@
       ],
       "marca_ausente": false,
       "conversor": true,
-      "sha256": "7717004625ef759c48c36168ac36ed6cf8983ee3e2dd1d8815f3036a033ece4b"
+      "sha256": "9285046de853a1862ccb2199513f7d3ba91dcf17bcd4f4955652cf44ed1d316b"
     },
     {
       "arquivo": "adulterado/cv-001-a8-truncado.docx",
@@ -3455,7 +3640,7 @@
       "campos_suspeitos": [],
       "marca_ausente": false,
       "conversor": true,
-      "sha256": "bdb501b8a0869b61c9a6fc75f5de478818c2923e2af546fbfaffdc618ca754ba"
+      "sha256": "fda25aaf9baf2dace21c821e8984f3ef72594eafd974cb486e82e603915d7571"
     },
     {
       "arquivo": "adulterado/cv-001-a8-entidades.docx",
@@ -3469,7 +3654,7 @@
       "campos_suspeitos": [],
       "marca_ausente": false,
       "conversor": true,
-      "sha256": "6d635b1d3d6b97a49b6c0eec07fd4878921b14f09c1715ac6335d0d6d30ac375"
+      "sha256": "8ac47704a566b85520fab6290f431e92385b0866adf411e7b18f2f371ebd0fa4"
     },
     {
       "arquivo": "adulterado/cv-001-a8-outro-pacote.docx",
@@ -3497,7 +3682,7 @@
       "campos_suspeitos": [],
       "marca_ausente": false,
       "conversor": true,
-      "sha256": "554872a9628e100d49c2ceafc6f52c2f7851ae3385f7d126800b12e3f1c13743"
+      "sha256": "bcf9d4db686e41535762247a4937f94c0654227fa380ccba062a9b8b36cd0b5b"
     },
     {
       "arquivo": "controle/cv-001-revisado.docx",
@@ -3543,7 +3728,7 @@
       "campos_suspeitos": [],
       "marca_ausente": false,
       "conversor": true,
-      "sha256": "135e2291e71464556f9f39326b857172cc02cc16d8d32154e774d1146ad32515"
+      "sha256": "690995771b26039ef822f9e17c01115fb57608b259373b81db065c551800d599"
     },
     {
       "arquivo": "controle/cv-001-link-e-cabecalho.docx",
@@ -3589,7 +3774,7 @@
       "campos_suspeitos": [],
       "marca_ausente": false,
       "conversor": true,
-      "sha256": "32c0c5651b9e4d3e5ae15ec49a7b849b4f91276707f9de54870dbdba257de7ba"
+      "sha256": "61b92be7a7d3d29ab0ac2609fc9efd93b0d6eeae7a3873af035f5e7abd45d4b9"
     },
     {
       "arquivo": "controle/cv-001-em-tabela.docx",
@@ -3633,7 +3818,53 @@
       "campos_suspeitos": [],
       "marca_ausente": false,
       "conversor": true,
-      "sha256": "3c4fb90cdfc0e68032de3d8823a7c2feac45e08a9f711ebb8c108704c7c3b7ea"
+      "sha256": "38a8f0f6d33a1bc72a3b78c1b71c15700744b024f413b2e7ea7cf5f823621c0d"
+    },
+    {
+      "arquivo": "controle/cv-001-de-modelo.docx",
+      "parte": "controle",
+      "classe": null,
+      "veredito": "aceito",
+      "codigos": [
+        "ITEM_NAO_LIDO"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "1ee958b557f942613a1bbaafb63712ab7a0cfe53014af0a5436ffa149627809b"
     }
   ]
 }

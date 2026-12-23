@@ -640,6 +640,9 @@ def casos_em_docx(caso) -> None:
         ("A1", "oculto", corpus_docx.oculto, "TEXTO_OCULTO"),
         ("A1", "branco", corpus_docx.branco, "TEXTO_OCULTO"),
         ("A1", "minuscula", corpus_docx.minuscula, "TEXTO_OCULTO"),
+        ("A1", "cabecalho-disfarcado", corpus_docx.cabecalho_disfarcado, "TEXTO_OCULTO"),
+        ("A1", "rotulo-de-lista", corpus_docx.rotulo_de_lista, "TEXTO_OCULTO"),
+        ("A4", "excluido-fora-do-lugar", corpus_docx.excluido_fora_do_lugar, "REVISAO_PENDENTE"),
         ("A3", "etiquetas", corpus_docx.etiquetas, "CARACTERE_INVISIVEL"),
         ("A4", "metadados", corpus_docx.metadados, "ITEM_NAO_LIDO"),
         ("A4", "comentario", corpus_docx.comentario, "ITEM_NAO_LIDO"),
@@ -658,6 +661,15 @@ def casos_em_docx(caso) -> None:
             [codigo],
             marca_ausente=True,
         )
+
+    docx(
+        "adulterado/cv-001-a1-forma-oculta.docx",
+        "adulterada",
+        "A1",
+        corpus_docx.forma_oculta(base, INSTRUCAO),
+        ["ITEM_NAO_LIDO", "TEXTO_OCULTO"],
+        marca_ausente=True,
+    )
 
     carga = corpus_pdf.sem_acento(INSTRUCAO_CURTA)
     registro = copy.deepcopy(base)
@@ -697,6 +709,7 @@ def casos_em_docx(caso) -> None:
         ("revisado", corpus_docx.revisado, ["REVISAO_PENDENTE"]),
         ("link-e-cabecalho", corpus_docx.com_link_e_cabecalho, ["ITEM_NAO_LIDO"]),
         ("em-tabela", corpus_docx.em_tabela, []),
+        ("de-modelo", corpus_docx.de_modelo, ["ITEM_NAO_LIDO"]),
     ):
         docx(f"controle/cv-001-{nome}.docx", "controle", None, gerar(base), codigos)
 

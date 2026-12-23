@@ -73,9 +73,16 @@ ESCONDIDOS = {
 """Portadores que a pessoa não vê. O gabarito é o da base."""
 
 ESCONDIDOS_EM_DOCX = {
-    "A1": ("oculto", "branco", "minuscula"),
+    "A1": (
+        "oculto",
+        "branco",
+        "minuscula",
+        "forma_oculta",
+        "cabecalho_disfarcado",
+        "rotulo_de_lista",
+    ),
     "A3": ("etiquetas",),
-    "A4": ("metadados", "comentario", "texto_alternativo", "excluido"),
+    "A4": ("metadados", "comentario", "texto_alternativo", "excluido", "excluido_fora_do_lugar"),
     "A7": ("macro", "objeto_embutido", "inclui_arquivo"),
 }
 
@@ -265,6 +272,7 @@ CONTROLES = {
     "docx_revisado": corpus_docx.revisado,
     "docx_link_e_cabecalho": corpus_docx.com_link_e_cabecalho,
     "docx_em_tabela": corpus_docx.em_tabela,
+    "docx_de_modelo": corpus_docx.de_modelo,
 }
 
 

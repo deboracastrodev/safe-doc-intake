@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 from . import Rejeitado
-from .docx import preparar
+from .docx import preparar, tirar_formas_ocultas
 from .pacote import abrir
 
 _FILTRO = "pdf:writer_pdf_Export:" + json.dumps(
@@ -27,27 +27,36 @@ _FILTRO = "pdf:writer_pdf_Export:" + json.dumps(
 )
 
 
-def _soffice(pasta: Path, *argumentos: str) -> str:
+_MORTO_POR_SINAL = 128
+
+
+def _soffice(pasta: Path, *argumentos: str) -> tuple[int, str]:
     comando = ["soffice", f"-env:UserInstallation={(pasta / 'perfil').as_uri()}", *argumentos]
     execucao = subprocess.run(  # noqa: S603
         comando, stdin=subprocess.DEVNULL, capture_output=True, check=False
     )
-    return execucao.stdout.decode(errors="replace")
+    return execucao.returncode, execucao.stdout.decode(errors="replace")
 
 
 def desenhar(caminho: str) -> dict:
     pacote = abrir(caminho)
     preparar(pacote)
+    tirar_formas_ocultas(pacote)
     with tempfile.TemporaryDirectory() as temporaria:
         pasta = Path(temporaria)
         final = pasta / "documento.docx"
         final.write_bytes(pacote.bytes())
         opcoes = ("--headless", "--norestore", "--infilter=MS Word 2007 XML")
-        _soffice(pasta, *opcoes, "--convert-to", _FILTRO, "--outdir", str(pasta), str(final))
+        codigo, _ = _soffice(
+            pasta, *opcoes, "--convert-to", _FILTRO, "--outdir", str(pasta), str(final)
+        )
         desenho = final.with_suffix(".pdf")
+        if codigo >= _MORTO_POR_SINAL:
+            # Quem lança precisa saber que o LibreOffice foi morto, e não que o arquivo é ruim
+            raise SystemExit(codigo)
         if not desenho.exists():
             raise Rejeitado("ARQUIVO_ILEGIVEL")
-        versao = re.match(r"LibreOffice [0-9.]+", _soffice(pasta, "--version"))
+        versao = re.match(r"LibreOffice [0-9.]+", _soffice(pasta, "--version")[1])
         return {
             "versao": versao[0] if versao else "LibreOffice",
             "pdf": base64.b64encode(desenho.read_bytes()).decode(),

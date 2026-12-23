@@ -8,7 +8,7 @@ O primeiro tipo de documento é o currículo. O projeto existe para medir três 
 
 **Pipe em construção, sem medição.** Nenhuma medição foi feita, e nenhuma afirmação de segurança vale ainda.
 
-- Os sete estágios existem para texto puro, PDF e imagem. PDF e imagem passam por um conversor num contêiner isolado. DOCX é rejeitado com o motivo.
+- Os sete estágios existem para texto puro, PDF, imagem e DOCX. Todos, menos o texto puro, passam por um conversor num contêiner isolado. O DOCX passa antes por outro, que desenha a página.
 - O extrator que roda hoje é por regra e só lê o formato do corpus sintético. O extrator com modelo de linguagem está escrito e testado com respostas gravadas, mas **nenhum modelo foi chamado**.
 - O corpus do repositório é de **verificação** do código, com 61 documentos. O corpus de medição ainda não existe.
 
@@ -48,6 +48,15 @@ uv run python -m safe_doc_intake corpus/adulterado/cv-001-a1-branco.pdf --conver
 ```
 
 O laudo aponta o texto que a página não mostra, e a carga não aparece no registro. O isolamento é imposto por esse comando, e não pela imagem: rodá-la direto, sem as mesmas opções, tira a proteção.
+
+DOCX precisa também da imagem que desenha a página, com o LibreOffice:
+
+```bash
+docker build -t safe-doc-desenhista -f conversor/Dockerfile.desenhista conversor
+uv run python -m safe_doc_intake corpus/controle/cv-001-revisado.docx --conversor safe-doc-conversor --desenhista safe-doc-desenhista --hoje 2026-12-01
+```
+
+Esse currículo tem uma revisão pendente: o registro traz a versão final, e o laudo avisa.
 
 Para refazer o corpus de verificação a partir do gerador:
 

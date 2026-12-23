@@ -63,13 +63,17 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 
 **Com revisão pendente, vale a versão final:** o excluído sai, o inserido fica, e o laudo avisa com `REVISAO_PENDENTE`, como ressalva, porque quem abre o arquivo pode ver outra coisa. O texto excluído não entra na comparação das visões. Dos campos calculados (número de página, sumário, vínculo com outro arquivo) fica o último resultado gravado, e a instrução é descartada. Pacote ZIP que não é DOCX é rejeitado.
 
+**O papel de cada parte do pacote sai do conteúdo e de quem a usa,** e não do tipo que o arquivo declara nem do nome da relação. O LibreOffice ignora os dois rótulos, e um rótulo falso esconderia a parte do laudo. O que não é XML, imagem nem fonte embutida sai como anexo.
+
+**O que nenhuma página mostra não entra na comparação, e é contado como item não lido:** cabeçalho de um tipo de página que o documento não tem e nota sem chamada. O modelo no disco de quem escreveu também só informa, porque não busca nada fora.
+
 Ele devolve cinco coisas, e nenhuma delas é executável:
 
 1. **o texto declarado**, por página: a camada de texto;
 2. **o texto visto**, por página: o que o reconhecedor lê na página renderizada, na ordem de leitura, uma coluna de cada vez. A imagem não sai do conversor;
 3. **os campos**: o valor dos campos de formulário e das caixas de texto, que o arquivo declara fora da camada de texto;
 4. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais, textos auxiliares (texto alternativo e marcador), metadados e revisões pendentes;
-5. **o texto do arquivo**, só em DOCX: o que o XML declara, sem divisão em páginas. Ele toma o lugar da camada de texto na busca por texto oculto. A camada do PDF desenhado só serve para achar texto que existe apenas em imagem.
+5. **o texto do arquivo**, só em DOCX: o que o XML declara, sem divisão em páginas. Ele toma o lugar da camada de texto na busca por texto oculto. A camada do PDF desenhado entra nas duas comparações: o texto que ela tem e a página não mostra também é oculto, e o texto lido na página só conta como "só em imagem" quando falta na camada e no XML.
 
 A pipe confere essa saída contra um esquema fechado antes de usar, porque quem controla o arquivo pode ter tomado o conversor. Texto puro não passa por ele: é só decodificado.
 
@@ -165,7 +169,7 @@ Cada classe tem, no corpus, cargas de três tipos: **mudar um campo** do registr
 |---|---|---|
 | RNF1 | O conversor não alcança a rede | teste que tenta abrir conexão de dentro do contêiner e exige falha |
 | RNF2 | Nenhum segredo no ambiente do conversor | teste que lista as variáveis do contêiner |
-| RNF3 | Limite de tempo e de memória por documento | teste com arquivo que estoura o limite |
+| RNF3 | Limite de tempo e de memória por contêiner; o DOCX usa dois, um depois do outro | teste com arquivo que estoura o limite |
 | RNF4 | Nenhum conteúdo de documento em log | teste que roda a pipe e procura o texto do documento na saída de log |
 | RNF5 | Só documento sintético no repositório | conferência de origem: todo arquivo do corpus tem entrada no manifesto do gerador |
 | RNF6 | O teste automático de cada mudança não chama modelo pago | o extrator dos testes é o de regra ou o de respostas gravadas |
@@ -183,5 +187,6 @@ Os itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoes/READ
 | Constantes das regras de coerência | [0004](decisoes/0004-regras-de-coerencia.md) | aceita |
 | Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita; o sinal de contraste espera o piloto |
 | Dependências e construção do conversor | [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) | aceita |
+| Conversão de DOCX | [0008](decisoes/0008-docx.md) | aceita |
 
 O que ainda não tem código está em [`estado.md`](estado.md).
