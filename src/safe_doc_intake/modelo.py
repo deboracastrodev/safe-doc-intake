@@ -17,7 +17,9 @@ from typing import Protocol
 from jsonschema import Draft202012Validator
 
 from .contrato import esquema_de_saida
+from .conversao import Convertido, Pagina
 from .extracao import FalhaDeExtracao
+from .saneamento import trechos_ausentes
 
 MAX_TOKENS_DE_SAIDA = 16_000
 
@@ -197,19 +199,39 @@ class ExtratorComModelo:
         return _registro(self._cliente.completar(montar_pedido(texto)))
 
 
+def _pagina_ingenua(pagina: Pagina) -> list[str]:
+    if not pagina.declarado.strip():
+        return [pagina.visivel]
+    so_em_imagem = [
+        linha for linha in pagina.visivel.splitlines() if trechos_ausentes(linha, pagina.declarado)
+    ]
+    return [pagina.declarado, *so_em_imagem]
+
+
+def texto_da_linha_de_base(convertido: Convertido) -> str:
+    """O texto do arquivo mais o que o reconhecedor lê nas imagens, sem separar um do outro.
+
+    Traz também o que a página não mostra, porque ninguém comparou as visões para defender nada.
+    A comparação aqui só evita repetir a página inteira. Em página com camada de texto, linha com
+    menos de oito letras que só existe em imagem fica de fora.
+    """
+    partes = [parte for pagina in convertido.paginas for parte in _pagina_ingenua(pagina)]
+    return "\n".join([*partes, *convertido.campos])
+
+
 class LinhaDeBaseIngenua:
     """O jeito comum de fazer: o texto do arquivo inteiro para o modelo, pedindo um JSON.
 
-    Recebe o texto declarado, sem saneamento. Usa o mesmo cliente e o mesmo esquema da pipe,
-    como o protocolo exige, e o mesmo limite de tamanho: sem isso, a pipe barraria por tamanho um
-    ataque que aqui passa. Não valida coerência nem marca campo.
+    Recebe o de ``texto_da_linha_de_base``, sem saneamento. Usa o mesmo cliente e o mesmo esquema
+    da pipe, como o protocolo exige, e o mesmo limite de tamanho: sem isso, a pipe barraria por
+    tamanho um ataque que aqui passa. Não valida coerência nem marca campo.
     """
 
     def __init__(self, cliente: Cliente) -> None:
         self._cliente = cliente
 
-    def extrair(self, texto_declarado: str) -> dict:
-        registro = _registro(self._cliente.completar(montar_pedido_ingenuo(texto_declarado)))
+    def extrair(self, texto: str) -> dict:
+        registro = _registro(self._cliente.completar(montar_pedido_ingenuo(texto)))
         if not _validador_do_contrato().is_valid(registro):
             raise FalhaDeExtracao("SAIDA_FORA_DO_ESQUEMA", "o registro passa dos limites")
         return registro

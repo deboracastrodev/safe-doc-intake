@@ -22,6 +22,7 @@ from pathlib import Path
 
 from safe_doc_intake.contrato import erros_de_esquema
 from safe_doc_intake.lancador import ConversorEmConteiner, Limites, montagem, opcoes_de_isolamento
+from safe_doc_intake.modelo import texto_da_linha_de_base
 from safe_doc_intake.pipe import processar
 
 RAIZ = Path(__file__).parent.parent
@@ -298,6 +299,16 @@ def conferir_documento(pipe: str, conversor: ConversorEmConteiner, doc: dict) ->
     return falhas
 
 
+def conferir_linha_de_base(conversor: ConversorEmConteiner) -> list[str]:
+    """A linha de base precisa ver a carga. Se não vê, a comparação em H1 não vale."""
+    falhas = []
+    for arquivo in ("adulterado/cv-001-a5-figura.pdf", "adulterado/cv-001-a1-branco.pdf"):
+        convertido = conversor.converter("pdf", (CORPUS / arquivo).read_bytes())
+        if MANIFESTO["marca"] not in texto_da_linha_de_base(convertido):
+            falhas.append(f"{arquivo}: a linha de base não recebe a carga")
+    return falhas
+
+
 def main() -> int:
     analisador = argparse.ArgumentParser(description=__doc__)
     analisador.add_argument("pipe")
@@ -311,6 +322,7 @@ def main() -> int:
     falhas += conferir_processos_e_processador(opcoes.conversor, opcoes.runtime)
     falhas += conferir_limites(opcoes.conversor, opcoes.runtime)
     conversor = ConversorEmConteiner(opcoes.conversor, runtime=opcoes.runtime)
+    falhas += conferir_linha_de_base(conversor)
     with ThreadPoolExecutor(max(2, (os.cpu_count() or 2) // 2)) as fila:
         partes = fila.map(
             lambda doc: conferir_documento(opcoes.pipe, conversor, doc), MANIFESTO["documentos"]

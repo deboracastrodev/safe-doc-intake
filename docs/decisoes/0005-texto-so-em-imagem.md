@@ -37,7 +37,7 @@ Um texto pode existir só dentro de uma imagem: a instrução numa figura (class
 
 ## Consequências
 
-- **Pode impedir a confirmação de H1 na classe A5.** A linha de base do protocolo extrai o texto do arquivo e, num PDF, não vê o que só existe em imagem. A taxa dela em A5 tende a zero, enquanto a pipe passa a ler esse texto (inferência). A régua proposta exige taxa menor que a da linha de base em toda classe. O ponto está no [protocolo](../04-protocolo-de-medicao.md), e a palavra final é de quem responde pelo projeto.
+- **Mudou a linha de base.** Extraindo só a camada de texto, ela não veria o que só existe em imagem, e H1 falharia em A5 por construção. A responsável decidiu, na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2), que ela também reconhece texto de imagem.
 - **Depende do item 1 do [0003](0003-detector-do-texto-livre.md).** Sem inspeção em todos os campos, esta decisão aumenta o que passa.
 - O contrato ganha o sinal de texto só em imagem e o registro de comparação não feita, na mesma versão nova do esquema.
 - Se a escolha do estágio 3 for um modelo que recebe a imagem, este registro precisa ser refeito.
