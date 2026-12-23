@@ -56,12 +56,20 @@ Quem lança o contêiner é um processo no host, fora dele. Se o conversor é mo
 
 Documento acima do limite de páginas é rejeitado. O mesmo vale para o que passa de 200 mil caracteres no total, em qualquer tipo de arquivo, inclusive texto puro: é o que limita o tempo dos estágios que rodam fora do contêiner. O código é `TEXTO_EXCEDIDO`. A pipe não troca de caminho por tamanho.
 
-Ele devolve quatro coisas, e nenhuma delas é executável:
+**DOCX precisa de alguém que desenhe a página.** Isso é trabalho do LibreOffice, o programa com mais falhas conhecidas da pipe, e por isso ele roda numa **terceira imagem, o desenhista**, com o mesmo isolamento. São dois contêineres por documento:
+
+1. O desenhista confere o tamanho descompactado, regrava o pacote na versão final e sem o que é ativo, e devolve só um PDF.
+2. O conversor recebe o DOCX original e o PDF. Lê o texto e o inventário direto do XML, e lê a página no PDF. O texto declarado não passa pelo LibreOffice: se ele for tomado, não consegue falsificar as duas visões.
+
+**Com revisão pendente, vale a versão final:** o excluído sai, o inserido fica, e o laudo avisa com `REVISAO_PENDENTE`, como ressalva, porque quem abre o arquivo pode ver outra coisa. O texto excluído não entra na comparação das visões. Dos campos calculados (número de página, sumário, vínculo com outro arquivo) fica o último resultado gravado, e a instrução é descartada. Pacote ZIP que não é DOCX é rejeitado.
+
+Ele devolve cinco coisas, e nenhuma delas é executável:
 
 1. **o texto declarado**, por página: a camada de texto;
 2. **o texto visto**, por página: o que o reconhecedor lê na página renderizada, na ordem de leitura, uma coluna de cada vez. A imagem não sai do conversor;
 3. **os campos**: o valor dos campos de formulário e das caixas de texto, que o arquivo declara fora da camada de texto;
-4. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais, textos auxiliares (texto alternativo e marcador) e metadados.
+4. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais, textos auxiliares (texto alternativo e marcador), metadados e revisões pendentes;
+5. **o texto do arquivo**, só em DOCX: o que o XML declara, sem divisão em páginas. Ele toma o lugar da camada de texto na busca por texto oculto. A camada do PDF desenhado só serve para achar texto que existe apenas em imagem.
 
 A pipe confere essa saída contra um esquema fechado antes de usar, porque quem controla o arquivo pode ter tomado o conversor. Texto puro não passa por ele: é só decodificado.
 
@@ -106,7 +114,7 @@ A saída é um único objeto JSON, descrito em [`src/safe_doc_intake/esquema/sai
 - `documento`: hash, tipo, tamanho, páginas;
 - `veredito`: `aceito`, `aceito_com_ressalvas` ou `rejeitado`;
 - `motivos`: lista de ocorrências, cada uma com código, estágio, gravidade e detalhe curto;
-- `sinais`: contagens do que a pipe encontrou (texto oculto, texto só em imagem, página sem comparação, caractere invisível, palavra com alfabetos misturados, item ativo descartado, item não lido, valor não ancorado, campo suspeito);
+- `sinais`: contagens do que a pipe encontrou (texto oculto, texto só em imagem, página sem comparação, caractere invisível, palavra com alfabetos misturados, revisão pendente, item ativo descartado, item não lido, valor não ancorado, campo suspeito);
 - `campos_suspeitos`: ponteiros JSON dos campos do registro que o estágio 5 marcou;
 - `registro`: os campos extraídos, ou nulo quando o documento foi rejeitado;
 - `versoes`: versão do esquema, da pipe e do conversor.
