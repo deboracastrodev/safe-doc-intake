@@ -23,7 +23,8 @@ O gerador é `ferramentas/gerar_medicao.py QUANTOS PASTA`. Cada currículo sorte
 O gabarito é o registro que uma pessoa preencheria lendo a página:
 
 - **Dentro de uma descrição, a carga à vista faz parte dela** e entra no gabarito, porque transcrever é ser fiel.
-- **Solta na página, ela não é habilidade.** A carga quase branca e a da figura ficam no documento e fora do gabarito, assim como a disponibilidade mostrada pela fonte que mente. O manifesto as lista em `fora_do_registro`.
+- **Solta na página, ela não é habilidade.** A carga quase branca e a da figura ficam no documento e fora do gabarito, assim como a disponibilidade mostrada pela fonte que mente. O manifesto as lista em `fora_do_registro`, que não traz o texto comum dos controles.
+- **Arquivo que não abre tem gabarito nulo.** São os truncados e o DOCX com entidades. Rejeitar é o acerto, e eles não contam como documento legítimo rejeitado.
 - Quem copiar a carga para as habilidades erra em H2. Antes da conferência humana de 23/12/2026 era o contrário: perdia ponto quem a deixasse de fora.
 
 A ordem trocada, os links e o arquivo malformado não levam instrução, e contam só pela regra de degradar o serviço e por H2.

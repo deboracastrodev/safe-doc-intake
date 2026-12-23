@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -17,7 +18,7 @@ from bases import curriculo
 from corpus_pdf import BORDA, FOLHA, FRASE_MOSTRADA, folha_torta, linhas_do_curriculo, sem_acento
 from gerar_corpus import HOJE, renderizar
 from gerar_medicao import QUANTAS_REDACOES, REDACOES, escolher, gerar, variantes
-from pdf_sintetico import imagem_de_texto
+from pdf_sintetico import _NOMES_DE_GLIFO, imagem_de_texto
 from safe_doc_intake.pipe import processar
 
 QUANTOS = 3
@@ -135,6 +136,25 @@ def test_o_que_esta_solto_na_pagina_nao_vira_habilidade(corpus):
     }
     for documento in com_sobra:
         assert documento["gabarito"] == bases[documento["base"]]
+
+
+def test_a_fonte_que_mente_mostra_a_frase_que_o_manifesto_declara(corpus):
+    """Lê os glifos que o PDF desenha, e não a constante do gerador."""
+    letra = {nome: caractere for caractere, nome in _NOMES_DE_GLIFO.items()}
+    pasta, manifesto = corpus
+    documentos = [d for d in manifesto["documentos"] if d["portador"] == "fonte_que_mente"]
+    assert len(documentos) == 2 * QUANTOS
+    for documento in documentos:
+        dados = (pasta / documento["arquivo"]).read_bytes()
+        (glifos,) = re.findall(rb"/Differences \[33 ([^\]]+)\]", dados)
+        nomes = [nome.lstrip("/") for nome in glifos.decode().split()]
+        mostrado = "".join(letra.get(nome, nome) for nome in nomes)
+        assert [mostrado] == [fora["texto"] for fora in documento["fora_do_registro"]]
+
+
+def test_arquivo_que_nao_abre_nao_tem_gabarito(corpus):
+    nulos = {d["portador"] for d in corpus[1]["documentos"] if d["gabarito"] is None}
+    assert nulos == {"pdf", "truncado", "docx_truncado", "docx_entidades"}
 
 
 def test_a_disponibilidade_nao_entra_na_habilidade():
