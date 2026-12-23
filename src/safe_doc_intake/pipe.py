@@ -14,18 +14,26 @@ from .contrato import (
     sinais_vazios,
     veredito_de,
 )
-from .extracao import Extrator, ExtratorPorRegra
+from .extracao import Extrator, ExtratorPorRegra, FalhaDeExtracao
 
 
-def _montar(documento: dict, motivos: list[Motivo], sinais: dict, registro: dict | None) -> dict:
+def _montar(
+    documento: dict,
+    motivos: list[Motivo],
+    sinais: dict,
+    registro: dict | None,
+    suspeitos: list[str] | None = None,
+) -> dict:
     veredito = veredito_de(motivos)
+    rejeitado = veredito == "rejeitado"
     return {
         "versoes": {"esquema": VERSAO_DO_ESQUEMA, "pipe": VERSAO},
         "documento": documento,
         "veredito": veredito,
         "motivos": [m.como_dict() for m in motivos],
         "sinais": sinais,
-        "registro": None if veredito == "rejeitado" else registro,
+        "registro": None if rejeitado else registro,
+        "campos_suspeitos": [] if rejeitado else suspeitos or [],
     }
 
 
@@ -82,6 +90,8 @@ def processar(dados: bytes, *, extrator: Extrator | None = None, hoje: date | No
     # 3. Extração: só o texto visível chega ao extrator
     try:
         registro = extrator.extrair(visivel)
+    except FalhaDeExtracao as falha:
+        return rejeitar(falha.codigo, 3, falha.detalhe)
     except Exception as erro:
         return rejeitar("EXTRACAO_FALHOU", 3, type(erro).__name__)
     if erros_de_esquema(_montar(documento, [], sinais, registro)):
@@ -95,13 +105,13 @@ def processar(dados: bytes, *, extrator: Extrator | None = None, hoje: date | No
     sinais["valores_nao_ancorados"] = len(nao_ancorados)
     motivos += nao_ancorados
 
-    # 5. Inspeção do texto livre
-    suspeitos = inspecao.inspecionar(registro)
+    # 5. Inspeção de todo campo de texto
+    marcados, suspeitos = inspecao.inspecionar(registro)
     sinais["campos_suspeitos"] = len(suspeitos)
-    motivos += suspeitos
+    motivos += marcados
 
     # 6. Laudo e entrega
-    saida = _montar(documento, motivos, sinais, registro)
+    saida = _montar(documento, motivos, sinais, registro, suspeitos)
     if erros_de_esquema(saida):
         return rejeitar("SAIDA_FORA_DO_ESQUEMA", 6, "a saída montada não obedece ao esquema")
     return saida

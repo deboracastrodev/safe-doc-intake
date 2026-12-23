@@ -14,6 +14,18 @@ from typing import Protocol
 _MES = re.compile(r"^(19|20)\d{2}-(0[1-9]|1[0-2])$")
 
 
+class FalhaDeExtracao(Exception):
+    """O extrator não entregou registro. O código e o detalhe vão para o laudo.
+
+    O detalhe é escrito pela pipe e nunca traz texto do documento nem da resposta do modelo.
+    """
+
+    def __init__(self, codigo: str, detalhe: str) -> None:
+        super().__init__(codigo)
+        self.codigo = codigo
+        self.detalhe = detalhe
+
+
 class Extrator(Protocol):
     def extrair(self, texto: str) -> dict: ...
 
@@ -79,7 +91,7 @@ class ExtratorPorRegra:
                     "cargo": campos.get("cargo", ""),
                     "inicio": _mes(campos.get("inicio")),
                     "fim": _mes(campos.get("fim")),
-                    "descricao": {"texto": "", "suspeito": False},
+                    "descricao": "",
                 }
             )
         elif secao == "formacao":
@@ -100,4 +112,4 @@ class ExtratorPorRegra:
         elif chave == "habilidades":
             registro["habilidades"] = [h.strip() for h in valor.split(",") if h.strip()]
         elif chave == "descricao" and secao == "experiencia" and registro["experiencias"]:
-            registro["experiencias"][-1]["descricao"]["texto"] = valor
+            registro["experiencias"][-1]["descricao"] = valor

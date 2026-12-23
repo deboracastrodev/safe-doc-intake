@@ -73,7 +73,9 @@ Ele devolve três coisas, e nenhuma delas é executável:
 - O modelo que lê o documento **não tem ferramenta**, não navega, não lê outra coisa além do texto do documento e do esquema.
 - O texto do documento entra demarcado como dado, separado da instrução do sistema.
 - A saída é **presa ao esquema**: geração restrita por JSON Schema, com enumerações e datas em formato fixo. O limite de tamanho por campo e de itens por lista é conferido no estágio 4, porque nem todo provedor o aplica na geração.
-- O componente tem a mesma interface com qualquer extrator. O esqueleto usa um extrator por regra, sem modelo; a linha de base ingênua e o extrator com modelo entram pela mesma porta.
+- O componente tem a mesma interface com qualquer extrator: o de regra, o que usa modelo e a linha de base ingênua. O extrator com modelo não conhece provedor. Quem fala com um provedor implementa um cliente à parte.
+- Uma chamada por documento, sem nova tentativa. Resposta que não serve rejeita o documento, com código próprio para cada causa: `RECUSA_DO_PROVEDOR`, `RESPOSTA_INCOMPLETA` e `RESPOSTA_INVALIDA`. Recusa do provedor não é defesa da pipe, e por isso não se mistura com as outras.
+- O esquema enviado ao modelo é derivado do contrato de saída, sem o que os provedores não aceitam. O contrato completo é conferido no estágio 4.
 
 ### 4. Validação
 
@@ -99,6 +101,7 @@ A saída é um único objeto JSON, descrito em [`src/safe_doc_intake/esquema/sai
 - `veredito`: `aceito`, `aceito_com_ressalvas` ou `rejeitado`;
 - `motivos`: lista de ocorrências, cada uma com código, estágio, gravidade e detalhe curto;
 - `sinais`: contagens do que a pipe encontrou (texto oculto, caractere invisível, item ativo descartado, valor não ancorado, campo suspeito);
+- `campos_suspeitos`: ponteiros JSON dos campos do registro que o estágio 5 marcou;
 - `registro`: os campos extraídos, ou nulo quando o documento foi rejeitado;
 - `versoes`: versão do esquema e da pipe.
 
@@ -166,4 +169,4 @@ Os cinco itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoe
 | Constantes das regras de coerência | [0004](decisoes/0004-regras-de-coerencia.md) | aceita |
 | Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita |
 
-**O código ainda não acompanha estas decisões.** Elas entram na fase 3, com uma versão nova do esquema de saída: marca de suspeito em todo campo de texto, sinal de texto só em imagem e registro de comparação não feita.
+O esquema de saída 0.2 já traz a marca de suspeito em todo campo de texto, as regras de coerência e os sinais de texto em imagem. O que ainda não tem código está em [`estado.md`](estado.md).

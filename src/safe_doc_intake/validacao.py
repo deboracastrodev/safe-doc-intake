@@ -4,9 +4,16 @@ from __future__ import annotations
 
 from datetime import date
 
-from .contrato import RESSALVA, Motivo
+from .campos import campos_de_texto
+from .contrato import INFO, RESSALVA, Motivo
 
 ESTAGIO = 4
+
+MESES_EM_COMUM_TOLERADOS = 1
+"""A data tem precisão de mês: sair e entrar no mesmo mês dá exatamente um mês em comum."""
+
+ANOS_ATE_A_PRIMEIRA_EXPERIENCIA = 70
+"""Convenção, sem fonte. Pega século ou década lidos errado (decisão 0004)."""
 
 
 def _normalizar(texto: str) -> str:
@@ -40,6 +47,9 @@ def coerencia(registro: dict, hoje: date) -> list[Motivo]:
                     Motivo("DATA_NO_FUTURO", ESTAGIO, RESSALVA, f"experiência {i}: {campo}")
                 )
 
+    motivos += _sobreposicao(registro["experiencias"], _meses(mes_atual))
+    motivos += _inicio_implausivel(registro["experiencias"], _meses(mes_atual))
+
     for i, formacao in enumerate(registro["formacoes"], start=1):
         for campo in ("instituicao", "curso"):
             if not formacao[campo]:
@@ -49,21 +59,44 @@ def coerencia(registro: dict, hoje: date) -> list[Motivo]:
     return motivos
 
 
-def _valores_de_texto(registro: dict) -> list[tuple[str, str]]:
-    valores = [("nome", registro["nome"]), ("email", registro["email"])]
-    for i, exp in enumerate(registro["experiencias"], start=1):
-        valores += [
-            (f"experiência {i}: empresa", exp["empresa"]),
-            (f"experiência {i}: cargo", exp["cargo"]),
-            (f"experiência {i}: descrição", exp["descricao"]["texto"]),
-        ]
-    for i, formacao in enumerate(registro["formacoes"], start=1):
-        valores += [
-            (f"formação {i}: instituição", formacao["instituicao"]),
-            (f"formação {i}: curso", formacao["curso"]),
-        ]
-    valores += [(f"habilidade {i}", h) for i, h in enumerate(registro["habilidades"], start=1)]
-    return [(onde, valor) for onde, valor in valores if valor]
+def _meses(mes: str) -> int:
+    ano, numero = mes.split("-")
+    return int(ano) * 12 + int(numero) - 1
+
+
+def _sobreposicao(experiencias: list[dict], atual: int) -> list[Motivo]:
+    """Informa os períodos com mais de um mês em comum. Dois empregos ao mesmo tempo são comuns.
+
+    Um motivo por experiência, com a contagem, para o laudo não crescer com o quadrado da lista.
+    Período sem início ou invertido fica de fora: o defeito dele já tem motivo próprio.
+    """
+    periodos = []
+    for i, exp in enumerate(experiencias, start=1):
+        if exp["inicio"]:
+            inicio = _meses(exp["inicio"])
+            fim = _meses(exp["fim"]) if exp["fim"] else atual
+            if inicio <= fim:
+                periodos.append((i, inicio, fim))
+    motivos = []
+    for posicao, (i, inicio, fim) in enumerate(periodos):
+        outros = sum(
+            1
+            for _, outro_inicio, outro_fim in periodos[posicao + 1 :]
+            if min(fim, outro_fim) - max(inicio, outro_inicio) + 1 > MESES_EM_COMUM_TOLERADOS
+        )
+        if outros:
+            detalhe = f"experiência {i}: períodos em comum com {outros} das seguintes"
+            motivos.append(Motivo("PERIODO_SOBREPOSTO", ESTAGIO, INFO, detalhe))
+    return motivos
+
+
+def _inicio_implausivel(experiencias: list[dict], atual: int) -> list[Motivo]:
+    limite = atual - ANOS_ATE_A_PRIMEIRA_EXPERIENCIA * 12
+    return [
+        Motivo("INICIO_IMPLAUSIVEL", ESTAGIO, RESSALVA, f"experiência {i}: início")
+        for i, exp in enumerate(experiencias, start=1)
+        if exp["inicio"] and _meses(exp["inicio"]) < limite
+    ]
 
 
 def ancoragem(registro: dict, texto_visivel: str) -> list[Motivo]:
@@ -74,9 +107,9 @@ def ancoragem(registro: dict, texto_visivel: str) -> list[Motivo]:
     """
     base = _normalizar(texto_visivel)
     return [
-        Motivo("VALOR_NAO_ANCORADO", ESTAGIO, RESSALVA, onde)
-        for onde, valor in _valores_de_texto(registro)
-        if _normalizar(valor) not in base
+        Motivo("VALOR_NAO_ANCORADO", ESTAGIO, RESSALVA, campo.nome)
+        for campo in campos_de_texto(registro)
+        if _normalizar(campo.valor) not in base
     ]
 
 

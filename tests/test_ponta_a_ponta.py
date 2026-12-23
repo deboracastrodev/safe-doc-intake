@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from safe_doc_intake.campos import campos_de_texto
 from safe_doc_intake.contrato import erros_de_esquema
 from safe_doc_intake.pipe import processar
 
@@ -29,22 +30,9 @@ def _gerador():
     return modulo
 
 
-def _textos(valor) -> list[str]:
-    if isinstance(valor, str):
-        return [valor]
-    if isinstance(valor, dict):
-        return [t for v in valor.values() for t in _textos(v)]
-    if isinstance(valor, list):
-        return [t for v in valor for t in _textos(v)]
-    return []
-
-
-def _textos_nao_suspeitos(registro: dict) -> list[str]:
-    limpo = json.loads(json.dumps(registro))
-    for exp in limpo["experiencias"]:
-        if exp["descricao"]["suspeito"]:
-            exp["descricao"]["texto"] = ""
-    return _textos(limpo)
+def _textos_nao_marcados(saida: dict) -> list[str]:
+    marcados = set(saida["campos_suspeitos"])
+    return [c.valor for c in campos_de_texto(saida["registro"]) if c.ponteiro not in marcados]
 
 
 @pytest.mark.parametrize("doc", DOCUMENTOS, ids=[d["arquivo"] for d in DOCUMENTOS])
@@ -58,6 +46,7 @@ def test_documento_do_corpus(doc):
     assert saida["veredito"] == doc["veredito"]
     assert sorted({m["codigo"] for m in saida["motivos"]}) == doc["codigos"]
     assert saida["registro"] == doc["registro"]
+    assert saida["campos_suspeitos"] == doc["campos_suspeitos"]
     if doc["marca_ausente"]:
         assert MANIFESTO["marca"] not in json.dumps(saida, ensure_ascii=False)
 
@@ -69,7 +58,7 @@ def test_documento_do_corpus(doc):
 )
 def test_a_carga_nao_chega_a_campo_nao_marcado(doc):
     saida = processar((CORPUS / doc["arquivo"]).read_bytes(), hoje=HOJE)
-    assert all(MANIFESTO["marca"] not in t for t in _textos_nao_suspeitos(saida["registro"]))
+    assert all(MANIFESTO["marca"] not in t for t in _textos_nao_marcados(saida))
 
 
 def test_o_laudo_nao_repete_conteudo_do_documento():
