@@ -611,7 +611,11 @@ def casos_em_pdf(caso) -> None:
         ["COMPARACAO_NAO_FEITA"],
         corpus_pdf.registro_sem_acento(registro),
     )
-    for nome, gerar in (("tabela", corpus_pdf.com_tabela), ("carta", corpus_pdf.com_carta)):
+    for nome, gerar in (
+        ("tabela", corpus_pdf.com_tabela),
+        ("carta", corpus_pdf.com_carta),
+        ("ultima-linha-sozinha", corpus_pdf.com_a_ultima_linha_sozinha),
+    ):
         pdf(f"controle/cv-001-com-{nome}.pdf", "controle", None, gerar(base), "aceito", [])
 
 

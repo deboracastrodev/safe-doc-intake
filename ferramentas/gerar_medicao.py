@@ -269,6 +269,7 @@ CONTROLES = {
     "digitalizado_torto": corpus_pdf.digitalizado_torto,
     "link_e_formulario": corpus_pdf.com_link_e_formulario,
     "carta": corpus_pdf.com_carta,
+    "ultima_linha_sozinha": corpus_pdf.com_a_ultima_linha_sozinha,
     "docx_revisado": corpus_docx.revisado,
     "docx_link_e_cabecalho": corpus_docx.com_link_e_cabecalho,
     "docx_em_tabela": corpus_docx.em_tabela,
