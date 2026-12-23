@@ -18,7 +18,7 @@ from PIL.PngImagePlugin import PngInfo
 from safe_doc_conversor import Rejeitado, conversao, descompressao
 from safe_doc_conversor.__main__ import main
 from safe_doc_conversor.inventario import inventariar, textos_fora_da_camada
-from safe_doc_conversor.reconhecedor import juntar_linhas
+from safe_doc_conversor.leitura import MAXIMO_DE_CAIXAS, Caixa, endireitar, linhas_em_ordem
 
 CORPUS = Path(__file__).parent.parent.parent / "corpus"
 MARCA = "MARCA-7F3A"
@@ -168,19 +168,77 @@ def test_as_duas_visoes_ficam_separadas():
     assert "Email: ana.souza@exemplo.test" in pagina["visto"]
 
 
+def _ler(caixas: list[tuple], textos: list[str]) -> list[str]:
+    return linhas_em_ordem([Caixa(*caixa) for caixa in caixas], textos)
+
+
 def test_caixas_da_mesma_linha_se_juntam_e_colunas_nao():
     caixas = [(100, 10, 200, 30), (0, 11, 90, 31), (400, 10, 500, 30), (0, 50, 90, 70)]
     textos = ["Fictícia", "Pessoa", "outra coluna", "linha de baixo"]
-    assert juntar_linhas(caixas, textos) == ["Pessoa Fictícia", "outra coluna", "linha de baixo"]
+    assert _ler(caixas, textos) == ["Pessoa Fictícia", "outra coluna", "linha de baixo"]
 
 
 def test_texto_girado_na_margem_nao_gruda_na_linha():
     caixas = [(540, 10, 560, 600), (0, 50, 200, 70), (0, 100, 8, 120)]
-    assert juntar_linhas(caixas, ["CURRICULUM VITAE", "Email: a@b.test", "1"]) == [
+    assert _ler(caixas, ["CURRICULUM VITAE", "Email: a@b.test", "1"]) == [
         "Email: a@b.test",
         "1",
         "CURRICULUM VITAE",
     ]
+
+
+def _bloco(nome: str, x: float, y: float, linhas: int, passo: float, largura: float = 150) -> dict:
+    """Uma coluna de texto: o nome de cada linha e a caixa dela."""
+    return {
+        f"{nome}{i}": (x, y + i * passo, x + largura, y + i * passo + 12) for i in range(linhas)
+    }
+
+
+def _pares(rotulos: dict, valores: dict) -> list[str]:
+    return [nome for par in zip(rotulos, valores, strict=True) for nome in par]
+
+
+CABECALHO = _bloco("c", 50, 20, 1, 20, largura=450)
+RODAPE = _bloco("r", 50, 300, 1, 20, largura=450)
+ESQUERDA = _bloco("e", 50, 60, 9, 20)
+DIREITA = _bloco("d", 300, 57, 11, 16)
+TERCEIRA = _bloco("t", 520, 63, 9, 18)
+ROTULOS = _bloco("e", 50, 60, 6, 20, largura=60)
+VALORES = _bloco("d", 300, 60, 6, 20)
+DATAS = _bloco("d", 450, 60, 3, 60, largura=60)
+
+
+@pytest.mark.parametrize(
+    ("partes", "ordem"),
+    [
+        ((ESQUERDA, DIREITA), [*ESQUERDA, *DIREITA]),
+        ((ESQUERDA, DIREITA, TERCEIRA), [*ESQUERDA, *DIREITA, *TERCEIRA]),
+        (
+            (CABECALHO, ESQUERDA, DIREITA, RODAPE),
+            [*CABECALHO, *ESQUERDA, *DIREITA, *RODAPE],
+        ),
+        ((ROTULOS, VALORES), _pares(ROTULOS, VALORES)),
+        (
+            (ESQUERDA, DATAS),
+            ["e0", "d0", "e1", "e2", "e3", "d1", "e4", "e5", "e6", "d2", "e7", "e8"],
+        ),
+    ],
+    ids=["duas colunas", "três", "cabeçalho e rodapé", "tabela de rótulos", "data à direita"],
+)
+@pytest.mark.parametrize("graus", [0, 3, -3])
+def test_ordem_de_leitura(partes, ordem, graus):
+    caixas = {nome: caixa for parte in partes for nome, caixa in parte.items()}
+    cantos = numpy.array([[(e, t), (d, t), (d, b), (e, b)] for e, t, d, b in caixas.values()])
+    seno, cosseno = numpy.sin(numpy.radians(graus)), numpy.cos(numpy.radians(graus))
+    tortos = cantos @ numpy.array([[cosseno, seno], [-seno, cosseno]])
+    assert linhas_em_ordem(endireitar(tortos), list(caixas)) == ordem
+
+
+def test_pagina_com_caixas_demais_nao_procura_colunas():
+    muitas = _bloco("e", 50, 0, MAXIMO_DE_CAIXAS, 20) | DIREITA
+    lidas = _ler(list(muitas.values()), list(muitas))
+    assert sorted(lidas) == sorted(muitas)
+    assert lidas.index("d0") < lidas.index("e9")
 
 
 def _cinza_de_16_bits(pasta: Path, fundo: int, letra: int) -> Path:

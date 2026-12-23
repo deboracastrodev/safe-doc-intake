@@ -60,7 +60,7 @@ São páginas fáceis e poucas. A sondagem elimina o `por`; ela não prova que o
 
 - **As CVEs do PDFium não aparecem na auditoria de dependências**, porque o OSV não as liga ao pacote pypdfium2. É preciso acompanhar pelo NVD e subir de versão com regularidade.
 - **Texto e render saem do mesmo motor.** Um desvio que o PDFium não expõe não aparece na comparação. O resultado publicado declara esse limite.
-- **A comparação não pode depender da ordem de leitura.** Em duas colunas, PDFium e RapidOCR intercalaram as linhas na sondagem. Isso também é risco de acurácia.
+- **A comparação não pode depender da ordem de leitura.** Em duas colunas, PDFium e RapidOCR intercalaram as linhas na sondagem. Isso também é risco de acurácia, tratado depois na [0007](0007-dependencias-e-construcao-do-conversor.md).
 - **Texto invisível nem sempre é ataque.** PDF digitalizado costuma trazer uma camada invisível legítima. Divergência é sinal, e não prova de intenção.
 - A regra 9 do `CLAUDE.md` pede versão fixada e licença conferida quando a dependência entrar. As versões vistas aqui foram pypdfium2 5.16.0, pikepdf 10.18.5 e RapidOCR 3.10.1. O resultado da conferência, com duas bibliotecas LGPL embutidas, está no [0007](0007-dependencias-e-construcao-do-conversor.md).
 
