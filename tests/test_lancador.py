@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -132,6 +133,27 @@ def test_sem_pasta_temporaria(docker, monkeypatch):
     docker("exit 0")
     monkeypatch.setattr(lancador.tempfile, "tempdir", "/pasta/que/nao/existe")
     assert _motivo()[0] == "CONVERSOR_INDISPONIVEL"
+
+
+def test_sinal_que_nao_interrompe_a_leitura_tambem_e_atendido(docker):
+    """Entregue a outra linha de execução, o sinal fica pendente e a leitura não percebe."""
+    chamadas = docker("exec sleep 8")
+
+    def sinalizar():
+        while not chamadas():
+            time.sleep(0.01)
+        signal.pthread_kill(threading.get_ident(), signal.SIGINT)
+
+    threading.Thread(target=sinalizar).start()
+    antes = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+    inicio = time.monotonic()
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            _motivo()
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, antes)
+    assert time.monotonic() - inicio < 5
+    assert [c.split()[0] for c in chamadas()] == ["run", "rm"]
 
 
 @pytest.mark.parametrize("sinal", [signal.SIGINT, signal.SIGTERM])
