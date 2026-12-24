@@ -1,7 +1,8 @@
 """Estágio 1: conversão. Devolve as duas visões do documento e o inventário.
 
-Texto puro é só decodificado, aqui mesmo. Os outros tipos vão para contêineres isolados, e a saída
-deles é conferida antes do uso: quem controla o arquivo pode ter tomado o conversor.
+Texto puro é só decodificado, aqui mesmo, e perde a linha que a tela pode mostrar em outra
+ordem. Os outros tipos vão para contêineres isolados, e a saída deles é conferida antes do uso: quem
+controla o arquivo pode ter tomado o conversor.
 """
 
 from __future__ import annotations
@@ -16,6 +17,9 @@ from types import MappingProxyType
 from typing import Protocol
 
 from jsonschema import Draft202012Validator
+
+from . import direcao
+from .saneamento import MAXIMO_DE_CARACTERES
 
 ATIVOS = ("script", "anexo", "acao")
 """Itens que fazem algo ou carregam outro arquivo. A presença deles é ressalva."""
@@ -61,6 +65,9 @@ class Convertido:
     versao: str | None = None
     """Versões do conversor e do que ele usa. Nulo quando ele não rodou."""
 
+    linhas_de_ordem_incerta: int = 0
+    """Só em texto puro: as que a tela pode mostrar em outra ordem, e que faltam no visível."""
+
 
 class Conversor(Protocol):
     def converter(self, tipo: str, dados: bytes) -> Convertido: ...
@@ -68,7 +75,11 @@ class Conversor(Protocol):
 
 def de_texto(dados: bytes) -> Convertido:
     texto = dados.decode("utf-8-sig")  # a marca de ordem no início é do editor, não do texto
-    return Convertido(paginas=(Pagina(declarado=texto, visivel=texto),))
+    if len(texto) > MAXIMO_DE_CARACTERES:
+        # O estágio 2 rejeita, e não vale gastar tempo com o texto
+        return Convertido(paginas=(Pagina(declarado=texto, visivel=texto),))
+    visivel, incertas = direcao.separar(texto)
+    return Convertido(paginas=(Pagina(texto, visivel),), linhas_de_ordem_incerta=incertas)
 
 
 @cache

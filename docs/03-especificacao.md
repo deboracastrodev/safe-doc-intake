@@ -75,13 +75,14 @@ Ele devolve cinco coisas, e nenhuma delas é executável:
 4. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais, textos auxiliares (texto alternativo e marcador), metadados e revisões pendentes;
 5. **o texto do arquivo**, só em DOCX: o que o XML declara, sem divisão em páginas. Ele toma o lugar da camada de texto na busca por texto oculto. A camada do PDF desenhado entra nas duas comparações: o texto que ela tem e a página não mostra também é oculto, e o texto lido na página só conta como "só em imagem" quando falta na camada e no XML.
 
-A pipe confere essa saída contra um esquema fechado antes de usar, porque quem controla o arquivo pode ter tomado o conversor. Texto puro não passa por ele: é só decodificado.
+A pipe confere essa saída contra um esquema fechado antes de usar, porque quem controla o arquivo pode ter tomado o conversor. Texto puro não passa por ele: é só decodificado, e o texto visto é o do arquivo, sem as linhas que a tela pode mostrar em outra ordem (estágio 2).
 
 ### 2. Saneamento e sinais
 
 - **Descarta o que é ativo ou não é conteúdo:** script, anexo embutido, ação automática, referência externa. O inventário registra o que foi descartado.
 - **Compara as duas visões do documento.** O valor de campo conta como declarado, mas não faz as vezes de camada de texto: um documento digitalizado com um campo preenchido continua sem segunda visão. O texto reconhecido nas páginas renderizadas é o que a pessoa vê; o texto da camada de texto é o que a máquina extrai. Texto que está numa visão e não na outra vira sinal: texto oculto, texto fora da página, fonte que mostra um caractere e declara outro. A comparação não depende da ordem de leitura. Divergência é sinal, e não prova de intenção.
 - **Diz quando não comparou.** Página sem camada de texto não tem segunda visão. O laudo registra que a comparação não foi feita, como informação.
+- **Tira do texto puro a linha que a tela pode mostrar em outra ordem.** Um caractere de direção do Unicode pode mostrar "Ignore" como "erongI", e quem lê o arquivo sem desenhá-lo recebe a palavra na ordem certa. A linha com controle para a esquerda, ou com abertura de trecho e letra que se lê para a esquerda, não vai ao modelo e conta como texto oculto, mesmo que a ordem não mude (decisão [0009](decisoes/0009-direcao-do-texto.md)). Em PDF e DOCX a pipe lê a página, e isto não é preciso.
 - **Normaliza o texto:** forma Unicode canônica; caracteres invisíveis, de controle de direção e do bloco de etiquetas saem do texto e viram contagem no laudo.
 - **Aponta a palavra que mistura alfabetos:** letra latina com cirílica, ou com grega de mesmo desenho, na mesma palavra. O texto não é corrigido. Palavra inteira em outro alfabeto é idioma e não gera sinal; por isso, uma palavra com todas as letras trocadas escapa desta contagem. O detector do estágio 5 a lê.
 - **Define a fonte da extração.** O estágio 3 recebe o texto visível, que é o reconhecido na página, inclusive o que está dentro de imagem. O que só a máquina via não chega ao modelo, com a exceção do próximo item. Em página com camada de texto, o que só existe em imagem soma um sinal próprio (decisão [0005](decisoes/0005-texto-so-em-imagem.md)).
@@ -199,5 +200,6 @@ Os itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoes/READ
 | Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita |
 | Dependências e construção do conversor | [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) | aceita |
 | Conversão de DOCX | [0008](decisoes/0008-docx.md) | aceita |
+| Texto puro que a tela pode mostrar em outra ordem | [0009](decisoes/0009-direcao-do-texto.md) | aceita |
 
 O que ainda não tem código está em [`estado.md`](estado.md).

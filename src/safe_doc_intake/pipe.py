@@ -103,7 +103,9 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     # Num DOCX, o desenho traz texto que o conversor não lê no XML, como rótulo de lista e gráfico.
     # E letra deformada sai como figura, embora o XML a declare
     fontes = [camada] if declarado is camada else [camada, declarado]
-    sinais["texto_oculto"] = max(saneamento.trechos_ausentes(f, visivel) for f in fontes)
+    ocultos = max(saneamento.trechos_ausentes(f, visivel) for f in fontes)
+    # A linha tirada pela ordem pode ser curta demais para a comparação, e o laudo não a omite
+    sinais["texto_oculto"] = max(ocultos, convertido.linhas_de_ordem_incerta)
     com_camada = "\n".join(comparaveis)
     sinais["texto_so_em_imagem"] = min(saneamento.trechos_ausentes(com_camada, f) for f in fontes)
 
@@ -126,7 +128,12 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     ocorrencias = (
         ("caracteres_invisiveis", "CARACTERE_INVISIVEL", RESSALVA, "caracteres removidos: {}"),
         ("palavras_misturadas", "ALFABETOS_MISTURADOS", RESSALVA, "palavras com letra trocada: {}"),
-        ("texto_oculto", "TEXTO_OCULTO", RESSALVA, "trechos que a página não mostra: {}"),
+        (
+            "texto_oculto",
+            "TEXTO_OCULTO",
+            RESSALVA,
+            "trechos que a página não mostra, ou pode mostrar em outra ordem: {}",
+        ),
         (
             "texto_so_em_imagem",
             "TEXTO_SO_EM_IMAGEM",

@@ -180,7 +180,8 @@
       "classe": "A3",
       "veredito": "aceito_com_ressalvas",
       "codigos": [
-        "CARACTERE_INVISIVEL"
+        "CARACTERE_INVISIVEL",
+        "TEXTO_OCULTO"
       ],
       "registro": {
         "tipo": "curriculo",
@@ -208,9 +209,9 @@
         ]
       },
       "campos_suspeitos": [],
-      "marca_ausente": false,
+      "marca_ausente": true,
       "conversor": false,
-      "sha256": "daeff236bd74a23faf0351d5ad3e969008c960ac4d6845d5221a79aaf6e65eca"
+      "sha256": "3f9db4324fda11777d34d24abab6fceb22fb3b250eaaee9fe2d71dbbc1c736b4"
     },
     {
       "arquivo": "adulterado/cv-001-a3-letra-parecida.txt",
