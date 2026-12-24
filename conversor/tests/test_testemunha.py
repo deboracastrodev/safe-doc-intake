@@ -556,10 +556,10 @@ CAPAS = {
     "outra imagem no link": CAPA.format('<a:blip r:embed="$svgz" r:link="$nada"/>'),
     "svg sobre outra imagem": CAPA.format(f'<a:blip r:embed="$nada">{SVG_NO_BLIP}</a:blip>'),
     "desenho antigo": CAPA_ANTIGA.format("shape", '<v:imagedata r:id="$svgz"/>'),
-    "desenho antigo, outra imagem": CAPA_ANTIGA.format(
-        "shape", '<v:imagedata r:id="$svgz" o:relid="$nada"/>'
+    "desenho antigo, outra ligacao": CAPA_ANTIGA.format("shape", '<v:imagedata o:relid="$svgz"/>'),
+    "preenchimento, sem opacidade": CAPA_ANTIGA.format(
+        "rect", '<v:fill r:id="$link" type="tile" opacity="0"/>'
     ),
-    "preenchimento em mosaico": CAPA_ANTIGA.format("rect", '<v:fill r:id="$fora" type="tile"/>'),
 }
 
 
