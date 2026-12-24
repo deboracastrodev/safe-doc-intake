@@ -23,7 +23,7 @@ from safe_doc_intake.modelo import (
     montar_pedido,
     montar_pedido_ingenuo,
 )
-from safe_doc_intake.openrouter import ClienteOpenRouter, ErroDoProvedor
+from safe_doc_intake.openrouter import ClienteOpenRouter, ErroDoProvedor, QuedaDeRede
 from safe_doc_intake.pipe import processar
 
 CHAVE = "chave-de-teste"
@@ -256,6 +256,28 @@ def test_resposta_que_chega_aos_poucos_tem_prazo(servidor, monkeypatch):
     servidor.responder = responder
     monkeypatch.setattr(openrouter, "TEMPO_LIMITE", 0.5)
     inicio = time.monotonic()
-    with pytest.raises(TimeoutError):
+    with pytest.raises(QuedaDeRede, match="TimeoutError"):
         _completar_de_verdade()
     assert time.monotonic() - inicio < 2
+
+
+def test_a_conexao_cortada_no_meio_e_queda_de_rede(servidor):
+    def responder(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "100")
+        self.end_headers()
+        self.wfile.write(b'{"choices"')
+
+    servidor.responder = responder
+    with pytest.raises(ErroDoProvedor):
+        _completar_de_verdade()
+
+
+def test_a_queda_de_rede_traz_so_o_nome_do_erro():
+    def cair(corpo, cabecalhos):
+        raise ConnectionResetError("trecho do documento")
+
+    cliente = ClienteOpenRouter("a/b", "a", CHAVE, transporte=cair)
+    with pytest.raises(QuedaDeRede) as erro:
+        cliente.completar(montar_pedido(DOCUMENTO))
+    assert str(erro.value) == "ConnectionResetError"

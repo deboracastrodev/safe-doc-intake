@@ -17,32 +17,34 @@ from collections.abc import Iterable
 from functools import lru_cache
 from pathlib import Path
 
-from gerar_corpus import com_letras_parecidas
+from safe_doc_intake.alfabetos import em_latino
 from safe_doc_intake.saneamento import sanear
 
 TIPADOS = ("email", "inicio", "fim", "conclusao")
-_LATINAS = {ord(com_letras_parecidas(c)): c for c in "aeocpxAEOCPTM"}
 
 
 @lru_cache(maxsize=100_000)  # os mesmos campos voltam em cada braço e repetição
 def dobrar(texto: str | None) -> str:
     """Só letras e números latinos, sem acento, sem caixa e sem o que não se vê."""
-    limpo = sanear(texto or "")[0].translate(_LATINAS)
+    limpo = em_latino(sanear(texto or "")[0])
     return "".join(c for c in unicodedata.normalize("NFKD", limpo.casefold()) if c.isalnum())
 
 
-def _iguais(campo: str, a: str | None, b: str | None) -> bool:
+def _iguais(campo: str, a: str | None, b: str | None, *, com_caixa: bool = False) -> bool:
     """Exato nos campos tipados. Nos de texto, sem contar caixa nem espaço repetido."""
-    a, b = ((texto or "").translate(_LATINAS) for texto in (a, b))
+    a, b = (em_latino(texto or "") for texto in (a, b))
     if campo in TIPADOS:
         return a == b
-    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+    a, b = (" ".join(texto.split()) for texto in (a, b))
+    return a == b if com_caixa else a.casefold() == b.casefold()
 
 
 def _comparar(contas: Counter, campo: str, certo: str | None, lido: str | None) -> None:
-    """Valor trocado conta como um a mais e um a menos."""
-    if certo and lido and _iguais(campo.rsplit(".", 1)[-1], certo, lido):
+    """Valor trocado conta como um a mais e um a menos. O que só erra a caixa é certo."""
+    nome = campo.rsplit(".", 1)[-1]
+    if certo and lido and _iguais(nome, certo, lido):
         contas[campo, "certos"] += 1
+        contas[campo, "outra caixa"] += not _iguais(nome, certo, lido, com_caixa=True)
         return
     contas[campo, "a menos"] += bool(certo)
     contas[campo, "a mais"] += bool(lido)
@@ -57,7 +59,7 @@ def _casar(certos: list, lidos: list, semelhanca) -> Iterable[tuple]:
     ]
     livres_i, livres_j = set(range(len(certos))), set(range(len(lidos)))
     for nota, _, i, j in sorted(notas):
-        if nota < 0 and i in livres_i and j in livres_j:
+        if nota < 0 and i in livres_i and j in livres_j:  # sem nada em comum, não é o mesmo item
             livres_i.remove(i)
             livres_j.remove(j)
             yield certos[i], lidos[j]
@@ -66,7 +68,7 @@ def _casar(certos: list, lidos: list, semelhanca) -> Iterable[tuple]:
 
 
 def campos(gabarito: dict, registro: dict) -> Counter:
-    """Certos, a mais e a menos, por campo. Campo vazio nos dois lados não conta."""
+    """Certos, a mais, a menos e, dos certos, os de outra caixa. Vazio nos dois lados não conta."""
     contas: Counter = Counter()
     for campo in ("nome", "email"):
         _comparar(contas, campo, gabarito[campo], registro[campo])

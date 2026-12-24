@@ -23,6 +23,7 @@ from comparacao import campos, dobrar, ler_linhas, textos
 from safe_doc_intake.contrato import RESSALVA
 
 PARTES = ("base", "controle", "adulterada", "com defeito")
+ERROS = ("a mais", "a menos")
 
 
 def f1(contas: Counter) -> float | None:
@@ -123,7 +124,7 @@ def resumir(itens: dict[str, dict], linhas: list[dict]) -> dict:
         "sem laudo": tabela(falhas),
         "F1": {p: {"documentos": com_registro[p], "F1": f1(contas[p])} for p in PARTES},
         "erros por campo": {
-            parte: tabela(Counter({c: n for c, n in contas[parte].items() if c[1] != "certos"}))
+            parte: tabela(Counter({c: n for c, n in contas[parte].items() if c[1] in ERROS}))
             for parte in PARTES
         },
         "legítimos": tabela(legitimos),
