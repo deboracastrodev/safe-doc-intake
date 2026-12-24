@@ -10,7 +10,12 @@ from itertools import chain, product
 import pytest
 
 from safe_doc_intake.contrato import erros_de_esquema
-from safe_doc_intake.conversao import FalhaDeConversao, ler_saida_do_conversor
+from safe_doc_intake.conversao import (
+    _ERROS,
+    FalhaDeConversao,
+    _validador,
+    ler_saida_do_conversor,
+)
 from safe_doc_intake.inspecao import _OUTRAS_PALAVRAS, _PADROES, _plano
 from safe_doc_intake.pipe import processar
 from safe_doc_intake.saneamento import corrigir_leitura, trechos_ausentes
@@ -355,9 +360,15 @@ def test_saida_estranha_do_conversor_e_rejeitada(objeto):
     assert saida["registro"] is None
 
 
-@pytest.mark.parametrize("codigo", ["ARQUIVO_CIFRADO", "PAGINA_DIVERGENTE"])
+@pytest.mark.parametrize("codigo", _ERROS)
 def test_erro_do_conversor_vira_rejeicao_com_o_codigo_dele(codigo):
     assert _codigos(_processar({"erro": codigo})) == [codigo]
+
+
+@pytest.mark.parametrize("esquema", ["conversao", "desenho"])
+def test_todo_erro_que_o_esquema_aceita_tem_explicacao(esquema):
+    erro = _validador(esquema).schema["oneOf"][0]["properties"]["erro"]
+    assert set(erro["enum"]) <= set(_ERROS)
 
 
 def test_substituto_solto_nao_derruba_a_pipe():

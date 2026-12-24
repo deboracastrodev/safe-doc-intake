@@ -52,7 +52,7 @@ O DOCX deixou de ser rejeitado. O LibreOffice desenha a página numa terceira im
 
 A fonte embutida em DOCX podia esconder uma instrução sem nenhum aviso, porque o LibreOffice a ignorava em silêncio. Desde 24/12/2026 ela vai ao desenho regravada, com nome e estilo que a pipe escreve, e conta como item não lido. A que não se confere sai como anexo. O que continua de fora está na [0008](decisoes/0008-docx.md#o-que-ela-não-vê).
 
-O campo calculado do DOCX, como o número da página, guarda um resultado que o editor refaz e ninguém vê. Uma instrução gravada ali chegava ao modelo com o laudo `aceito`. Desde 24/12/2026 o campo vai inteiro ao desenho, e o que a página não mostra sai como `TEXTO_OCULTO` ([0008](decisoes/0008-docx.md)). A primeira tentativa guardava uma tabela com o destino de cada campo, e a revisão mostrou que ela errava com um campo dentro de outro.
+O campo calculado do DOCX, como o número da página, guarda um resultado que o editor refaz e ninguém vê. Uma instrução gravada ali chegava ao modelo com o laudo `aceito`. Desde 24/12/2026 o campo vai inteiro ao desenho, e o que a página não mostra sai como `TEXTO_OCULTO` ([0008](decisoes/0008-docx.md)). Duas versões caíram antes, nas revisões adversárias: a que punha o gravado na página e a que tinha uma tabela com o destino de cada campo.
 
 Tirar ou trocar um pedaço do DOCX também podia pôr na página um texto que o arquivo escondia. Agora o desenhista faz duas páginas, a do documento pronto e a do original, e o arquivo é rejeitado quando a primeira mostra um trecho que a segunda não mostra. Nos 13.492 documentos de ataque que as revisões usaram, isso pegou os 211 casos. Nos 2.163 honestos desenhados, rejeitou 4 ([0008](decisoes/0008-docx.md#como-foi-conferida)).
 
