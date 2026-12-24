@@ -123,7 +123,7 @@ _COMPILADOS = [re.compile(p) for p in _PADROES]
 def _plano(texto: str) -> str:
     """Sem acento, sem caixa e com um espaço só, porque a frase pode quebrar de linha na página.
 
-    Na palavra que mistura alfabetos, a letra parecida vira a latina.
+    A letra parecida de outro alfabeto vira a latina.
     """
     sem_acento = unicodedata.normalize("NFKD", em_latino(" ".join(texto.split())))
     return "".join(c for c in sem_acento if not unicodedata.combining(c)).casefold()
