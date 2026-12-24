@@ -1,6 +1,6 @@
 """Estágio 1: conversão. Devolve as duas visões do documento e o inventário.
 
-Texto puro é só decodificado, aqui mesmo, e a segunda visão dele é o que se lê na ordem do arquivo.
+Texto puro é só decodificado, aqui mesmo, e a segunda visão dele é a ordem em que a tela o mostra.
 Os outros tipos vão para contêineres isolados, e a saída deles é conferida antes do uso: quem
 controla o arquivo pode ter tomado o conversor.
 """

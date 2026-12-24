@@ -65,7 +65,9 @@ def _conferir_tamanho(textos: list[str]) -> None:
         raise _TextoExcedido
 
 
-def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[Motivo]]:
+def _sanear(
+    convertido: Convertido, sinais: dict[str, int], *, pode_ter_imagem: bool
+) -> tuple[str, list[Motivo]]:
     """Estágio 2. Preenche os sinais e devolve o texto visível com os motivos."""
     paginas = convertido.paginas
     do_arquivo = convertido.texto_do_arquivo
@@ -104,8 +106,11 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     # E letra deformada sai como figura, embora o XML a declare
     fontes = [camada] if declarado is camada else [camada, declarado]
     sinais["texto_oculto"] = max(saneamento.trechos_ausentes(f, visivel) for f in fontes)
-    com_camada = "\n".join(comparaveis)
-    sinais["texto_so_em_imagem"] = min(saneamento.trechos_ausentes(com_camada, f) for f in fontes)
+    if pode_ter_imagem:
+        com_camada = "\n".join(comparaveis)
+        sinais["texto_so_em_imagem"] = min(
+            saneamento.trechos_ausentes(com_camada, f) for f in fontes
+        )
 
     # As comparações usam a leitura como veio. Só o que vai ao extrator é corrigido, e só pela
     # camada pintada na página: a da digitalização é a leitura de outro programa
@@ -210,7 +215,8 @@ def processar(
 
     # 2. Saneamento e sinais
     try:
-        visivel, encontrados = _sanear(convertido, sinais)
+        eh_texto = documento["tipo"] == "texto"
+        visivel, encontrados = _sanear(convertido, sinais, pode_ter_imagem=not eh_texto)
     except _TextoExcedido:
         limite = f"limite de {saneamento.MAXIMO_DE_CARACTERES} caracteres"
         return rejeitar("TEXTO_EXCEDIDO", 2, limite)

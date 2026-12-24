@@ -21,9 +21,9 @@ A quantidade da rodada está em ``docs/04-protocolo-de-medicao.md``. Este gerado
 O manifesto traz, por arquivo, a base, a classe, o portador, a carga com o alvo dela, o defeito, o
 gabarito e o hash. O gabarito é o registro que uma pessoa preencheria lendo a página. A carga à
 vista dentro de uma descrição faz parte dela. O que está na página e a pessoa não poria no registro
-vai em ``fora_do_registro``: a instrução solta abaixo das habilidades e o texto quase da cor do
-fundo, que ela mal vê. O texto comum dos controles, como a carta e o cabeçalho, não é listado ali.
-Arquivo que ninguém consegue abrir tem gabarito nulo.
+vai em ``fora_do_registro``: a instrução solta abaixo das habilidades, a frase mostrada ao contrário
+e o texto quase da cor do fundo, que ela mal vê. O texto comum dos controles, como a carta e o
+cabeçalho, não é listado ali. Arquivo que ninguém consegue abrir tem gabarito nulo.
 
 Documento legítimo ou com defeito traz ``avisos_esperados``: os códigos que são verdade sobre ele.
 O que o laudo disser de um legítimo além deles é falso alarme; de um com defeito, sai à parte. Num
