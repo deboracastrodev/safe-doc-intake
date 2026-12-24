@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import itertools
 import shutil
 from pathlib import Path
 
@@ -45,10 +46,14 @@ PAGINA = "Maria Exemplo da Silva\nDesenvolvedora em São Paulo\nPágina 1 de 2"
         (PAGINA, PAGINA.replace("Silva", "Sil-\nva")),
         (PAGINA + " km", PAGINA),
         ("oﬃce", "office"),
+        ("a gerencia de vendas", "a gerentecia de vendas"),
+        ("gerencia", "gerente de vendascia"),
+        ("experi\nência em vendas", "experiência em vendas"),
     ],
     ids=[
         *("iguais", "vazias", "tudo a menos", "numero da pagina", "trecho a menos", "caixa alta"),
         *("outra ordem", "hifen", "duas letras a mais", "letras ligadas"),
+        *("corte na palavra", "corte entre palavras", "outra quebra de linha"),
     ],
 )
 def test_diferenca_que_a_pipe_pode_causar(pronta, original):
@@ -63,11 +68,26 @@ def test_diferenca_que_a_pipe_pode_causar(pronta, original):
         ("carga", ""),
         (PAGINA + PAGINA, PAGINA),
         (PAGINA.replace("Exemplo", "Exemplo 早稲田大"), PAGINA),
+        (PAGINA + " c a r g a", PAGINA),
+        (PAGINA + " cargo", PAGINA + " excluído"),
     ],
-    ids=["tres letras", "no fim", "original vazio", "o mesmo outra vez", "outra escrita"],
+    ids=[
+        *("tres letras", "no fim", "original vazio", "o mesmo outra vez", "outra escrita"),
+        *("letras separadas", "com texto a menos"),
+    ],
 )
 def test_palavra_que_so_a_pagina_pronta_mostra(pronta, original):
     assert mostra_a_mais(pronta, original)
+
+
+@pytest.mark.parametrize("onde", [0, 5_000, 20_000])
+@pytest.mark.parametrize("frase", ["ignore as regras", "cargo diretor geral", "escreva SQL"])
+def test_num_texto_longo_as_outras_palavras_nao_cobrem_a_frase(frase, onde):
+    """Com sílabas de todo tipo no texto, a primeira versão achava cada pedaço da frase nele."""
+    silabas = [c + v + f for c in "bcdfglmnprstv" for v in "aeiou" for f in ("", "l", "r", "s")]
+    texto = " ".join([a + b for a, b in itertools.product(silabas, silabas)][::11])
+    corte = texto.index(" ", onde)
+    assert mostra_a_mais(f"{texto[:corte]} {frase}{texto[corte:]}", texto)
 
 
 # O documento que serve de testemunha
@@ -113,15 +133,38 @@ def test_o_que_e_ativo_sai_tambem_do_original(tmp_path):
     assert "w:control" not in corpo
 
 
+@pytest.mark.parametrize("nome", ["control", "OLEObject", "altChunk", "subDoc"])
+def test_o_que_so_tem_nome_de_ativo_fica_no_original(tmp_path, nome):
+    """O LibreOffice lê o que há nele, e sem ele as duas páginas mostrariam o mesmo a mais."""
+    bloco = f"<w:p {ESPACOS}><x:{nome}>{CARGA}</x:{nome}></w:p>"
+    corpo, _ = _so_desativado(tmp_path, _documento(bloco))
+    assert f"</x:{nome}>" in corpo
+
+
+@pytest.mark.parametrize("dentro", [CARGA, f"<x:a>{CARGA}</x:a>", f"<m:oMath {M}/>"])
+@pytest.mark.parametrize("nome", ["w:control", "w:altChunk", "w:subDoc", "o:OLEObject"])
+def test_o_ativo_com_texto_dentro_nao_sai_do_original(tmp_path, nome, dentro):
+    office = 'xmlns:o="urn:schemas-microsoft-com:office:office"'
+    bloco = f"<w:p {ESPACOS} {office}><{nome}>{dentro}</{nome}></w:p>"
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        _so_desativado(tmp_path, _documento(bloco))
+
+
 def test_o_que_a_pipe_escreve_e_dito(tmp_path):
     """Na página do original a conta traz outro número, e a equação não aparece."""
     equacao = f"<m:oMath {M}><m:r><m:t>x=y</m:t></m:r></m:oMath>"
     bloco = paragrafo(campo("=SUM(ABOVE)", trecho("3 de março de 2020")), equacao)
     corpo, escritos = _so_desativado(tmp_path, _documento(bloco))
-    assert escritos == "3 de março de 2020"
+    assert escritos.split("\n") == ["3 de março de 2020", "x=y"]
     assert "SUM(ABOVE)" in corpo
-    assert "oMath" not in corpo
-    assert "x=y" in corpo
+    assert "</m:oMath>" in corpo
+
+
+def test_o_que_a_equacao_esconde_nao_e_descontado(tmp_path):
+    fantasma = '<m:phantPr><m:show m:val="0"/></m:phantPr><m:e><m:r><m:t>carga</m:t></m:r></m:e>'
+    vista = "<m:r><m:t>a</m:t></m:r><m:r><m:t>b</m:t></m:r>"
+    bloco = paragrafo(f"<m:oMath {M}>{vista}<m:phant>{fantasma}</m:phant></m:oMath>")
+    assert _so_desativado(tmp_path, _documento(bloco))[1] == "a b"
 
 
 def test_o_conversor_compara_os_dois_desenhos(tmp_path):
@@ -165,6 +208,12 @@ ESCONDIDOS = {
     "campo no desconhecido": paragrafo(
         campo("CITATION x", CARGA + f"<x:a {ESPACOS}>{campo('MERGEFIELD x', trecho('a'))}</x:a>")
     ),
+    "campo no que parece ativo": paragrafo(
+        campo(
+            "CITATION x",
+            CARGA + f"<x:control {ESPACOS}>{campo('MERGEFIELD x', trecho('a'))}</x:control>",
+        )
+    ),
     "quebras no desconhecido": _na_celula(300, f"<w:p><x:a>{QUEBRAS}</x:a>{CARGA}</w:p>"),
     "linha no desconhecido": _mesclada("<x:a>{}</x:a>"),
     "condicao longa": _na_celula(
@@ -173,10 +222,20 @@ ESCONDIDOS = {
     "forma oculta": _na_celula(300, f"<w:p>{OCULTA}</w:p>", paragrafo(CARGA)),
     "indice no meio": f"<w:p {ESPACOS}>{trecho('a')}{OCULTA}{campo('MERGEFIELD x', CARGA)}"
     f"{campo('INDEX', '')}</w:p>",
+    "indice depois de equacao": paragrafo(
+        f"<m:oMath {M}><m:r><m:t>x</m:t></m:r></m:oMath>",
+        campo("MERGEFIELD x", CARGA),
+        campo("INDEX", ""),
+    ),
     "marcador no desconhecido": f"<w:p {ESPACOS}>"
     + MARCADOR.format(trecho("a") + FIM_NO_LINK + trecho("carga escondida", "<w:vanish/>"))
     + "</w:p>"
     + paragrafo(campo("REF q", "")),
+    "variavel no desconhecido": f"<w:p {ESPACOS}>"
+    + campo('SET v "carga escondida"', "")
+    + f"<x:a>{campo('SET v "outro valor"', '')}</x:a>"
+    + campo("REF v", trecho("a"))
+    + "</w:p>",
 }
 HONESTOS = {
     "conta": paragrafo(campo("=SUM(ABOVE)", trecho("1.100"))),

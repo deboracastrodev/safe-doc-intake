@@ -58,29 +58,34 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 
 **DOCX precisa de alguém que desenhe a página.** Isso é trabalho do LibreOffice, o programa com mais falhas conhecidas da pipe, e por isso ele roda numa **terceira imagem, o desenhista**, com o mesmo isolamento. São dois contêineres por documento:
 
-1. O desenhista confere o tamanho descompactado, regrava o pacote na versão final e sem o que é ativo, e devolve só um PDF.
-2. O conversor recebe o DOCX original e o PDF. Lê o texto e o inventário direto do XML, e lê a página no PDF. O texto declarado não passa pelo LibreOffice: se ele for tomado, não consegue falsificar as duas visões.
+1. O desenhista confere o tamanho descompactado, regrava o pacote na versão final e sem o que é ativo, e devolve o PDF dele e o do original.
+2. O conversor recebe o DOCX original e os dois PDFs. Compara as páginas dos dois, lê o texto e o inventário direto do XML, e lê a página no PDF do documento pronto. O texto declarado não passa pelo LibreOffice: se ele for tomado, não consegue falsificar as duas visões.
 
 **Com revisão pendente, vale a versão final:** o excluído sai, o inserido fica, e o laudo avisa com `REVISAO_PENDENTE`, como ressalva, porque quem abre o arquivo pode ver outra coisa. O texto excluído não entra na comparação das visões. Pacote ZIP que não é DOCX é rejeitado.
 
-**Quem decide o que se vê de um campo calculado é a página.** O arquivo grava a instrução de cada campo e o último resultado, e o editor refaz alguns ao abrir: quem vê o número da página não vê o texto gravado no lugar dele. A pipe não guarda uma lista de quais são. O campo vai ao desenho como veio, e o resultado gravado entra no texto declarado. O que a página não mostra vira `TEXTO_OCULTO` e não chega ao modelo. São exceções:
+**A página do original serve de testemunha.** A pipe muda o documento antes de o desenhar, e tirar um pedaço pode mostrar o que ele escondia: a linha de tabela que não cabia passa a caber, o campo que não aparecia aparece. Por isso o desenhista faz duas páginas, a do documento pronto, que vai à leitura, e a do original, que só perde o que é ativo. O conversor compara as duas pela camada de texto. **Se a pronta mostra três letras seguidas que a do original não mostra, o arquivo é rejeitado.** Só letras contam, porque o número da página muda quando a versão final tem outro tamanho. Os números e as datas que a pipe escreve no lugar de um campo são descontados.
+
+**Quem decide o que se vê de um campo calculado é a página.** O arquivo grava a instrução de cada campo e o último resultado, e o editor refaz alguns ao abrir: quem vê o número da página não vê o texto gravado no lugar dele. O campo vai ao desenho como veio, e o resultado gravado entra no texto declarado. O que a página não mostra vira `TEXTO_OCULTO` e não chega ao modelo. São exceções:
 
 | Campo | O que muda | Por quê |
 |---|---|---|
-| Resultado que é só número ou data, em campo que o editor não refaz ao abrir | vai ao desenho como texto comum | o LibreOffice erra a conta e troca o dia pelo mês, e um número não leva instrução. As palavras e os sinais aceitos estão numa lista: os da data, os do tempo e os da conta |
-| Sequência (`SEQ`), como a numeração das figuras | ou todos os números dela viram texto, ou nenhum | o LibreOffice conta pelos campos que sobram, e a Figura 3 viraria a 1 |
-| O que busca outro arquivo ou chama outro programa | perde o endereço | é o "descarta o que é ativo", e conta como ação |
+| Conta (`=`) e data ou hora travada (`DATE` e `TIME` com `fldLock`), quando o resultado é só número ou data e o campo não está dentro de outro | o gravado vai ao desenho como texto comum | o LibreOffice erra a conta e troca o dia pelo mês, e um número não leva instrução. As palavras e os sinais aceitos estão numa lista: os da data, os do tempo e os da conta. Letra colada em algarismo só passa em casos como 1º, 14h30 e 3rd |
+| O que busca outro arquivo ou fala com outro programa | perde o endereço | é o "descarta o que é ativo", e conta como ação. O botão de macro (`MACROBUTTON`) também conta, e fica como está: a macro já saiu |
 | Condição (`IF`) | perde os dois textos da instrução | o LibreOffice poria um deles na página, no lugar do gravado |
-| Data e hora, até 60 letras, e nome do arquivo ou do modelo, até 260 | o gravado sai do texto declarado e conta como item não lido | depende de quando e onde o arquivo é aberto, e daria `TEXTO_OCULTO` em documento honesto |
+| Data e hora de agora, da gravação e da impressão, se não estão travadas, até 60 letras; nome do arquivo e do modelo, até 260 | o gravado sai do texto declarado e conta como item não lido | depende de quando e onde o arquivo é aberto, e daria `TEXTO_OCULTO` em documento honesto |
 | Número da página e total de páginas, se o gravado é só número | o gravado sai do texto declarado | o LibreOffice conta as páginas dele, e "Page 2 of 2" num documento que encurtou daria `TEXTO_OCULTO` |
 
-**Só sai do documento coisa inteira.** O que a pipe tira antes do desenho pode levar junto a marca que escondia o texto seguinte, e ele apareceria na página. Por isso rejeita o arquivo:
+**Só sai do documento coisa inteira.** Metade de um campo, ou a formatação de um vizinho, muda o que vem depois. Por isso também rejeita o arquivo:
 
 - o campo que abre num lugar e fecha em outro, como uma caixa, uma nota, uma equação ou um pedaço que sai, e a instrução fora de campo;
-- a formatação de um vizinho dentro do pedaço que sai;
+- a equação dentro da instrução de um campo: escrita como texto, ela mudaria o nome dele;
+- a formatação de um vizinho, ou uma caixa de texto, dentro de um elemento desconhecido ou ativo;
 - a anotação de ruby sem o texto anotado, que esconde o que vem depois dela;
-- o índice, como o sumário, que vem no parágrafo depois de outro campo, de um desenho ou de uma equação, que tem uma caixa de texto no resultado ou que está num pedaço que sai;
-- elemento do formato dentro das letras de um trecho.
+- elemento do formato dentro das letras de um trecho;
+- outro DOCX embutido no meio do texto (`altChunk`): os estilos dele valem no de fora, e a página do original também o perde;
+- cabeçalho de um tipo de página que o formato não tem, ou cuja raiz não é de cabeçalho nem de rodapé.
+
+O que a revisão marca como excluído sai sem essa conferência, porque pode ser qualquer pedaço. A testemunha vale para ele também.
 
 **O papel de cada parte do pacote sai do conteúdo e de quem a usa,** e não do tipo que o arquivo declara nem do nome da relação. O LibreOffice ignora os dois rótulos, e um rótulo falso esconderia a parte do laudo. O que não é XML, imagem nem fonte embutida sai como anexo.
 
@@ -91,7 +96,7 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 - Sai como anexo a que não se confere: a que não é uma fonte TrueType inteira, a que a licença proíbe embutir, a que nenhum estilo aponta, a repetida com desenhos diferentes para o mesmo nome e estilo, e a que traz tabelas de letras em desacordo, sobrepostas ou malformadas.
 - A que vai ao desenho conta como item não lido. A página prova o que o LibreOffice faz dela, e outro programa pode aplicar de outro jeito as regras que ela traz.
 
-Duas relações com o mesmo nome na mesma lista, ou duas listas de fontes no documento, rejeitam o arquivo: cada programa seguiria uma. Mais de 400 estilos embutidos também.
+Duas relações com o mesmo nome na mesma lista, duas listas de fontes no documento ou uma relação que diz ser interna ou externa com palavra que o formato não tem (`TargetMode`) rejeitam o arquivo: cada programa seguiria uma. Mais de 400 estilos embutidos também.
 
 **O que nenhuma página mostra não entra na comparação, e é contado como item não lido:** cabeçalho de um tipo de página que o documento não tem e nota sem chamada. O modelo no disco de quem escreveu também só informa, porque não busca nada fora.
 

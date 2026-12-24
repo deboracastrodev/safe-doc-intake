@@ -152,7 +152,7 @@ def test_o_pedaco_que_mexe_no_que_vem_depois_rejeita(tmp_path, onde, dentro):
     _rejeita(tmp_path, _documento(onde(dentro), CARGA))
 
 
-@pytest.mark.parametrize("onde", list(LUGARES.values())[:3], ids=list(LUGARES)[:3])
+@pytest.mark.parametrize("onde", list(LUGARES.values())[:2], ids=list(LUGARES)[:2])
 def test_o_pedaco_inteiro_sai(tmp_path, onde):
     dentro = trecho("fora") + campo("TITLE", trecho("titulo")) + RUBY
     corpo, _ = _desenhado(tmp_path, _documento(onde(dentro), CARGA))
@@ -182,6 +182,13 @@ def test_o_elemento_ativo_sai_com_as_opcoes_dele(tmp_path, ativo):
     dentro = "<w:altChunkPr><w:matchSrc/></w:altChunkPr>"
     corpo, _ = _desenhado(tmp_path, _documento(f"<w:{ativo}>{dentro}</w:{ativo}>", CARGA))
     assert ativo not in corpo
+
+
+@pytest.mark.parametrize("ativo", ["altChunk", "control", "subDoc"])
+@pytest.mark.parametrize("dentro", [CARGA, "<w:r/>", "<m:oMath/>"])
+def test_o_elemento_ativo_com_texto_dentro_rejeita(tmp_path, ativo, dentro):
+    """O formato não o prevê, e o LibreOffice leria o que há ali."""
+    _rejeita(tmp_path, _documento(f"<w:r><w:{ativo}>{dentro}</w:{ativo}></w:r>"))
 
 
 @pytest.mark.parametrize(

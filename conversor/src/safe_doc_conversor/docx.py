@@ -26,6 +26,7 @@ from .campos import exigir_campos_inteiros, valores_que_mudam
 from .marcas import limpar, so_desativar_marcas
 from .nomes import (
     atributo,
+    da_equacao,
     do_desenho,
     do_texto,
     do_vml,
@@ -84,6 +85,9 @@ _ELEMENTOS_PROIBIDOS = {
     "subDoc": "anexo",
     "control": "script",
 }
+_OPCOES = {"", "altChunkPr", "matchSrc"}
+"""O que do formato pode estar dentro deles. O vazio é o que não é do texto."""
+
 _MODELO_LOCAL = re.compile(r"(?:file:///)?[A-Za-z]:[\\/]")
 """O modelo no disco de quem escreveu. Com servidor no endereço, é busca de fora."""
 
@@ -113,18 +117,25 @@ def _raiz(pacote: Pacote, parte: str) -> str:
 
 
 def _tirar_elementos(pacote: Pacote, parte: str) -> dict[str, str]:
-    """Tira da parte o que embute ou chama. Devolve a classe de cada relação que ele usava."""
+    """Tira da parte o que embute ou chama. Devolve a classe de cada relação que ele usava.
+
+    No formato ele não tem texto dentro. Se tem, o arquivo é rejeitado: o LibreOffice o leria, e a
+    página do original, que também perde o que é ativo, não mostraria a diferença.
+    """
     if (raiz := pacote.raizes.get(parte)) is None:
         return {}
-    ativos = [no for no in raiz.iter() if nome_local(no) in _ELEMENTOS_PROIBIDOS]
+    classes = {no: _ELEMENTOS_PROIBIDOS.get(do_texto(no) or do_desenho(no)) for no in raiz.iter()}
+    ativos = {no: classe for no, classe in classes.items() if classe}
     alvos = {r.nome: r.alvo for r in pacote.relacoes(parte)}
     for no in ativos:
         dados = pacote.partes.get(alvos.get(ligacao(no), ""), b"")
         if nome_local(no) == "altChunk" and zipfile.is_zipfile(io.BytesIO(dados)):
             # Os estilos dele valem no de fora, e sem eles o texto que escondiam aparece
             raise Rejeitado("ARQUIVO_ILEGIVEL")
-    tirar(raiz, set(ativos))
-    return {ligacao(no): _ELEMENTOS_PROIBIDOS[nome_local(no)] for no in ativos}
+        if any(do_texto(f) not in _OPCOES or da_equacao(f) for f in no.iterdescendants()):
+            raise Rejeitado("ARQUIVO_ILEGIVEL")
+    tirar(raiz, ativos)
+    return {ligacao(no): classe for no, classe in ativos.items()}
 
 
 def _classe_da_relacao(pacote: Pacote, parte: str, relacao: Relacao) -> str | None:
@@ -364,8 +375,8 @@ def preparar(pacote: Pacote) -> dict[str, int]:
 def so_desativar(pacote: Pacote) -> str:
     """O documento que serve de testemunha: só perde o que é ativo e a nota sem chamada.
 
-    Devolve os números e as datas que ``preparar`` escreve no lugar de um campo. A página deste
-    documento não os mostra, e a comparação precisa saber que foi a pipe que os pôs na outra.
+    Devolve o que ``preparar`` escreve no lugar de um campo ou de uma equação. A página deste
+    documento não o mostra, e a comparação precisa saber que foi a pipe que o pôs na outra.
     """
     for _ in _cortar_relacoes(pacote):
         pass

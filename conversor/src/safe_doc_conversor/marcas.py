@@ -155,12 +155,20 @@ def _escrever_equacoes(raiz: etree._Element) -> None:
         desembrulhar(no)
 
 
+def _das_equacoes(raiz: etree._Element) -> list[str]:
+    """O que ``_escrever_equacoes`` põe à vista."""
+    lidas = []
+    for no in mais_de_fora(raiz, {n for n in raiz.iter() if da_equacao(n) == "oMath"}):
+        escondidos = _escondidos(no)
+        letras = (n for n in no.iter() if nome_local(n) == "t")
+        lidas.append(" ".join(n.text or "" for n in letras if n.getparent() not in escondidos))
+    return lidas
+
+
 def so_desativar_marcas(raiz: etree._Element) -> list[str]:
-    """Só tira o que é ativo nos campos e escreve as equações. Devolve os valores que ``limpar``
-    escreveria no lugar de um campo."""
-    valores = desativar_campos(raiz)
-    _escrever_equacoes(raiz)
-    return valores
+    """Só tira o que é ativo nos campos. Devolve o que ``limpar`` escreveria: o valor no lugar de
+    um campo e o texto no lugar de uma equação."""
+    return desativar_campos(raiz) + _das_equacoes(raiz)
 
 
 def limpar(raiz: etree._Element) -> Counter[str]:

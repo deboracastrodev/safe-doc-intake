@@ -17,20 +17,35 @@ from collections import Counter
 _LETRAS = re.compile(r"[^\W\d_]+")
 
 TRIGRAMAS_NOVOS = 5
-"""Seguidos. Três letras a mais no meio de um texto criam cinco, e tirar um trecho cria só dois."""
+"""Seguidos. Uma palavra nova de três letras traz cinco. Emendar as pontas de um corte, só dois."""
 
 
-def _trigramas(texto: str) -> list[str]:
-    letras = "".join(_LETRAS.findall(unicodedata.normalize("NFKC", texto).casefold()))
-    letras = f"  {letras}  "  # as pontas também contam: sem isto, uma palavra sozinha teria menos
-    return [letras[i : i + 3] for i in range(len(letras) - 2)]
+def _palavras(texto: str) -> list[str]:
+    return _LETRAS.findall(unicodedata.normalize("NFKC", texto).casefold())
+
+
+def _trigramas(palavra: str) -> list[str]:
+    com_pontas = f"  {palavra}  "
+    return [com_pontas[i : i + 3] for i in range(len(palavra) + 2)]
 
 
 def mostra_a_mais(pronta: str, original: str) -> bool:
-    """Se a página pronta tem um trecho que a original não mostra. Cada letra dela vale uma vez."""
-    disponiveis = Counter(_trigramas(original))
+    """Se a página pronta tem um trecho que a original não mostra. Cada palavra dela vale uma vez.
+
+    As palavras iguais saem primeiro, dos dois lados. Sem isso, num texto longo, as sílabas das
+    outras palavras cobririam o trecho novo. As que sobram vêm de um corte no meio delas, ou são
+    esse trecho, e então quase nada delas está no que sobrou da original.
+    """
+    sobram = Counter(_palavras(original))
+    novas = []
+    for palavra in _palavras(pronta):
+        if sobram[palavra] > 0:
+            sobram[palavra] -= 1
+        else:
+            novas.append(palavra)
+    disponiveis = Counter(t for palavra in sobram.elements() for t in _trigramas(palavra))
     seguidos = 0
-    for trigrama in _trigramas(pronta):
+    for trigrama in (t for palavra in novas for t in _trigramas(palavra)):
         falta = disponiveis[trigrama] <= 0
         disponiveis[trigrama] -= 1
         seguidos = seguidos + 1 if falta else 0
