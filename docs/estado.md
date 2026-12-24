@@ -54,6 +54,8 @@ A fonte embutida em DOCX podia esconder uma instrução sem nenhum aviso, porque
 
 O campo calculado do DOCX, como o número da página, guarda um resultado que o editor refaz e ninguém vê. Uma instrução gravada ali chegava ao modelo com o laudo `aceito`. Desde 24/12/2026 o campo vai inteiro ao desenho, e o que a página não mostra sai como `TEXTO_OCULTO` ([0008](decisoes/0008-docx.md)). A primeira tentativa guardava uma tabela com o destino de cada campo, e a revisão mostrou que ela errava com um campo dentro de outro.
 
+Tirar ou trocar um pedaço do DOCX também podia pôr na página um texto que o arquivo escondia. Agora o desenhista faz duas páginas, a do documento pronto e a do original, e o arquivo é rejeitado quando a primeira mostra um trecho que a segunda não mostra. Nos 13.492 documentos de ataque que as revisões usaram, isso pegou os 211 casos. Nos 2.163 honestos desenhados, rejeitou 4 ([0008](decisoes/0008-docx.md#como-foi-conferida)).
+
 O que entrou em 24/12/2026, com os três trabalhos verdes:
 
 | Pull request | O que entrou | Execução |
@@ -65,6 +67,9 @@ O que entrou em 24/12/2026, com os três trabalhos verdes:
 | [41](https://github.com/deboracastrodev/safe-doc-intake/pull/41) | fonte embutida em DOCX | [51537645793](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51537645793) |
 | [42](https://github.com/deboracastrodev/safe-doc-intake/pull/42) | decisões da issue 32 na régua e no protocolo | [51542228847](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51542228847) |
 | [43](https://github.com/deboracastrodev/safe-doc-intake/pull/43) | programa que decide H1, H2 e H3 pela régua | [51556885249](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51556885249) |
+| [44](https://github.com/deboracastrodev/safe-doc-intake/pull/44) | programa e fluxo que rodam a medição | [51569960834](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51569960834) |
+| [45](https://github.com/deboracastrodev/safe-doc-intake/pull/45) | imagens sempre das mesmas bases | [51573413345](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51573413345) |
+| [46](https://github.com/deboracastrodev/safe-doc-intake/pull/46) | relatório da medição com o que o protocolo promete, e projeção do gasto | [51585734362](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51585734362) |
 
 A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam errados no gerador: a folha torta cortava o fim das linhas, a frase da fonte que mente saía truncada, e a instrução solta (quase branca e em figura) contava como habilidade. A conferência dos cenários adversários achou mais um furo, na pipe: um cargo trocado por instrução passava pela ancoragem. Agora ele sai como `VALOR_SO_EM_CAMPO_SUSPEITO` quando o detector reconhece a instrução. Quando não reconhece, passa sem aviso, e o [protocolo](04-protocolo-de-medicao.md) diz isso. A amostra refeita foi aprovada no mesmo dia.
 
