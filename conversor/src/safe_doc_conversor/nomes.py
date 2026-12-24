@@ -96,7 +96,7 @@ def ligacao(no: etree._Element) -> str:
 
 
 def escrito(no: etree._Element) -> str:
-    """O texto do próprio elemento, sem o que está nos de dentro."""
+    """O texto do próprio elemento, sem o dos que estão nele. No SmartArt, um ``t`` tem outro."""
     return (no.text or "") + "".join(f.tail or "" for f in no)
 
 
@@ -112,11 +112,11 @@ def _cabe(no: etree._Element, pai: etree._Element) -> bool:
     return _espaco(no.tag) not in _DESENHO or _espaco(pai.tag) in _DESENHO
 
 
-def so_do_formato(raiz: etree._Element) -> int:
+def tirar_estranhos(raiz: etree._Element) -> list[etree._Element]:
     """Tira de uma parte do texto o elemento que embrulha outro onde o formato não o prevê.
 
     O Word ignora o elemento que não conhece, com tudo o que há nele. O LibreOffice ignora só o
-    elemento, e mostra o que há dentro. Devolve em quantos lugares isso mudou o documento.
+    elemento, e mostra o que há dentro. Devolve os que saíram.
     """
     espacos: set[str] = set()
     embrulhos: dict[etree._Element, None] = {}
@@ -133,11 +133,11 @@ def so_do_formato(raiz: etree._Element) -> int:
     # Com os dois espaços na mesma parte, haveria dois atributos de mesmo nome para escolher
     if any(espacos.issuperset(par) for par in (_TEXTO, _LIGACAO)):
         raise Rejeitado("ARQUIVO_ILEGIVEL")
-    com_texto = sum(bool("".join(no.itertext()).strip()) for no in embrulhos)
     for no in embrulhos:
         no.getparent().remove(no)
+    fora = list(embrulhos)
     for no in com_letras:
-        com_texto += any("".join(f.itertext()).strip() for f in no.iterchildren("*"))
+        fora += no.iterchildren("*")
         no.text = escrito(no)
         del no[:]
-    return com_texto
+    return fora

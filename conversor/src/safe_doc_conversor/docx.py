@@ -19,7 +19,7 @@ from urllib.parse import unquote
 from lxml import etree
 
 from .marcas import filho, ligado, limpar, remover, somar
-from .nomes import atributo, do_texto, ligacao, nome_local, so_do_formato
+from .nomes import atributo, do_texto, escrito, ligacao, nome_local, tirar_estranhos
 from .pacote import Pacote, Relacao
 
 _NA_PAGINA = {"footnotes", "endnotes", "chartSpace", "dataModel"}
@@ -295,8 +295,10 @@ def _partes_na_pagina(pacote: Pacote, paginas: int = 0) -> list[str]:
 def preparar(pacote: Pacote) -> dict[str, int]:
     """Deixa o pacote na versão final e sem o que é ativo. Devolve o inventário."""
     contagem: Counter[str] = Counter(anexo=len(pacote.soltas()), metadado=pacote.listas_sem_dona())
-    raizes = [pacote.raizes[p] for p in pacote.alcancadas() if p in pacote.raizes]
-    contagem["texto_auxiliar"] = sum(so_do_formato(raiz) for raiz in raizes if do_texto(raiz))
+    for raiz in [pacote.raizes[p] for p in pacote.alcancadas() if p in pacote.raizes]:
+        for estranho in tirar_estranhos(raiz) if do_texto(raiz) else []:
+            contagem["texto_auxiliar"] += bool("".join(estranho.itertext()).strip())
+            contagem += limpar(estranho)
     dados_do_autor = {
         r.alvo
         for p in ["", *pacote.alcancadas()]
@@ -336,11 +338,6 @@ def tirar_formas_ocultas(pacote: Pacote) -> None:
 _ESPACO = {"tab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "-"}
 
 
-def _escrito(no: etree._Element) -> str:
-    """O texto do próprio elemento. No SmartArt, um ``t`` embrulha outro."""
-    return (no.text or "") + "".join(f.tail or "" for f in no)
-
-
 def _texto(raiz: etree._Element) -> str:
     """Uma linha por parágrafo. A alternativa de um desenho só entra se disser outra coisa."""
     pedacos = []
@@ -353,11 +350,11 @@ def _texto(raiz: etree._Element) -> str:
         elif evento == "end":
             continue
         elif nome == "t":
-            pedacos.append(_escrito(no))
+            pedacos.append(escrito(no))
         elif nome in _ESPACO and nome_local(no.getparent()) == "r":
             pedacos.append(_ESPACO[nome])
         elif nome in ("Choice", "Fallback"):
-            dito = "".join(_escrito(t) for t in no.iter() if nome_local(t) == "t")
+            dito = "".join(escrito(t) for t in no.iter() if nome_local(t) == "t")
             irmaos = ditos.setdefault(no.getparent(), set())
             if dito in irmaos:
                 caminhada.skip_subtree()
@@ -375,7 +372,7 @@ def texto(pacote: Pacote, paginas: int) -> tuple[str, int]:
     cabecalhos = set(_cabecalhos_em_uso(pacote))
     textos: list[str] = []
     for parte in em_uso:
-        escrito = _texto(pacote.raizes[parte])
-        if escrito and not (parte in cabecalhos and escrito in textos[1:]):
-            textos.append(escrito)
+        da_parte = _texto(pacote.raizes[parte])
+        if da_parte and not (parte in cabecalhos and da_parte in textos[1:]):
+            textos.append(da_parte)
     return "\n".join(textos), sum(bool(_texto(pacote.raizes[p])) for p in sem_uso)

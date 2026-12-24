@@ -65,7 +65,7 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 
 **O papel de cada parte do pacote sai do conteúdo e de quem a usa,** e não do tipo que o arquivo declara nem do nome da relação. O LibreOffice ignora os dois rótulos, e um rótulo falso esconderia a parte do laudo. O que não é XML, imagem nem fonte embutida sai como anexo.
 
-**Elemento e atributo só valem no espaço de nomes em que o formato os define.** Quando um elemento que o formato não prevê ali embrulha um texto, uma equação ou um desenho, ele sai do documento com tudo o que tem dentro, como o formato manda fazer com o que não se conhece, e é contado como item não lido se tinha texto. Parte que mistura o espaço comum com o do formato estrito é rejeitada, e também a lista de tipos ou de relações com elemento que não é dela.
+**Elemento e atributo só valem no espaço de nomes em que o formato os define.** Quando um elemento que o formato não prevê ali embrulha um texto, uma equação ou um desenho, ele sai do documento com tudo o que tem dentro, como o formato manda fazer com o que não se conhece, e é contado como item não lido se tinha texto. O que havia nele de ativo ou de revisão também entra no laudo. Parte que mistura o espaço comum com o do formato estrito é rejeitada, e também a lista de tipos ou de relações com elemento que não é dela.
 
 **O que nenhuma página mostra não entra na comparação, e é contado como item não lido:** cabeçalho de um tipo de página que o documento não tem e nota sem chamada. O modelo no disco de quem escreveu também só informa, porque não busca nada fora.
 

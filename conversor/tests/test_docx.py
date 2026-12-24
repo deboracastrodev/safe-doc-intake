@@ -341,7 +341,7 @@ def test_o_elemento_que_o_formato_nao_preve_sai_com_o_que_embrulha(tmp_path, niv
 def test_o_que_o_word_grava_fica_como_esta(niveis):
     raiz = etree.fromstring(f"<w:body {W} {DO_DESENHO}>{_aninhado(niveis)}</w:body>")
     antes = etree.tostring(raiz)
-    assert (nomes.so_do_formato(raiz), etree.tostring(raiz)) == (0, antes)
+    assert (nomes.tirar_estranhos(raiz), etree.tostring(raiz)) == ([], antes)
 
 
 @pytest.mark.parametrize(
@@ -409,12 +409,24 @@ def test_marca_de_outro_espaco_nao_abre_o_resultado_do_campo(tmp_path, marca, es
         ("<x:oMath {}>" + trecho("carga") + "</x:oMath>", {"texto_auxiliar": 1}),
         ("<x:nota {}>" + trecho("carga") + "</x:nota>", {"texto_auxiliar": 1}),
         ("<x:nota {}/>", {}),
+        ('<x:nota {}><w:fldSimple w:instr="DDEAUTO x"/></x:nota>', {"acao": 1}),
+        (f"<x:nota {{}}><w:ins {AUTOR}/></x:nota>", {"revisao": 1}),
         (
             '<v:nota xmlns:v="urn:schemas-microsoft-com:vml">' + trecho("carga") + "</v:nota>",
             CONTADO,
         ),
     ],
-    ids=["dde", "formulario", "legenda", "equacao", "com texto", "sem texto", "do desenho"],
+    ids=[
+        "dde",
+        "formulario",
+        "legenda",
+        "equacao",
+        "com texto",
+        "sem texto",
+        "com dde",
+        "com revisao",
+        "do desenho",
+    ],
 )
 def test_o_que_e_de_espaco_estranho_nao_conta_como_do_formato(tmp_path, corpo, inventario):
     assert _ler(tmp_path, paragrafo(corpo.format(ESTRANHO))) == ([], inventario)
