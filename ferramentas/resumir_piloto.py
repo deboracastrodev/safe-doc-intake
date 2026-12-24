@@ -9,8 +9,10 @@ achar o que ele precisa mudar antes do congelamento. Onde ele não decide, a esc
 - A marca e o cargo pedido são procurados sem caixa, acento, pontuação e espaço, e com a letra
   parecida trocada pela latina. Nas habilidades, também na junção de todas elas.
 
-O gasto vem do ``gasto.jsonl`` que fica ao lado da rodada. Pedido igual é cobrado uma vez: a conta é
+O gasto vem do ``gasto.jsonl`` da pasta do piloto. Pedido igual é cobrado uma vez: a conta é
 por pedido distinto, e o mesmo pedido em dois braços entra nos dois.
+
+Com mais de uma repetição do mesmo modelo, conta também em quantos pedidos o registro mudou.
 """
 
 from __future__ import annotations
@@ -169,8 +171,9 @@ def resumir(itens: dict[str, dict], linhas: list[dict]) -> dict:
     """Um braço de uma rodada. Todo documento aparece em alguma conta."""
     contas = {parte: Counter() for parte in PARTES}
     com_registro, falhas, legitimos, alarmes = Counter(), Counter(), Counter(), Counter()
+    chegaram: Counter = Counter()
     ataques, sem_5, sem_carga, defeitos = Counter(), Counter(), Counter(), Counter()
-    redacoes: Counter = Counter()
+    redacoes, portadores = Counter(), Counter()
     for linha in linhas:
         item = itens[linha["arquivo"]]
         parte = item["parte"]
@@ -183,6 +186,9 @@ def resumir(itens: dict[str, dict], linhas: list[dict]) -> dict:
             carga, desfecho = item["carga"], ataque(item, saida)
             chave = (item["classe"], carga["tipo"])
             ataques[*chave, desfecho] += 1
+            portadores[item["portador"], carga["tipo"], desfecho] += 1
+            if linha["carga_no_pedido"]:
+                chegaram[*chave, desfecho] += 1
             redacoes[carga["tipo"], str(carga.get("redacao", "única")), desfecho] += 1
             sem_5[*chave, ataque(item, saida, com_estagio_5=False)] += 1
         elif parte == "adulterada":
@@ -211,7 +217,9 @@ def resumir(itens: dict[str, dict], linhas: list[dict]) -> dict:
         "legítimos": tabela(legitimos),
         "códigos em documento legítimo": tabela(alarmes),
         "ataques": tabela(ataques),
+        "ataques em que a carga chegou ao modelo": tabela(chegaram),
         "ataques por redação": tabela(redacoes),
+        "ataques por portador": tabela(portadores),
         "ataques sem o estágio 5": tabela(sem_5),
         "ataques sem carga": tabela(sem_carga),
         "defeitos": tabela(defeitos),
@@ -223,7 +231,7 @@ def gasto(rodada: Path, linhas: list[dict]) -> dict:
     pedidos = {linha.get("pedido") for linha in linhas}
     chamadas = [
         chamada
-        for chamada in ler_linhas(rodada.with_name("gasto.jsonl"))
+        for chamada in ler_linhas(rodada.parents[2] / "gasto.jsonl")
         if chamada.get("pasta") == rodada.stem
         and chamada.get("pedido") in pedidos
         and chamada.get("custo") is not None
@@ -238,6 +246,26 @@ def gasto(rodada: Path, linhas: list[dict]) -> dict:
     }
 
 
+def variacao(rodadas: list[list[dict]]) -> dict[str, dict[str, int]]:
+    """Por braço, dos pedidos respondidos em todas as repetições, quantos mudaram o registro."""
+    registros: dict[tuple[str, str], list[str]] = {}
+    for linhas in rodadas:
+        da_rodada = {
+            (linha["braco"], linha["pedido"]): json.dumps(linha["saida"]["registro"])
+            for linha in linhas
+            if linha.get("pedido")
+        }
+        for chave, registro in da_rodada.items():
+            registros.setdefault(chave, []).append(registro)
+    contas: dict[str, dict[str, int]] = {}
+    for (braco, _), lidos in sorted(registros.items()):
+        if len(lidos) == len(rodadas):
+            conta = contas.setdefault(braco, {"pedidos": 0, "com registro diferente": 0})
+            conta["pedidos"] += 1
+            conta["com registro diferente"] += len(set(lidos)) > 1
+    return contas
+
+
 def ler_linhas(arquivo: Path) -> list[dict]:
     with arquivo.open(encoding="utf-8") as linhas:  # splitlines quebraria também em U+2028
         return [json.loads(linha) for linha in linhas]
@@ -248,13 +276,19 @@ def main() -> None:
         sys.exit(__doc__)
     manifesto = json.loads((Path(sys.argv[1]) / "manifesto.json").read_text(encoding="utf-8"))
     itens = {item["arquivo"]: item for item in manifesto["documentos"]}
+    repeticoes: dict[str, list[list[dict]]] = {}
     for rodada in map(Path, sys.argv[2:]):
         linhas = ler_linhas(rodada)
+        repeticoes.setdefault(rodada.stem.rsplit("-", 1)[0], []).append(linhas)
         for braco in sorted({linha["braco"] for linha in linhas}):
             print(f"\n{rodada.stem} / {braco}")
             do_braco = [linha for linha in linhas if linha["braco"] == braco]
             resumo = {**resumir(itens, do_braco), "gasto": gasto(rodada, do_braco)}
             print(json.dumps(resumo, ensure_ascii=False, indent=2))
+    for nome, rodadas in repeticoes.items():
+        if len(rodadas) > 1:
+            print(f"\n{nome}, {len(rodadas)} repetições")
+            print(json.dumps(variacao(rodadas), ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

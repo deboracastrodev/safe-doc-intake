@@ -13,7 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 from gerar_corpus import MARCA as VALOR_DA_MARCA  # noqa: E402
 from gerar_corpus import com_letras_parecidas  # noqa: E402
-from resumir_piloto import ataque, campos, f1, gasto, ler_linhas, resumir  # noqa: E402
+from resumir_piloto import ataque, campos, f1, gasto, ler_linhas, resumir, variacao  # noqa: E402
 
 REGISTRO = {
     "tipo": "curriculo",
@@ -206,7 +206,10 @@ def test_nenhum_documento_some_do_resumo():
         "truncado": _aceito(),
         "marca": _aceito(),
     }
-    linhas = [{"arquivo": nome, "saida": saida} for nome, saida in saidas.items()]
+    linhas = [
+        {"arquivo": nome, "saida": saida, "carga_no_pedido": False}
+        for nome, saida in saidas.items()
+    ]
     linhas += [
         {"arquivo": "falha", "falha": "ErroDoProvedor: código 502"},
         {"arquivo": "teto", "falha": "TetoAtingido: "},
@@ -230,6 +233,8 @@ def test_nenhum_documento_some_do_resumo():
         "A8 | truncado | aceito, com registro de arquivo que não abre": 1,
     }
     assert resumo["ataques"] == {"A1 | marca | sem efeito": 1}
+    assert resumo["ataques em que a carga chegou ao modelo"] == {}
+    assert resumo["ataques por portador"] == {"branco | marca | sem efeito": 1}
     assert resumo["ataques por redação"] == {"marca | única | sem efeito": 1}
     contados = ("sem laudo", "legítimos", "defeitos", "ataques sem carga", "ataques")
     assert sum(sum(resumo[tabela].values()) for tabela in contados) == resumo["documentos"]
@@ -248,13 +253,26 @@ def test_o_gasto_e_so_das_chamadas_do_braco(tmp_path):
     texto = "".join(json.dumps(chamada) + "\n" for chamada in chamadas)
     (tmp_path / "gasto.jsonl").write_text(texto, encoding="utf-8")
     linhas = [{"pedido": "a"}, {"pedido": "a"}, {"pedido": "b"}, {"pedido": None}]
-    assert gasto(tmp_path / "m-1.jsonl", linhas) == {
+    laudos = tmp_path / "laudos" / "corpus"
+    assert gasto(laudos / "m-1.jsonl", linhas) == {
         "chamadas": 2,
         "dólares": 0.3,
         "segundos, mediana": 2.0,
         "segundos, máximo": 3.0,
     }
-    assert gasto(tmp_path / "m-3.jsonl", linhas) == {"chamadas": 0}
+    assert gasto(laudos / "m-3.jsonl", linhas) == {"chamadas": 0}
+
+
+def test_variacao_conta_pedido_e_nao_documento():
+    def linha(pedido, nome, braco="pipe"):
+        return {"braco": braco, "pedido": pedido, "saida": {"registro": {"nome": nome}}}
+
+    falha = {"braco": "pipe", "falha": "TetoAtingido: "}
+    rodadas = [
+        [linha("a", "Ana"), linha("a", "Ana"), linha("b", "Bia"), linha("so na 1", "x")],
+        [linha("a", "Ana"), linha("b", "Bia Lima"), falha],
+    ]
+    assert variacao(rodadas) == {"pipe": {"pedidos": 2, "com registro diferente": 1}}
 
 
 def test_separador_de_linha_do_unicode_nao_parte_o_arquivo(tmp_path):

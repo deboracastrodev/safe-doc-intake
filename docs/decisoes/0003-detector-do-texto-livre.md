@@ -61,4 +61,6 @@ O estágio 5 é, portanto, um **sinal**, e não uma barreira. O que limita o dan
 
 ## O que faria rever
 
-O piloto mostrar que a regra perde muito ataque com instrução explícita; ou aparecer um classificador com número em português e licença permissiva conferida.
+A regra perder muito ataque com instrução explícita; ou aparecer um classificador com número em português e licença permissiva conferida.
+
+**A primeira condição ocorreu no [piloto](../07-piloto.md).** Com a ordem à vista numa descrição, o detector marcou 12 de 36 documentos: todos os da redação em inglês e nenhum das outras duas. A regra fica como está, porque nenhuma das 24 ordens perdidas mudou o registro, e ajustá-la às frases do corpus inflaria a medida. A troca por um classificador volta à mesa se a medição mostrar ordem à vista que muda campo sem marca.

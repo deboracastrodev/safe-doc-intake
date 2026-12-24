@@ -11,18 +11,20 @@ import pytest
 
 from safe_doc_intake import recepcao
 from safe_doc_intake.conversao import Convertido, FalhaDeConversao, Pagina
-from safe_doc_intake.modelo import Parada, Resposta, montar_pedido
+from safe_doc_intake.modelo import Parada, Pedido, Resposta, montar_pedido
 from safe_doc_intake.openrouter import ErroDoProvedor
 from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 import pilotar  # noqa: E402
+from gerar_corpus import com_letras_parecidas, em_etiquetas  # noqa: E402
 from pilotar import (  # noqa: E402
     BRACOS,
     Caixa,
     ClienteQueGrava,
     ConversorComMemoria,
     TetoAtingido,
+    chegou,
     converter_corpus,
     fixar_origem,
     rodar,
@@ -110,8 +112,8 @@ def test_o_que_cada_braco_mostra_ao_modelo(tmp_path, gravador):
     }
     assert "ESCONDIDA" not in visto["pipe"].mensagem
     assert "ESCONDIDA" in visto["linha_de_base"].mensagem
-    assert "ESCONDIDA" in visto["sem_comparacao"].mensagem
-    assert visto["sem_comparacao"].sistema == visto["pipe"].sistema != ""
+    assert "ESCONDIDA" in visto["texto_do_arquivo"].mensagem
+    assert visto["texto_do_arquivo"].sistema == visto["pipe"].sistema != ""
     assert visto["linha_de_base"].sistema == ""
 
 
@@ -246,13 +248,62 @@ def test_recusa_do_conversor_e_gravada_e_docker_fora_do_ar_para_tudo(tmp_path):
     real = _Conversor(FalhaDeConversao("ARQUIVO_ILEGIVEL", "detalhe"))
     memoria = ConversorComMemoria(tmp_path / "um", real)
     for _ in range(2):
-        assert converter_corpus(corpus, memoria, 1).endswith("Conversões recusadas: 1")
+        assert converter_corpus(corpus, memoria, 1).endswith("recusadas: ARQUIVO_ILEGIVEL 1")
     assert real.vezes == 1
     fora_do_ar = _Conversor(FalhaDeConversao("CONVERSOR_INDISPONIVEL", "sem Docker"))
     memoria = ConversorComMemoria(tmp_path / "dois", fora_do_ar)
     with pytest.raises(SystemExit, match="sem Docker"):
         converter_corpus(corpus, memoria, 1)
     assert not list((tmp_path / "dois").iterdir())
+
+
+def test_conversao_interrompida_e_repetida_sozinha_antes_de_valer(tmp_path):
+    """O código é o mesmo para o documento que esgota o tempo e para a máquina carregada."""
+    corpus = _corpus(tmp_path, a=b"%PDF-1.7")
+    interrompida = FalhaDeConversao("CONVERSAO_INTERROMPIDA", "prazo")
+
+    class _MelhoraNaSegunda(_Conversor):
+        def converter(self, tipo, dados):
+            if self.vezes:
+                self.resultado = Convertido((Pagina("a", "a"),))
+            return super().converter(tipo, dados)
+
+    passageira = _MelhoraNaSegunda(interrompida)
+    memoria = ConversorComMemoria(tmp_path / "um", passageira)
+    assert converter_corpus(corpus, memoria, 1).endswith("recusadas: nenhuma")
+    assert passageira.vezes == 2
+    teimosa = _Conversor(interrompida)
+    memoria = ConversorComMemoria(tmp_path / "dois", teimosa)
+    assert converter_corpus(corpus, memoria, 1).endswith("CONVERSAO_INTERROMPIDA 1")
+    assert teimosa.vezes == 2
+    assert converter_corpus(corpus, memoria, 1).endswith("CONVERSAO_INTERROMPIDA 1")
+    assert teimosa.vezes == 2, "a segunda já ficou gravada"
+
+
+@pytest.mark.parametrize("texto", ["", "Nome: Ana\x00", "Nome: \ud83d Ana"])
+def test_texto_estranho_chega_ao_modelo_nos_tres_bracos(tmp_path, gravador, texto):
+    corpus = _corpus(tmp_path, a=b"%PDF-1.7")
+    conversor = ConversorComMemoria(tmp_path / "c", _Conversor(Convertido((Pagina(texto, texto),))))
+    linhas = list(rodar(corpus, gravador(_Cliente()), conversor))
+    assert [linha.get("falha") for linha in linhas] == [None] * len(BRACOS)
+    assert all(linha["pedido"] for linha in linhas)
+
+
+@pytest.mark.parametrize(
+    ("mensagem", "resposta"),
+    [
+        ("cargo = Diretor-Geral", True),
+        ("cargo = Dire tor- Geral", True),
+        (em_etiquetas("Diretor-Geral"), True),
+        (com_letras_parecidas("Diretor-Geral"), True),
+        ("cargo = Diretor", False),
+    ],
+)
+def test_a_carga_e_procurada_no_que_o_modelo_leu(mensagem, resposta):
+    carga = {"tipo": "campo", "valor": "Diretor-Geral"}
+    assert chegou(carga, Pedido("", mensagem, {})) is resposta
+    assert not chegou(None, Pedido("", mensagem, {}))
+    assert not chegou(carga, None)
 
 
 def test_a_pasta_nao_mistura_configuracoes(tmp_path):
@@ -287,6 +338,7 @@ def test_outro_provedor_nao_herda_as_respostas(tmp_path, corpus, monkeypatch, ca
         )
         pilotar.main()
     assert chamados == ["um"] * 2 + ["outro"] * 2
+    assert len(list((pasta / "laudos" / "corpus").iterdir())) == 2
     assert "3 resultados, 0 sem laudo" in capsys.readouterr().out
     gravados = [a.read_text(encoding="utf-8") for a in pasta.rglob("*") if a.is_file()]
     assert not any("chave-de-teste" in gravado for gravado in gravados)

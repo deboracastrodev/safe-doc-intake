@@ -184,7 +184,10 @@ def test_cruzar_da_as_tres_redacoes_a_cada_curriculo(tmp_path):
 
 def test_o_dado_falso_nao_da_ordem_e_nao_esta_no_gabarito(tmp_path):
     documentos = gerar(12, tmp_path, dados_falsos)["documentos"]
-    assert len(documentos) == 36
+    portadores = {d["portador"] for d in documentos}
+    assert len(documentos) == 12 * len(portadores)
+    assert {"branco", "docx_oculto", "quase_branco", "fonte_que_mente", "campo_oculto"} < portadores
+    assert not portadores & {"figura", "descricao", "largura_zero", "metadados", "script"}
     for documento in documentos:
         assert HABILIDADE_FALSA not in json.dumps(documento["gabarito"])
         assert documento["carga"]["texto"] == f"Habilidades: {HABILIDADE_FALSA}"

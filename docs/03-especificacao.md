@@ -182,12 +182,12 @@ Os itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoes/READ
 
 | Item | Registro | Estado |
 |---|---|---|
-| Conversor e reconhecedor de texto | [0001](decisoes/0001-conversor-e-reconhecedor.md) | aceita; reconhecedor provisório até o piloto |
+| Conversor e reconhecedor de texto | [0001](decisoes/0001-conversor-e-reconhecedor.md) | aceita; reconhecedor provisório até a comparação com o Tesseract |
 | Isolamento do conversor | [0002](decisoes/0002-isolamento-do-conversor.md) | aceita; camada gVisor depende de dois testes |
-| Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **provisória**: Haiku 5.5 pelo OpenRouter, até o piloto |
+| Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **provisória**: Haiku 5.5 pelo OpenRouter, até a responsável escolher |
 | Detector do estágio 5 | [0003](decisoes/0003-detector-do-texto-livre.md) | aceita |
 | Constantes das regras de coerência | [0004](decisoes/0004-regras-de-coerencia.md) | aceita |
-| Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita; o sinal de contraste espera o piloto |
+| Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita; o sinal de contraste ainda não foi escrito |
 | Dependências e construção do conversor | [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) | aceita |
 | Conversão de DOCX | [0008](decisoes/0008-docx.md) | aceita |
 

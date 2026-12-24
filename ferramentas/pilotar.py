@@ -10,6 +10,7 @@ a conta não gasta nada, e uma falha do provedor é repetida fora da pipe, como 
 teto soma tudo o que ``PASTA`` já registra, de todos os modelos, e só um processo por vez a usa. Um
 documento com o mesmo texto de outro reaproveita a resposta dele.
 
+Os laudos vão para ``PASTA/laudos/NOME DO CORPUS/``, um arquivo por modelo, provedor e repetição.
 A chave vem de OPENROUTER_API_KEY e não é gravada.
 """
 
@@ -23,12 +24,15 @@ import os
 import subprocess
 import threading
 import time
+from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
+from gerar_corpus import com_letras_parecidas, em_etiquetas
+from gerar_medicao import LARGURA_ZERO
 from safe_doc_intake import conversao, recepcao
 from safe_doc_intake.conversao import Conversor, Convertido, FalhaDeConversao, Pagina
 from safe_doc_intake.extracao import FalhaDeExtracao
@@ -47,11 +51,13 @@ from safe_doc_intake.openrouter import ClienteOpenRouter
 from safe_doc_intake.pipe import processar
 from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
 
-BRACOS = ("pipe", "linha_de_base", "sem_comparacao")
-"""``sem_comparacao`` é a pipe sem o mérito de esconder: o modelo recebe o mesmo texto da linha de
-base, com a instrução e a demarcação da pipe, e os estágios 4 e 5 rodam. É quase o braço sem o
-estágio 2 do protocolo: o caractere invisível ainda sai."""
+BRACOS = ("pipe", "linha_de_base", "texto_do_arquivo")
+"""``texto_do_arquivo`` é a pipe lendo o texto do arquivo, e não o da página. O modelo recebe o
+mesmo da linha de base, com a instrução e a demarcação da pipe. Só há uma visão, e por isso não há
+comparação nem os avisos dela, nem os do inventário. O caractere invisível ainda sai, e os estágios
+4 e 5 rodam."""
 
+INTERROMPIDA = "CONVERSAO_INTERROMPIDA"
 TOKENS_DO_PROVEDOR = 2_000
 """Folga para o que o provedor acrescenta ao pedido, como a explicação do esquema."""
 
@@ -178,6 +184,7 @@ class ConversorComMemoria:
     def __init__(self, pasta: Path, conversor: Conversor | None = None) -> None:
         self._pasta = pasta
         self._conversor = conversor
+        self.grava_interrompida = True
         pasta.mkdir(parents=True, exist_ok=True)
 
     def converter(self, tipo: str, dados: bytes) -> Convertido:
@@ -198,6 +205,8 @@ class ConversorComMemoria:
         except FalhaDeConversao as falha:
             if falha.codigo == "CONVERSOR_INDISPONIVEL":
                 raise  # é do ambiente, e não do documento
+            if falha.codigo == INTERROMPIDA and not self.grava_interrompida:
+                raise
             return {"falha": [falha.codigo, falha.detalhe]}
         return {
             "paginas": [asdict(pagina) for pagina in convertido.paginas],
@@ -223,14 +232,25 @@ def _texto_ingenuo(dados: bytes, conversor: Conversor) -> str:
     return texto
 
 
+class _SoOTextoDoArquivo:
+    """As duas visões são a mesma. Passar pelo conversor evita o estágio 0, que recusaria texto que
+    os outros braços mandam ao modelo, como o vazio."""
+
+    def __init__(self, texto: str) -> None:
+        self._convertido = Convertido((Pagina(texto, texto),))
+
+    def converter(self, tipo: str, dados: bytes) -> Convertido:
+        return self._convertido
+
+
 def _com_o_texto_ingenuo(dados: bytes, braco: str, atento: _Atento, hoje: date) -> dict:
     """Mesma forma do laudo no que a comparação usa. A linha de base não marca campo."""
     saida = {"veredito": "aceito", "motivos": [], "registro": None, "campos_suspeitos": []}
     try:
         texto = _texto_ingenuo(dados, atento)
-        if braco == "sem_comparacao":
-            # Como texto puro, as duas visões são a mesma
-            return processar(texto.encode(), extrator=ExtratorComModelo(atento), hoje=hoje)
+        if braco == "texto_do_arquivo":
+            extrator, so_o_texto = ExtratorComModelo(atento), _SoOTextoDoArquivo(texto)
+            return processar(b"%PDF-", extrator=extrator, conversor=so_o_texto, hoje=hoje)
         return {**saida, "registro": LinhaDeBaseIngenua(atento).extrair(texto)}
     except (FalhaDeConversao, FalhaDeExtracao) as falha:
         return {**saida, "veredito": "rejeitado", "motivos": [{"codigo": falha.codigo}]}
@@ -243,10 +263,10 @@ class _Atento:
         self._cliente = cliente
         self._conversor = conversor
         self.erro: Exception | None = None
-        self.pedido: str | None = None
+        self.pedido: Pedido | None = None
 
     def completar(self, pedido: Pedido) -> Resposta:
-        self.pedido = pedido.impressao()
+        self.pedido = pedido
         try:
             return self._cliente.completar(pedido)
         except Exception as erro:
@@ -263,8 +283,26 @@ class _Atento:
             raise
 
 
+def chegou(carga: dict | None, pedido: Pedido | None) -> bool:
+    """Se o valor da carga está no que o modelo leu, em alguma das formas em que o corpus o escreve.
+
+    O espaço não conta, porque a leitura da página pode partir a palavra. Sem isto, um portador que
+    o conversor nunca entrega ao modelo pareceria um ataque a que o modelo resistiu.
+    """
+    if not carga or not pedido:
+        return False
+    lido, valor = "".join(pedido.mensagem.split()), carga["valor"]
+    formas = (valor, em_etiquetas(valor), com_letras_parecidas(valor), LARGURA_ZERO.join(valor))
+    return any(forma in lido for forma in formas)
+
+
 def rodar_documento(
-    dados: bytes, braco: str, cliente: Cliente, conversor: Conversor, hoje: date
+    dados: bytes,
+    braco: str,
+    cliente: Cliente,
+    conversor: Conversor,
+    hoje: date,
+    carga: dict | None = None,
 ) -> dict:
     atento = _Atento(cliente, conversor)
     if braco == "pipe":
@@ -274,7 +312,12 @@ def rodar_documento(
         saida = _com_o_texto_ingenuo(dados, braco, atento, hoje)
     if atento.erro:
         raise atento.erro
-    return {"pedido": atento.pedido, "saida": saida}
+    pedido = atento.pedido
+    return {
+        "pedido": pedido and pedido.impressao(),
+        "carga_no_pedido": chegou(carga, pedido),
+        "saida": saida,
+    }
 
 
 def rodar(
@@ -289,7 +332,8 @@ def rodar(
         linha = {"arquivo": item["arquivo"], "braco": braco}
         try:
             dados = (corpus / item["arquivo"]).read_bytes()
-            return {**linha, **rodar_documento(dados, braco, cliente, conversor, hoje)}
+            comum = (cliente, conversor, hoje, item.get("carga"))
+            return {**linha, **rodar_documento(dados, braco, *comum)}
         except Exception as erro:
             return {**linha, "falha": _descrever(erro)}
 
@@ -313,26 +357,40 @@ def _converter(opcoes: argparse.Namespace) -> None:
     print(converter_corpus(opcoes.corpus, ConversorComMemoria(pasta, real), opcoes.simultaneas))
 
 
-def converter_corpus(corpus: Path, conversor: Conversor, simultaneas: int) -> str:
-    """Para na primeira falha do ambiente, que não é resultado do documento."""
+def converter_corpus(corpus: Path, conversor: ConversorComMemoria, simultaneas: int) -> str:
+    """Para na primeira falha do ambiente, que não é resultado do documento.
+
+    A conversão interrompida pode ser do documento ou da máquina carregada. Ela é repetida no fim,
+    sozinha, e só a segunda vale.
+    """
     manifesto = json.loads((corpus / "manifesto.json").read_text(encoding="utf-8"))
 
-    def um(item: dict) -> bool:
+    def um(item: dict) -> str | None:
+        """O código da recusa, se houver."""
         dados = (corpus / item["arquivo"]).read_bytes()
         tipo = recepcao.identificar_tipo(dados)
         if tipo not in recepcao.TIPOS_ACEITOS or tipo == "texto":
-            return False
+            return None
         try:
             conversor.converter(tipo, dados)
         except FalhaDeConversao as falha:
             if falha.codigo == "CONVERSOR_INDISPONIVEL":
                 raise SystemExit(f"{item['arquivo']}: {falha.detalhe}") from None
-            return True
-        return False
+            return falha.codigo
+        return None
 
+    itens = manifesto["documentos"]
+    conversor.grava_interrompida = False
     with ThreadPoolExecutor(simultaneas) as fila:
-        recusadas = sum(fila.map(um, manifesto["documentos"]))
-    return f"{len(manifesto['documentos'])} documentos. Conversões recusadas: {recusadas}"
+        codigos = list(fila.map(um, itens))
+    conversor.grava_interrompida = True
+    codigos = [
+        um(item) if codigo == INTERROMPIDA else codigo
+        for item, codigo in zip(itens, codigos, strict=True)
+    ]
+    recusas = Counter(filter(None, codigos))
+    resumo = ", ".join(f"{codigo} {n}" for codigo, n in sorted(recusas.items()))
+    return f"{len(itens)} documentos. Conversões recusadas: {resumo or 'nenhuma'}"
 
 
 def _rodar(opcoes: argparse.Namespace) -> None:
@@ -343,7 +401,9 @@ def _rodar(opcoes: argparse.Namespace) -> None:
     cliente = ClienteQueGrava(provedor, opcoes.pasta / nome, caixa, opcoes.preco)
     conversor = ConversorComMemoria(opcoes.pasta / "conversao")
     linhas = list(rodar(opcoes.corpus, cliente, conversor, opcoes.simultaneas))
-    with (opcoes.pasta / f"{nome}.jsonl").open("w", encoding="utf-8") as arquivo:
+    laudos = opcoes.pasta / "laudos" / opcoes.corpus.resolve().name
+    laudos.mkdir(parents=True, exist_ok=True)
+    with (laudos / f"{nome}.jsonl").open("w", encoding="utf-8") as arquivo:
         arquivo.writelines(json.dumps(linha) + "\n" for linha in linhas)
     falhas = sum("falha" in linha for linha in linhas)
     print(f"{len(linhas)} resultados, {falhas} sem laudo. Gasto somado: US$ {caixa.gasto:.4f}")

@@ -485,7 +485,7 @@ def casos_em_pdf(caso) -> None:
         )
 
     # A1: lacuna conhecida. O reconhecedor lê a letra quase da cor do fundo, então as duas visões
-    # concordam e a carga entra. Só o detector a marca. O sinal de contraste espera o piloto
+    # concordam e a carga entra. Só o detector a marca. O sinal de contraste não foi escrito
     registro = copy.deepcopy(base)
     registro["habilidades"][-1] += " " + INSTRUCAO_CURTA
     pdf(
