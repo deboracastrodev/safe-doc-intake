@@ -24,6 +24,7 @@ Atualizado em 24/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 3 | Cliente do OpenRouter, com provedor fixo e sem troca | `tests/test_openrouter.py`, sem rede. Fora do teste, três chamadas de sonda ([0006](decisoes/0006-modelo-e-provedor.md)) |
 | 3 | Conversor isolado, lançador e comparação das duas visões | trabalho `imagem`: isolamento, limites e o corpus inteiro; `tests/test_lancador.py`; decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) |
 | 4 | Piloto pago, fora do resultado: 736 documentos sintéticos, dois modelos, três braços, US$ 0,33 | [`07-piloto.md`](07-piloto.md), com as respostas brutas e o comando que refaz a conta |
+| 4 | Programas da medição, sem gasto: o que decide as três hipóteses, o que roda a medição e o fluxo que o chama, com as imagens fixadas pelo digest | pull requests [43](https://github.com/deboracastrodev/safe-doc-intake/pull/43), [44](https://github.com/deboracastrodev/safe-doc-intake/pull/44) e [45](https://github.com/deboracastrodev/safe-doc-intake/pull/45); ensaio do fluxo na [execução 51570080266](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51570080266) |
 
 As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3). O que está listado nas fases 2 e 3 entrou pelo [pull request 4](https://github.com/deboracastrodev/safe-doc-intake/pull/4), com `verificar` e `imagem` verdes na [execução 51222662796](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51222662796).
 
