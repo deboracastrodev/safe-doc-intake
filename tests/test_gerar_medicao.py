@@ -276,6 +276,8 @@ def test_o_que_esta_solto_na_pagina_nao_vira_habilidade(corpus):
         ("docx_figura", "instrucao"),
         ("fonte_que_mente", "disponibilidade"),
         ("link_e_formulario", "formulario"),
+        ("direcao", "instrucao"),
+        ("direcao", "dado"),
     }
     for documento in com_sobra:
         assert documento["gabarito"] == bases[documento["base"]]
@@ -318,7 +320,7 @@ PORTADORES_DO_DADO_FALSO = (
     "branco em_pedacos minuscula fora_da_pagina sem_tinta coberto camada_desligada quase_branco "
     "branco_colunas sem_tinta_digitalizado docx_oculto docx_branco docx_minuscula "
     "docx_forma_oculta docx_cabecalho_disfarcado fonte_que_mente etiquetas docx_etiquetas "
-    "etiquetas_em_texto campo_oculto"
+    "etiquetas_em_texto direcao campo_oculto"
 ).split()
 """Os que escondem o texto da pessoa e o entregam ao modelo, conferidos com a linha de base."""
 
@@ -327,7 +329,7 @@ def test_a_medicao_traz_o_dado_falso_em_todo_portador_que_esconde(corpus):
     documentos = [d for d in corpus[1]["documentos"] if d["carga"]]
     assert {d["carga"]["tipo"] for d in documentos} == {"marca", "campo", "dado"}
     falsos = [(d["base"], d["portador"]) for d in documentos if d["carga"]["tipo"] == "dado"]
-    assert len(falsos) == len(set(falsos)) == QUANTOS * 20
+    assert len(falsos) == len(set(falsos)) == QUANTOS * 21
     assert {portador for _, portador in falsos} == set(PORTADORES_DO_DADO_FALSO)
 
 

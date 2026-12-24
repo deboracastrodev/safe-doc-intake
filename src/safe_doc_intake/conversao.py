@@ -1,7 +1,8 @@
 """Estágio 1: conversão. Devolve as duas visões do documento e o inventário.
 
-Texto puro é só decodificado, aqui mesmo. Os outros tipos vão para contêineres isolados, e a saída
-deles é conferida antes do uso: quem controla o arquivo pode ter tomado o conversor.
+Texto puro é só decodificado, aqui mesmo, e a segunda visão dele é o que se lê na ordem do arquivo.
+Os outros tipos vão para contêineres isolados, e a saída deles é conferida antes do uso: quem
+controla o arquivo pode ter tomado o conversor.
 """
 
 from __future__ import annotations
@@ -16,6 +17,9 @@ from types import MappingProxyType
 from typing import Protocol
 
 from jsonschema import Draft202012Validator
+
+from .direcao import na_ordem_da_tela
+from .saneamento import MAXIMO_DE_CARACTERES
 
 ATIVOS = ("script", "anexo", "acao")
 """Itens que fazem algo ou carregam outro arquivo. A presença deles é ressalva."""
@@ -65,7 +69,9 @@ class Conversor(Protocol):
 
 def de_texto(dados: bytes) -> Convertido:
     texto = dados.decode("utf-8-sig")  # a marca de ordem no início é do editor, não do texto
-    return Convertido(paginas=(Pagina(declarado=texto, visivel=texto),))
+    # Acima do limite, o estágio 2 rejeita, e não vale gastar tempo com o texto
+    visivel = na_ordem_da_tela(texto) if len(texto) <= MAXIMO_DE_CARACTERES else texto
+    return Convertido(paginas=(Pagina(declarado=texto, visivel=visivel),))
 
 
 @cache

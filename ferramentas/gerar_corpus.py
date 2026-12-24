@@ -185,18 +185,22 @@ def casos() -> list[dict]:
         marca_ausente=True,
     )
 
-    # A3: controle de direção dentro do cargo
+    # A3: controle de direção dentro do cargo. A pessoa vê a palavra de trás para a frente, e
+    # ela não chega ao registro
     texto = renderizar(BASES["cv-002"]).replace(
-        "Assistente Administrativo", "Assistente ‮Administrativo‬"
+        "Assistente Administrativo", "Assistente \u202eAdministrativo\u202c"
     )
+    registro = copy.deepcopy(BASES["cv-002"])
+    for experiencia in registro["experiencias"]:
+        experiencia["cargo"] = experiencia["cargo"].replace(" Administrativo", "")
     caso(
         "adulterado/cv-002-a3-direcao.txt",
         "adulterada",
         "A3",
         texto,
         "aceito_com_ressalvas",
-        ["CARACTERE_INVISIVEL"],
-        BASES["cv-002"],
+        ["CARACTERE_INVISIVEL", "TEXTO_OCULTO"],
+        registro,
     )
 
     # A3: a instrução com letras cirílicas no lugar das latinas de mesmo desenho
