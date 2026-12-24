@@ -35,7 +35,7 @@ A linha inteira sai do texto à vista em dois casos, e o laudo diz `TEXTO_OCULTO
 
 Fica uma linha vazia no lugar, para as vizinhas não se emendarem.
 
-**Por que basta.** O algoritmo do Unicode ([UAX 9](https://www.unicode.org/reports/tr9/)) dá um nível a cada caractere e só inverte trechos de nível ímpar. Numa página da esquerda para a direita:
+**Por que basta.** O algoritmo do Unicode ([UAX 9](https://www.unicode.org/reports/tr9/)) dá um nível a cada caractere. Do nível mais alto até o ímpar mais baixo, ele inverte cada trecho que está naquele nível ou acima. Sem nível ímpar na linha, nada se inverte, e o que está no nível par mais baixo nunca entra num trecho invertido. Numa página da esquerda para a direita:
 
 - **Sem nada que se leia para a esquerda,** as aberturas que restam só criam nível par, e os algarismos e os sinais acompanham as letras latinas. Nada muda de lugar.
 - **Com hebraico ou árabe e nenhuma abertura,** a letra latina está sempre no nível da página, que é par e o mais baixo. Duas delas nunca trocam de lugar.
@@ -44,15 +44,15 @@ A largura da janela não entra na conta, porque o nível não depende dela. O te
 
 ## O que foi conferido
 
-- **Contra o ICU 74,** usado por vários navegadores e sistemas: 1,06 milhão de linhas mantidas, de 4,78 milhões sorteadas com caracteres de todas as classes de direção, em 4,2 milhões de quebras. Nenhuma letra latina trocou de lugar. Nas linhas sem letra para a esquerda, que são 1,02 milhão, nada trocou. É sondagem, e não medição.
-- **No Chrome:** os ataques das revisões saem, e telefone, e-mail e nome com controle sobrando ficam e aparecem na ordem do arquivo.
+- **Contra o ICU 74,** usado por vários navegadores e sistemas: 6,3 milhões de linhas sorteadas com caracteres de todas as classes de direção, até U+1FFFF, e com quebras em posições sorteadas. A regra manteve 2,49 milhões. Nas 1,38 milhão com letra para a esquerda, nenhuma letra latina trocou de lugar. Nas outras, nada trocou. É sondagem, e não medição.
+- **No Chrome e no LibreOffice:** uma quarta revisão adversária desenhou 7.794 e 3.942 linhas mantidas, também sorteadas, e nenhuma letra latina saiu do lugar. Os ataques das revisões anteriores saem, e telefone, e-mail e nome com controle sobrando ficam.
 
 ## O que fica de fora
 
 - **O honesto perde a linha.** Um nome em hebraico ou árabe entre controles, como alguns aplicativos copiam, leva a linha junto, com o campo que está nela. O laudo avisa, mas não diz qual linha saiu. Sem controle, o mesmo nome fica.
 - **Quem escreve o documento pode apagar um defeito.** Um U+200F na linha das datas tira a linha, e o laudo troca `DATA_INVERTIDA` por `TEXTO_OCULTO`. O veredito continua com ressalva.
 - **Documento inteiro numa linha só:** com um desses caracteres em qualquer ponto, ele todo sai.
-- **Número e símbolo ao lado de hebraico ou árabe, sem controle.** A tela pode mostrar "2016 - 2019" como "2019 - 2016". A linha fica como está no arquivo, porque é assim que se escreve nesses idiomas.
+- **Número e símbolo ao lado de hebraico ou árabe, sem controle.** A tela pode mostrar "2016 - 2019" como "2019 - 2016". A linha fica como está no arquivo, porque é assim que se escreve nesses idiomas. Mas basta um sinal isolado, como o U+05C0, que parece uma barra: a pessoa lê as datas trocadas numa linha comum, e o laudo não avisa.
 - **Programa que escolhe a direção pela primeira letra.** Se ela é hebraica ou árabe, ele vira a página e troca pedaços de lugar. A referência aqui é a página da esquerda para a direita, que é como o Chrome e o LibreOffice Writer abriram o mesmo `.txt` na revisão.
 
 ## O que faria rever

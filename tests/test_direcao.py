@@ -93,7 +93,7 @@ def test_a_linha_de_ordem_incerta_sai_inteira(linha):
         "hebraico com a marca para a direita",
     ],
 )
-def test_a_linha_sem_nada_para_a_esquerda_fica_inteira(linha):
+def test_a_linha_em_que_a_letra_latina_nao_se_move_fica_inteira(linha):
     assert separar(linha) == (linha, 0)
 
 
@@ -130,7 +130,7 @@ def test_texto_acima_do_limite_nao_e_percorrido(monkeypatch):
 
 
 def test_nenhum_controle_fica_de_fora():
-    """Os que abrem trecho e os da direita para a esquerda que não aparecem, segundo o Unicode."""
+    """Os que abrem trecho e os de formato da direita para a esquerda, segundo o Unicode."""
     for caractere in map(chr, range(0x110000)):
         classe = unicodedata.bidirectional(caractere)
         marca = unicodedata.category(caractere) == "Cf" and classe in ("R", "AL")

@@ -11,7 +11,7 @@ from __future__ import annotations
 import unicodedata
 
 _PARA_A_ESQUERDA = frozenset("\u061c\u070f\u200f\u202b\u202e\u2067")
-"""Marcas, trechos e isolados que levam para a esquerda e não aparecem na tela."""
+"""Marcas, trechos e isolados que levam para a esquerda, todos caracteres de formato."""
 
 _ABERTURAS = frozenset("\u202a\u202d\u2066\u2068")
 """As demais aberturas de trecho. Sozinhas em volta de telefone ou e-mail, não mudam nada."""
