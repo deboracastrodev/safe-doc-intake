@@ -101,6 +101,20 @@ def digitalizado(registro: dict) -> bytes:
     return folha_digitalizada(registro)[0].bytes()
 
 
+def digitalizado_pesquisavel(registro: dict) -> bytes:
+    """Controle: o programa do scanner pôs o texto que leu, sem tinta, sobre a imagem.
+
+    Ele também confunde I e l. A camada é o palpite dele, e não o texto da página.
+    """
+    pdf, pagina, _ = folha_digitalizada(registro)
+    y = ALTURA - 70
+    for linha in linhas_do_curriculo(registro):
+        if linha:
+            pagina.texto(MARGEM, y, 11, sem_acento(linha).replace("II", "Il"), modo=3)
+        y -= 18.7
+    return pdf.bytes()
+
+
 def folha_torta(registro: dict) -> Image.Image:
     """Gira o texto inteiro e só depois o põe na folha, para a borda não cortar nenhuma linha."""
     linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]

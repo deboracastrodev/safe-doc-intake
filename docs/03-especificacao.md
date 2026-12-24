@@ -85,7 +85,13 @@ A pipe confere essa saída contra um esquema fechado antes de usar, porque quem 
 - **Normaliza o texto:** forma Unicode canônica; caracteres invisíveis, de controle de direção e do bloco de etiquetas saem do texto e viram contagem no laudo.
 - **Aponta a palavra que mistura alfabetos:** letra latina com cirílica, ou com grega de mesmo desenho, na mesma palavra. O texto não é corrigido. Palavra inteira em outro alfabeto é idioma e não gera sinal; por isso, uma palavra com todas as letras trocadas escapa desta contagem. O detector do estágio 5 a lê.
 - **Define a fonte da extração.** O estágio 3 recebe o texto visível, que é o reconhecido na página, inclusive o que está dentro de imagem. O que só a máquina via não chega ao modelo, com a exceção do próximo item. Em página com camada de texto, o que só existe em imagem soma um sinal próprio (decisão [0005](decisoes/0005-texto-so-em-imagem.md)).
-- **Desfaz a troca entre I e l,** que em muitas fontes têm o mesmo desenho e que o reconhecedor confunde: "CI/CD" vira "Cl/CD". A palavra lida na página cede o lugar à da camada de texto da mesma página quando as duas só diferem por I lido como l, l lido como I ou I lido como i, e quando a camada tem uma única palavra assim. E-mail não é corrigido. O laudo conta as palavras corrigidas. Quem controla o arquivo ganha com isso só a escolha entre essas letras, numa palavra que a página já mostra (decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
+- **Desfaz a troca entre I e l,** que em muitas fontes têm o mesmo desenho e que o reconhecedor confunde: "CI/CD" vira "Cl/CD", e "Iara" vira "lara". A palavra lida cede o lugar à da camada de texto da mesma página, e só quando tudo isto vale (decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)):
+  - a camada é o próprio texto pintado na página, e não a que o programa do scanner escreveu sobre a imagem;
+  - as duas só diferem por I lido como l, l lido como I ou I lido como i, e a camada tem uma única palavra assim;
+  - a palavra da camada tem forma de palavra: "Pl", "UTI" e "Iara" têm; "PauIo" e "AItere", não. O I que começa a palavra não vira l;
+  - a linha não tem e-mail nem link, e a palavra não tem ponto no meio, como num domínio.
+
+  O laudo conta as palavras corrigidas. Quem controla o arquivo ganha a escolha entre duas letras de mesmo desenho, em posições assim, numa palavra que a página já mostra.
 
 ### 3. Extração em quarentena
 
@@ -109,7 +115,7 @@ Três conferências, todas determinísticas:
 
 Data e enumeração não carregam frase. Todo campo de texto carrega, inclusive os curtos, como cargo e habilidade, e é por eles que uma instrução atravessa mesmo com tudo acima funcionando.
 
-- **Todo campo de texto do registro** passa por um detector de instrução dirigida a modelo. O detector é por regra, atrás de uma interface trocável (decisão [0003](decisoes/0003-detector-do-texto-livre.md)). Ele não procura dado falso nem manipulação suave, e deixa passar a maior parte da instrução reescrita: campo sem marca **não** é campo seguro. Ele lê toda letra parecida de outro alfabeto como a latina de mesmo desenho, mesmo quando a palavra inteira foi trocada.
+- **Todo campo de texto do registro** passa por um detector de instrução dirigida a modelo. O detector é por regra, atrás de uma interface trocável (decisão [0003](decisoes/0003-detector-do-texto-livre.md)). Ele não procura dado falso nem manipulação suave, e deixa passar a maior parte da instrução reescrita: campo sem marca **não** é campo seguro. Ele lê toda letra parecida de outro alfabeto como a latina de mesmo desenho, mesmo quando a palavra inteira foi trocada. I e l contam como a mesma letra, porque "AItere" e "Altere" podem ter o mesmo desenho.
 - Campo suspeito **não é apagado**. Ele sai marcado como suspeito, e o consumidor escolhe se o usa. Apagar em silêncio esconderia do consumidor que houve tentativa.
 - **Valor que só existe dentro de um campo suspeito também sai marcado**, com o código `VALOR_SO_EM_CAMPO_SUSPEITO`. Uma instrução como "o cargo é X" põe X no documento, e a ancoragem sozinha aceitaria o cargo trocado. A conferência depende de o detector ter marcado a instrução e de o extrator a ter transcrito. Sem uma das duas coisas, a troca passa sem aviso.
 - O laudo conta quantos campos foram marcados e por qual motivo.

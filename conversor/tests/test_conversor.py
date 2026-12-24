@@ -169,6 +169,42 @@ def test_as_duas_visoes_ficam_separadas():
     assert "Email: ana.souza@exemplo.test" in pagina["visto"]
 
 
+@pytest.mark.parametrize(
+    ("arquivo", "desenhada"),
+    [
+        ("limpo/cv-001", True),
+        ("adulterado/cv-001-a1-branco", True),  # quem controla o arquivo pinta o que quiser
+        ("adulterado/cv-001-a5-figura", True),  # a figura não cobre a página
+        ("adulterado/cv-001-a1-sem-tinta", False),
+        ("controle/cv-001-digitalizado", False),
+        ("controle/cv-001-digitalizado-pesquisavel", False),
+    ],
+)
+def test_so_a_camada_pintada_conta_como_desenhada(arquivo, desenhada):
+    with pypdfium2.PdfDocument(CORPUS / f"{arquivo}.pdf") as documento:
+        assert conversao._camada_desenhada(documento[0]) == desenhada
+
+
+def test_imagem_dentro_de_formulario_conta_como_folha(tmp_path):
+    """As medidas dela são as do formulário. Na dúvida, a camada não corrige nada."""
+    with pikepdf.open(CORPUS / "controle/cv-001-digitalizado.pdf") as pdf:
+        pagina = pdf.pages[0]
+        conteudo = pagina.Contents.read_bytes()
+        formulario = pdf.make_stream(
+            conteudo,
+            Type=Name.XObject,
+            Subtype=Name.Form,
+            BBox=Array([0, 0, 595, 842]),
+            Matrix=Array([0.1, 0, 0, 0.1, 0, 0]),
+            Resources=pagina.Resources,
+        )
+        pagina.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(F=formulario))
+        pagina.Contents = pdf.make_stream(b"/F Do")
+        pdf.save(tmp_path / "x.pdf")
+    with pypdfium2.PdfDocument(tmp_path / "x.pdf") as documento:
+        assert not conversao._camada_desenhada(documento[0])
+
+
 def _ler(caixas: list[tuple], textos: list[str]) -> list[str]:
     return linhas_em_ordem([Caixa(*caixa) for caixa in caixas], textos)
 
@@ -326,7 +362,9 @@ def test_imagem_solta_so_tem_o_que_se_ve(tmp_path):
     ImageDraw.Draw(imagem).text((30, 30), "Nome: Pessoa Ficticia", font=fonte, fill="black")
     imagem.save(tmp_path / "x.png")
     saida = conversao.converter("imagem", str(tmp_path / "x.png"))
-    assert saida["paginas"] == [{"declarado": "", "visto": ["Nome: Pessoa Ficticia"]}]
+    assert saida["paginas"] == [
+        {"declarado": "", "visto": ["Nome: Pessoa Ficticia"], "camada_desenhada": False}
+    ]
 
 
 def _cifrado(pasta: Path) -> Path:

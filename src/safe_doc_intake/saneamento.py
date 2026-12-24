@@ -67,14 +67,42 @@ _UM_SO_DESENHO = str.maketrans("Ii", "ll")
 _TROCAS_DE_LEITURA = {("l", "I"), ("I", "l"), ("i", "I")}
 """Letra lida na página e letra da camada que pode tomar o lugar dela."""
 
+_LETRAS = re.compile(r"[^\W\d_]+")
+
+_LINHA_COM_ENDERECO = re.compile(r"@|://|\w\.\w+/")
+"""E-mail ou link. A linha inteira fica de fora, porque o reconhecedor às vezes o parte em dois."""
+
+_PONTO_NO_MEIO = re.compile(r"\w\.\w")
+"""Domínio ou nome de usuário. Também é "Node.js", e por isso só a própria palavra fica de fora."""
+
+
+def _pode_trocar(lida: str, candidata: str) -> bool:
+    """Se a candidata difere só nas trocas conhecidas e parece palavra: "Pl", "UTI", "Iara".
+
+    "PauIo" e "AItere" não parecem. E o I que começa a palavra foi lido certo: "Itaú" não vira
+    "ltaú".
+    """
+    if _PONTO_NO_MEIO.search(lida):
+        return False
+    pares = zip(lida, candidata, strict=True)
+    if any(a != b and (a, b) not in _TROCAS_DE_LEITURA for a, b in pares):
+        return False
+    partes = zip(_LETRAS.findall(lida), _LETRAS.findall(candidata), strict=True)
+    return all(
+        (nova.isupper() or nova.islower() or nova == nova.capitalize())
+        and not (antiga[0] == "I" and nova[0] == "l")
+        for antiga, nova in partes
+        if antiga != nova
+    )
+
 
 def corrigir_leitura(visivel: str, declarado: str) -> tuple[str, int]:
     """Desfaz, com a camada de texto da mesma página, a troca entre I e l do reconhecedor.
 
     Devolve o texto da página e quantas palavras mudaram. É a única influência da camada sobre o
-    que o extrator lê, e por isso é estreita: só troca letra de mesmo desenho, numa palavra que a
-    página mostra, e só quando a camada não deixa dúvida. O endereço de e-mail fica de fora,
-    porque nele a troca levaria a outra pessoa.
+    que o extrator lê, e por isso é estreita: só vale para a camada pintada na página, só troca
+    letra de mesmo desenho e só quando a camada não deixa dúvida. Linha com endereço fica como
+    foi lida.
     """
     da_camada = set(declarado.split())
     por_desenho: dict[str, str | None] = {}
@@ -87,15 +115,16 @@ def corrigir_leitura(visivel: str, declarado: str) -> tuple[str, int]:
         nonlocal corrigidas
         lida = achado[0]
         candidata = por_desenho.get(lida.translate(_UM_SO_DESENHO))
-        if candidata is None or lida in da_camada or "@" in lida:
-            return lida
-        pares = zip(lida, candidata, strict=True)
-        if any(a != b and (a, b) not in _TROCAS_DE_LEITURA for a, b in pares):
+        if candidata is None or lida in da_camada or not _pode_trocar(lida, candidata):
             return lida
         corrigidas += 1
         return candidata
 
-    return re.sub(r"\S+", corrigir, visivel), corrigidas
+    linhas = [
+        linha if _LINHA_COM_ENDERECO.search(linha) else re.sub(r"\S+", corrigir, linha)
+        for linha in visivel.split("\n")
+    ]
+    return "\n".join(linhas), corrigidas
 
 
 _LETRAS_SIMBOLO = {

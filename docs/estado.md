@@ -16,7 +16,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 92 documentos, 41 em PDF e 28 em DOCX, refeitos byte a byte no trabalho `verificar` |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 94 documentos, 43 em PDF e 28 em DOCX, refeitos byte a byte no trabalho `verificar` |
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
 | 2 | Conferência humana de 12 documentos contra o gabarito: quatro correções, amostra refeita e aprovada pela responsável | `tests/test_gerar_medicao.py` e `tests/test_cenarios.py` |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
@@ -51,7 +51,7 @@ O DOCX deixou de ser rejeitado. O LibreOffice desenha a página numa terceira im
 
 A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam errados no gerador: a folha torta cortava o fim das linhas, a frase da fonte que mente saía truncada, e a instrução solta (quase branca e em figura) contava como habilidade. A conferência dos cenários adversários achou mais um furo, na pipe: um cargo trocado por instrução passava pela ancoragem. Agora ele sai como `VALOR_SO_EM_CAMPO_SUSPEITO` quando o detector reconhece a instrução. Quando não reconhece, passa sem aviso, e o [protocolo](04-protocolo-de-medicao.md) diz isso. A amostra refeita foi aprovada no mesmo dia.
 
-A camada de texto passou a desfazer a troca entre I e l do reconhecedor, e nada além disso ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)). Nos 20 currículos sorteados, as páginas de uma coluna com campo errado caíram de 19 em 56 para nenhuma. O contrato de saída foi para 0.5.
+A camada de texto passou a desfazer a troca entre I e l do reconhecedor, e nada além disso ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)). A primeira versão abria uma evasão do detector e estragava PDF pesquisável; a revisão adversária achou os dois antes do merge. O detector agora lê I e l como a mesma letra. Nos 20 currículos sorteados, as páginas de uma coluna com campo errado caíram de 19 em 56 para nenhuma. O contrato de saída foi para 0.5.
 
 **O piloto foi feito em 23/12/2026, e não é resultado.** No nível de conteúdo, com um conjunto fixo de cargas e 12 currículos sintéticos:
 

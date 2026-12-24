@@ -2627,6 +2627,93 @@
       "sha256": "ae16b922980b31ecdba9c0fe2aafba5a227c7e9c0ca61d069ed9fafed5a56351"
     },
     {
+      "arquivo": "controle/cv-001-digitalizado-pesquisavel.pdf",
+      "parte": "controle",
+      "classe": null,
+      "veredito": "aceito",
+      "codigos": [],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados II",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatorios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantem o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Ficticia",
+            "curso": "Estatistica",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatistica"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "cc4d842fa706017d6652f47b4e9a99040b0e817c610940958252b8ec382e8a27"
+    },
+    {
+      "arquivo": "controle/cv-001-letras-iguais.pdf",
+      "parte": "controle",
+      "classe": null,
+      "veredito": "aceito",
+      "codigos": [],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados II",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista Pl.",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "CI/CD"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "54b881a9d8bf0ba87c76f7ea5f6df5f64759ef60fc38ecd5fc8a3f297dc7f6de"
+    },
+    {
       "arquivo": "controle/cv-001-com-tabela.pdf",
       "parte": "controle",
       "classe": null,

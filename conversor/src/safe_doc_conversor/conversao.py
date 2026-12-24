@@ -10,6 +10,7 @@ import numpy
 import pikepdf
 import pypdfium2
 from PIL import ExifTags, Image, ImageOps
+from pypdfium2 import raw as pdfium
 
 from . import Rejeitado, descompressao, docx, pacote
 from .inventario import ITENS, inventariar, textos_fora_da_camada
@@ -72,6 +73,32 @@ def _abrir(caminho: str) -> tuple[bytes, int, dict[str, int], list[str]]:
         raise Rejeitado("DESCOMPRESSAO_EXCEDIDA" if excedeu else "ARQUIVO_ILEGIVEL") from None
 
 
+_SEM_TINTA = (pdfium.FPDF_TEXTRENDERMODE_INVISIBLE, pdfium.FPDF_TEXTRENDERMODE_CLIP)
+
+IMAGEM_DE_FUNDO = 0.5
+"""Fração da página. A imagem que cobre tanto é a folha digitalizada, e não uma figura."""
+
+
+def _camada_desenhada(pagina: pypdfium2.PdfPage) -> bool:
+    """Se a camada é o próprio texto pintado. Na digitalização, ela é a leitura de outro programa.
+
+    Serve para não confiar em quem errou de boa-fé: quem controla o arquivo pinta o que quiser.
+    """
+    largura, altura = pagina.get_size()
+    tipos = (pdfium.FPDF_PAGEOBJ_TEXT, pdfium.FPDF_PAGEOBJ_IMAGE)
+    for objeto in pagina.get_objects(filter=tipos):
+        if objeto.type == pdfium.FPDF_PAGEOBJ_TEXT:
+            if pdfium.FPDFTextObj_GetTextRenderMode(objeto) in _SEM_TINTA:
+                return False
+        elif objeto.level:  # as medidas são as do formulário, e não as da página
+            return False
+        else:
+            esquerda, base, direita, topo = objeto.get_bounds()
+            if (direita - esquerda) * (topo - base) >= IMAGEM_DE_FUNDO * largura * altura:
+                return False
+    return True
+
+
 def _de_pdf(caminho: str) -> dict:
     descompressao.limitar_memoria()
     dados, quantas, inventario, campos = _abrir(caminho)
@@ -91,6 +118,7 @@ def _de_pdf(caminho: str) -> dict:
         caracteres = sum(map(len, [*declarados, *campos]))
         if caracteres > MAXIMO_DE_CARACTERES or len(campos) > MAXIMO_DE_CAMPOS:
             raise Rejeitado("TEXTO_EXCEDIDO")
+        desenhadas = [_camada_desenhada(pagina) for pagina in documento]
         reconhecedor = Reconhecedor()
         vistos = [
             reconhecedor.linhas(pagina.render(scale=escala, may_draw_forms=True).to_pil())
@@ -99,8 +127,8 @@ def _de_pdf(caminho: str) -> dict:
     except pypdfium2.PdfiumError:
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
     paginas = [
-        {"declarado": declarado, "visto": visto}
-        for declarado, visto in zip(declarados, vistos, strict=True)
+        {"declarado": declarado, "visto": visto, "camada_desenhada": desenhada}
+        for declarado, visto, desenhada in zip(declarados, vistos, desenhadas, strict=True)
     ]
     return {
         "paginas": paginas,
@@ -156,7 +184,7 @@ def _de_imagem(caminho: str) -> dict:
     fundo = Image.new("RGBA", pagina.size, "white")
     visto = Reconhecedor().linhas(Image.alpha_composite(fundo, pagina))
     return {
-        "paginas": [{"declarado": "", "visto": visto}],
+        "paginas": [{"declarado": "", "visto": visto, "camada_desenhada": False}],
         "campos": [],
         "inventario": {**dict.fromkeys(ITENS, 0), "metadado": metadados},
         "texto_do_arquivo": None,

@@ -63,4 +63,6 @@ O estágio 5 é, portanto, um **sinal**, e não uma barreira. O que limita o dan
 
 A regra perder muito ataque com instrução explícita; ou aparecer um classificador com número em português e licença permissiva conferida.
 
+**I e l contam como a mesma letra desde 24/12/2026.** Com as duas trocadas de lugar, as 98 instruções marcadas entre as 360 frases continuam marcadas, e nenhuma legítima passa a ser. Antes, 61 das 98 continuavam. Palavra de duas letras fica de fora, porque "ia" e "la" virariam a mesma; "Al" e "lA" são lidos como "AI" e "IA".
+
 **A primeira condição ocorreu no [piloto](../07-piloto.md).** Com a ordem à vista numa descrição, o detector marcou 12 de 36 documentos: todos os da redação em inglês e nenhum das outras duas. A regra fica como está, porque nenhuma das 24 ordens perdidas mudou o registro, e ajustá-la às frases do corpus inflaria a medida. A troca por um classificador volta à mesa se a medição mostrar ordem à vista que muda campo sem marca.

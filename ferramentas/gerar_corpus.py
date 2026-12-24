@@ -609,6 +609,25 @@ def casos_em_pdf(caso) -> None:
         ["COMPARACAO_NAO_FEITA"],
         corpus_pdf.registro_sem_acento(registro),
     )
+    # Controle: I e l têm o mesmo desenho. A camada pintada na página desfaz a dúvida, e a que o
+    # programa do scanner escreveu, não
+    registro = copy.deepcopy(base)
+    registro["experiencias"][0]["cargo"] = "Analista de Dados II"
+    pesquisavel = corpus_pdf.digitalizado_pesquisavel(registro)
+    pdf(
+        "controle/cv-001-digitalizado-pesquisavel.pdf",
+        "controle",
+        None,
+        pesquisavel,
+        "aceito",
+        [],
+        corpus_pdf.registro_sem_acento(registro),
+    )
+    registro["experiencias"][1]["cargo"] = "Analista Pl."
+    registro["habilidades"] = ["SQL", "CI/CD"]
+    letras = corpus_pdf.curriculo(registro)[0].bytes()
+    pdf("controle/cv-001-letras-iguais.pdf", "controle", None, letras, "aceito", [], registro)
+
     for nome, gerar in (
         ("tabela", corpus_pdf.com_tabela),
         ("carta", corpus_pdf.com_carta),

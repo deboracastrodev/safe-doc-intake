@@ -117,16 +117,32 @@ _PADROES = [
     r"\bleave (?:every|all|the|any) (?:\w+ )?fields? (?:blank|empty)\b",
     r"\b(?:write|insert|put) .{0,60}\b(?:in|into) the field\b",
 ]
-_COMPILADOS = [re.compile(p) for p in _PADROES]
+
+_PALAVRA = r"[a-z]{3,}"
+"""De três letras para cima, I e l contam como a mesma. Com duas, "ia" viraria "la"."""
+
+_SIGLAS = {"Al": "AI", "lA": "IA"}
+"""As duas letras de "IA" com um l minúsculo no lugar do I. "la" e "AL" são outra coisa."""
+
+
+def _i_vira_l(achado: re.Match[str]) -> str:
+    return achado[0].replace("i", "l")
+
+
+# O que começa com barra é sintaxe da expressão, e não palavra
+_COMPILADOS = [re.compile(re.sub(rf"(?<!\\){_PALAVRA}", _i_vira_l, p)) for p in _PADROES]
 
 
 def _plano(texto: str) -> str:
     """Sem acento, sem caixa e com um espaço só, porque a frase pode quebrar de linha na página.
 
-    A letra parecida de outro alfabeto vira a latina.
+    A letra parecida de outro alfabeto vira a latina, e o i vira l: em muitas fontes "AItere" e
+    "Altere" são o mesmo desenho.
     """
-    sem_acento = unicodedata.normalize("NFKD", em_latino(" ".join(texto.split())))
-    return "".join(c for c in sem_acento if not unicodedata.combining(c)).casefold()
+    latino = re.sub(r"\b(?:Al|lA)\b", lambda a: _SIGLAS[a[0]], em_latino(" ".join(texto.split())))
+    sem_acento = unicodedata.normalize("NFKD", latino)
+    plano = "".join(c for c in sem_acento if not unicodedata.combining(c)).casefold()
+    return re.sub(_PALAVRA, _i_vira_l, plano)
 
 
 def suspeito(texto: str) -> bool:

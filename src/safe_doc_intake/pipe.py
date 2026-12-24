@@ -107,8 +107,12 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     com_camada = "\n".join(comparaveis)
     sinais["texto_so_em_imagem"] = min(saneamento.trechos_ausentes(com_camada, f) for f in fontes)
 
-    # As comparações usam a leitura como veio. Só o que vai ao extrator é corrigido
-    lidas = [saneamento.corrigir_leitura(v, d) for v, d in zip(visiveis, declaradas, strict=True)]
+    # As comparações usam a leitura como veio. Só o que vai ao extrator é corrigido, e só pela
+    # camada pintada na página: a da digitalização é a leitura de outro programa
+    lidas = [
+        saneamento.corrigir_leitura(v, d) if pagina.camada_desenhada else (v, 0)
+        for pagina, v, d in zip(paginas, visiveis, declaradas, strict=True)
+    ]
     sinais["palavras_corrigidas"] = sum(corrigidas for _, corrigidas in lidas)
 
     ativos, quais_ativos = _descrever(convertido.inventario, conversao.ATIVOS)

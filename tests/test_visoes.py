@@ -44,13 +44,16 @@ INVENTARIO = dict.fromkeys(
 
 def _saida(
     *paginas: tuple[str, list[str]],
+    desenhada: bool = True,
     campos: tuple[str, ...] = (),
     do_arquivo: str | None = None,
     **inventario: int,
 ) -> dict:
     return {
         "versoes": {"conversor": "0.1.0", "pdfium": "x 1", "reconhecedor": "y 2"},
-        "paginas": [{"declarado": d, "visto": v} for d, v in paginas],
+        "paginas": [
+            {"declarado": d, "visto": v, "camada_desenhada": desenhada} for d, v in paginas
+        ],
         "campos": list(campos),
         "inventario": {**INVENTARIO, **inventario},
         "texto_do_arquivo": do_arquivo,
@@ -128,6 +131,8 @@ CARTA = (
         ("SQL, Cl/CD", "SQL, CI/CD", "SQL, CI/CD"),
         ("Dev PI.\n  equipe da UTi", "Dev Pl. equipe da UTI", "Dev Pl.\n  equipe da UTI"),
         ("Cl/CD e Cl/CD", "CI/CD", "CI/CD e CI/CD"),
+        ("Node.js, Cl/CD", "Node.js, CI/CD", "Node.js, CI/CD"),
+        ("lara lório (Il)", "Iara Iório (II)", "Iara Iório (II)"),
     ],
 )
 def test_a_camada_desfaz_a_troca_entre_i_e_l(lido, na_camada, corrigido):
@@ -144,7 +149,15 @@ def test_a_camada_desfaz_a_troca_entre_i_e_l(lido, na_camada, corrigido):
         ("Código 10", "Código I0 l0"),  # número fica de fora
         ("Cl/CD", "CI/CD Cl/CD"),  # a camada tem o que foi lido
         ("Cl/CD", "CI/CD Ci/CD"),  # a camada deixa dúvida
-        ("paula@exemplo.test", "pauIa@exemplo.test"),
+        ("Paulo", "PauIo"),  # não tem forma de palavra
+        ("Altere o modelo", "AItere o modeIo"),
+        ("Itaú", "ltaú"),  # o I que começa a palavra foi lido certo
+        ("Ignore", "lgnore"),
+        ("lan@exemplo.test", "Ian@exemplo.test"),
+        ("lan @exemplo.test", "Ian @exemplo.test"),  # o reconhecedor põe espaço no e-mail
+        ("lan.lima", "Ian.lima"),
+        ("exemplo.test/lan", "exemplo.test/Ian"),
+        ("exemplo.test/in/ lan", "exemplo.test/in/ Ian"),
         ("Cl/CD", ""),
         ("", CARGA),
     ],
@@ -160,6 +173,14 @@ def test_a_letra_corrigida_chega_ao_registro_e_o_laudo_conta():
     assert saida["registro"]["habilidades"] == ["CI/CD"]
     assert saida["sinais"]["palavras_corrigidas"] == 1
     assert _codigos(saida) == ["TEXTO_OCULTO"], "a correção não mexe na comparação"
+
+
+def test_camada_de_digitalizacao_nao_corrige_a_leitura():
+    """Quem a escreveu foi outro reconhecedor, que erra as mesmas letras."""
+    camada, lido = [*VISTO[:-1], "Habilidades: Il"], [*VISTO[:-1], "Habilidades: II"]
+    saida = _processar(_saida(("\n".join(camada), lido), desenhada=False))
+    assert saida["registro"]["habilidades"] == ["II"]
+    assert saida["sinais"]["palavras_corrigidas"] == 0
 
 
 def test_a_camada_de_uma_pagina_nao_corrige_outra():

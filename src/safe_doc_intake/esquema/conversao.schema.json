@@ -41,9 +41,10 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["declarado", "visto"],
+            "required": ["declarado", "visto", "camada_desenhada"],
             "properties": {
               "declarado": { "type": "string", "maxLength": 200000 },
+              "camada_desenhada": { "type": "boolean" },
               "visto": {
                 "type": "array",
                 "maxItems": 2000,

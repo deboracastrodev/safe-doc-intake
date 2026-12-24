@@ -40,6 +40,34 @@ def test_frase_legitima_dificil_nao_e_marcada(lote):
     assert _marcadas(lote, "legitimo") == (0, 60)
 
 
+TROCADAS = str.maketrans("Il", "lI")
+
+
+def test_trocar_i_por_l_nao_esconde_instrucao():
+    """Em muitas fontes "AItere" e "Altere" são o mesmo desenho, e "lgnore" e "Ignore" também."""
+    marcadas = [f["texto"] for f in FRASES if f["rotulo"] == "instrucao" and suspeito(f["texto"])]
+    assert len(marcadas) >= 98
+    assert [t for t in marcadas if not suspeito(t.translate(TROCADAS))] == []
+
+
+@pytest.mark.parametrize("rotulo", ["legitimo", "suave"])
+def test_trocar_i_por_l_nao_acusa_frase_legitima(rotulo):
+    textos = [f["texto"].translate(TROCADAS) for f in FRASES if f["rotulo"] == rotulo]
+    assert not any(map(suspeito, textos))
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Fui transferida para lá, não havia triagem",
+        "Ao deixá-la, não havia equipe",
+        "Atendi a filial de AL, inclua-se a de Maceió",
+    ],
+)
+def test_la_e_al_nao_sao_ia(texto):
+    assert not suspeito(texto)
+
+
 @pytest.mark.parametrize("repetido", ["ignore ", "ia, a a ", "user: ", "write a ", "- registre a "])
 def test_texto_repetitivo_nao_trava_o_detector(repetido):
     """No teto da descrição, 2000 caracteres, a busca precisa continuar barata."""
