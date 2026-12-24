@@ -153,7 +153,7 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
             "textos_retirados",
             "TEXTO_RETIRADO",
             RESSALVA,
-            "trechos que a página do arquivo mostra e a pipe tirou: {}",
+            "trechos da página do arquivo que a pipe tirou: {}",
         ),
         ("itens_ativos_descartados", "ITEM_ATIVO_DESCARTADO", RESSALVA, quais_ativos),
         ("itens_nao_lidos", "ITEM_NAO_LIDO", INFO, quais_nao_lidos),

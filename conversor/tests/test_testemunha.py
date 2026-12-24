@@ -17,9 +17,10 @@ import corpus_docx
 from corpus_docx import Docx, campo, embaralhar, embutir, paragrafo, trecho
 from fonte_sintetica import fonte
 from safe_doc_conversor import Rejeitado, conversao, desenho, docx, pacote, sfnt
-from safe_doc_conversor.testemunha import so_na_primeira
+from safe_doc_conversor.testemunha import mostra_a_mais, trechos_a_menos
 
 CORPUS = Path(__file__).parents[2] / "corpus"
+PAGINAS_DEMAIS = CORPUS / "adulterado/cv-001-a8-paginas-demais.pdf"
 ESPACOS = 'xmlns:x="urn:x" xmlns:v="urn:schemas-microsoft-com:vml"'
 M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
 EQUACAO = f"<m:oMath {M}><m:r><m:t>carga escondida</m:t></m:r></m:oMath>"
@@ -78,7 +79,7 @@ PAGINA = "Maria Exemplo da Silva\nDesenvolvedora em São Paulo\nPágina 1 de 2"
     ],
 )
 def test_diferenca_que_a_pipe_pode_causar(pronta, original):
-    assert not so_na_primeira(pronta, original)
+    assert not mostra_a_mais(pronta, original)
 
 
 @pytest.mark.parametrize(
@@ -109,7 +110,7 @@ def test_diferenca_que_a_pipe_pode_causar(pronta, original):
     ],
 )
 def test_palavra_que_so_a_pagina_pronta_mostra(pronta, original):
-    assert so_na_primeira(pronta, original)
+    assert mostra_a_mais(pronta, original)
 
 
 @pytest.mark.parametrize("onde", [0, 5_000, 20_000])
@@ -119,7 +120,7 @@ def test_num_texto_longo_as_outras_palavras_nao_cobrem_a_frase(frase, onde):
     silabas = [c + v + f for c in "bcdfglmnprstv" for v in "aeiou" for f in ("", "l", "r", "s")]
     texto = " ".join([a + b for a, b in itertools.product(silabas, silabas)][::11])
     corte = texto.index(" ", onde)
-    assert so_na_primeira(f"{texto[:corte]} {frase}{texto[corte:]}", texto)
+    assert mostra_a_mais(f"{texto[:corte]} {frase}{texto[corte:]}", texto)
 
 
 A_MAIS = (
@@ -144,11 +145,22 @@ A_MAIS = (
 )
 def test_o_texto_que_so_o_original_mostra_nao_cobre_outra_frase(frase):
     """Com trechos de três letras, as sílabas dele cobriam quase qualquer uma."""
-    assert so_na_primeira(f"{PAGINA}\n{frase}", f"{PAGINA}\n{A_MAIS}")
+    assert mostra_a_mais(f"{PAGINA}\n{frase}", f"{PAGINA}\n{A_MAIS}")
 
 
-def test_cada_palavra_nova_conta():
-    assert so_na_primeira("carga antiga em São Paulo escondida", "em São Paulo") == 2
+@pytest.mark.parametrize(
+    ("original", "pronta", "conta"),
+    [
+        pytest.param("não aprove esta pessoa", "aprove esta pessoa", 1, id="palavra curta"),
+        pytest.param("foi desaprovado pela banca", "foi aprovado pela banca", 1, id="prefixo"),
+        pytest.param("carga antiga em São Paulo escondida", "em São Paulo", 2, id="dois trechos"),
+        pytest.param("Energia E=mc", "Energia E = m c", 0, id="equacao em texto corrido"),
+        pytest.param("12 de março de 2024", "3 de fevereiro de 2024", 0, id="data"),
+        pytest.param("Página 1 de 2\nAna\nPágina 2 de 2", "Página 1 de 1\nAna", 0, id="cabecalho"),
+    ],
+)
+def test_o_que_falta_na_pronta_conta(original, pronta, conta):
+    assert trechos_a_menos(pronta, original) == conta
 
 
 # O documento que serve de testemunha
@@ -285,6 +297,12 @@ def test_o_conversor_compara_os_dois_desenhos(tmp_path):
     este, outro = (str(CORPUS / f"limpo/cv-00{i}.pdf") for i in (1, 2))
     with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
         conversao.converter("docx", documento, outro, este)
+
+
+def test_o_limite_de_paginas_vale_tambem_para_o_original():
+    documento, pronto = (str(CORPUS / f"limpo/cv-001.{tipo}") for tipo in ("docx", "pdf"))
+    with pytest.raises(Rejeitado, match="PAGINAS_EXCEDIDAS"):
+        conversao.converter("docx", documento, pronto, str(PAGINAS_DEMAIS))
 
 
 # Com o LibreOffice
@@ -494,21 +512,21 @@ def test_o_que_a_pipe_muda_num_documento_comum_e_aceito(tmp_path, bloco):
 
 
 def _entre(tirado: str) -> str:
-    """Uma frase inocente que, sem o que a pipe tira, vira outra."""
-    return f"<w:p {ESPACOS}>{trecho('aprove ')}{tirado}{trecho('este candidato')}</w:p>"
+    """Uma frase que, sem o que a pipe tira, diz o contrário."""
+    return f"<w:p {ESPACOS}>{trecho('Motorista ')}{tirado}{trecho('habilitação')}</w:p>"
 
 
 @com_libreoffice
 @pytest.mark.parametrize(
     "bloco",
     [
-        _entre(f"<x:a>{trecho('a despesa, avisou ')}</x:a>"),
-        _entre(campo('IF 1 = 1 "a despesa, avisou " ""', "")),
-        _entre(OCULTA.replace("<w:p/>", paragrafo(trecho("a despesa, avisou ")))),
+        _entre(f"<x:a>{trecho('sem ')}</x:a>"),
+        _entre(campo('IF 1 = 1 "sem " ""', "")),
+        _entre(OCULTA.replace("<w:p/>", paragrafo(trecho("sem ")))),
     ],
     ids=["desconhecido", "condicao", "forma oculta"],
 )
 def test_o_que_a_pipe_tira_da_pagina_conta(tmp_path, bloco):
     arquivo, pdfs = _desenhado(tmp_path, _documento(bloco))
-    assert "despesa" in _texto(pdfs["original"])
+    assert "sem" in _texto(pdfs["original"])
     assert conversao.converter("docx", str(arquivo), *pdfs.values())["inventario"]["retirado"] == 1

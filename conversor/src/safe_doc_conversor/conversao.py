@@ -147,16 +147,16 @@ def _de_pdf(caminho: str, reconhecedor: Reconhecedor | None = None) -> dict:
 def _conferir_desenho(prontas: list[dict], originais: list[dict]) -> int:
     """Rejeita quando a página pronta mostra o que a do original não mostra.
 
-    Devolve quantos trechos só a do original mostra.
+    Devolve quantos trechos do original faltam na pronta.
 
     A camada de texto é exata, e não vê o que está coberto, na cor do fundo ou numa fonte que mente.
     A leitura da página vê, e erra uma letra ou outra.
     """
-    declarados = ["\n".join(p["declarado"] for p in paginas) for paginas in (prontas, originais)]
+    declarados = tuple("\n".join(p["declarado"] for p in ps) for ps in (prontas, originais))
     vistos = ("\n".join(linha for p in ps for linha in p["visto"]) for ps in (prontas, originais))
-    if testemunha.so_na_primeira(*declarados) or testemunha.so_na_primeira(*vistos):
+    if testemunha.mostra_a_mais(*declarados) or testemunha.mostra_a_mais(*vistos):
         raise Rejeitado("PAGINA_DIVERGENTE")
-    return testemunha.so_na_primeira(*reversed(declarados))
+    return testemunha.trechos_a_menos(*declarados)
 
 
 def _de_docx(caminho: str, pronto: str, original: str) -> dict:
