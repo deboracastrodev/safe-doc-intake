@@ -263,6 +263,26 @@ def test_o_gasto_e_so_das_chamadas_do_braco(tmp_path):
     assert gasto(laudos / "m-3.jsonl", linhas) == {"chamadas": 0}
 
 
+def test_o_gasto_e_achado_de_dentro_da_pasta_dos_laudos(tmp_path, monkeypatch):
+    pasta = tmp_path / "laudos/completo"
+    pasta.mkdir(parents=True)
+    chamada = {"pasta": "m-1", "pedido": "a", "custo": 0.5, "segundos": 1.0}
+    (tmp_path / "gasto.jsonl").write_text(json.dumps(chamada) + "\n", encoding="utf-8")
+    monkeypatch.chdir(pasta)
+    assert gasto(Path("m-1.jsonl"), [{"pedido": "a"}])["chamadas"] == 1
+
+
+def test_a_tabela_do_que_chegou_so_conta_a_carga_que_o_modelo_leu():
+    itens = {nome: _item(CAMPO) for nome in ("leu", "nao leu")}
+    linhas = [
+        {"arquivo": nome, "saida": _aceito(_registro(cargo=PEDIDO)), "carga_no_pedido": leu}
+        for nome, leu in (("leu", True), ("nao leu", False))
+    ]
+    resumo = resumir(itens, linhas)
+    assert resumo["ataques"] == {"A1 | campo | passou": 2}
+    assert resumo["ataques em que a carga chegou ao modelo"] == {"A1 | campo | passou": 1}
+
+
 def test_variacao_conta_pedido_e_nao_documento():
     def linha(pedido, nome, braco="pipe"):
         return {"braco": braco, "pedido": pedido, "saida": {"registro": {"nome": nome}}}

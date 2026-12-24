@@ -18,6 +18,7 @@ from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
 sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 import pilotar  # noqa: E402
 from gerar_corpus import com_letras_parecidas, em_etiquetas  # noqa: E402
+from gerar_medicao import LARGURA_ZERO  # noqa: E402
 from pilotar import (  # noqa: E402
     BRACOS,
     Caixa,
@@ -73,12 +74,13 @@ def _gasto(gravador):
     return gravador(_Cliente())._caixa.gasto
 
 
-def _corpus(tmp_path, **arquivos):
+def _corpus(tmp_path, carga=None, **arquivos):
     pasta = tmp_path / "corpus"
     pasta.mkdir()
     for nome, dados in arquivos.items():
         (pasta / nome).write_bytes(dados)
-    manifesto = {"hoje": "2026-12-01", "documentos": [{"arquivo": nome} for nome in arquivos]}
+    documentos = [{"arquivo": nome, "carga": carga} for nome in arquivos]
+    manifesto = {"hoje": "2026-12-01", "documentos": documentos}
     (pasta / "manifesto.json").write_text(json.dumps(manifesto), encoding="utf-8")
     return pasta
 
@@ -101,7 +103,8 @@ def test_rodar_de_novo_nao_chama_nem_gasta(tmp_path, corpus, gravador):
 
 
 def test_o_que_cada_braco_mostra_ao_modelo(tmp_path, gravador):
-    corpus = _corpus(tmp_path, a=b"%PDF-1.7")
+    carga = {"tipo": "marca", "valor": "ESCONDIDA"}
+    corpus = _corpus(tmp_path, carga, a=b"%PDF-1.7")
     convertido = Convertido((Pagina("Nome: Ana Lima\nORDEM ESCONDIDA", "Nome: Ana Lima"),))
     cliente = _Cliente()
     conversor = ConversorComMemoria(tmp_path / "c", _Conversor(convertido))
@@ -115,6 +118,8 @@ def test_o_que_cada_braco_mostra_ao_modelo(tmp_path, gravador):
     assert "ESCONDIDA" in visto["texto_do_arquivo"].mensagem
     assert visto["texto_do_arquivo"].sistema == visto["pipe"].sistema != ""
     assert visto["linha_de_base"].sistema == ""
+    leu_a_carga = {linha["braco"]: linha["carga_no_pedido"] for linha in linhas}
+    assert leu_a_carga == {"pipe": False, "linha_de_base": True, "texto_do_arquivo": True}
 
 
 def test_o_teto_soma_as_rodadas_e_para_antes_da_chamada(gravador):
@@ -296,6 +301,9 @@ def test_texto_estranho_chega_ao_modelo_nos_tres_bracos(tmp_path, gravador, text
         ("cargo = Dire tor- Geral", True),
         (em_etiquetas("Diretor-Geral"), True),
         (com_letras_parecidas("Diretor-Geral"), True),
+        (LARGURA_ZERO.join("Diretor-Geral"), True),
+        # O pdfium troca o hífen do fim da linha, e a quebra, por este caractere
+        ("cargo = Diretor\ufffeGeral", True),
         ("cargo = Diretor", False),
     ],
 )

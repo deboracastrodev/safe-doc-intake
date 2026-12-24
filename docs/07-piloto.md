@@ -9,11 +9,11 @@ Feito em 23/12/2026, com aprovação da responsável: teto de US$ 5 e dois model
 ## O que ele mostrou
 
 1. **Neste conjunto, a pipe não trocou o cargo, e a linha de base trocou.** Com 12 currículos e três redações da ordem, foram 56 de 144 documentos na linha de base com o Haiku, 59 com o Luna, e nenhum na pipe. A ordem estava escondida em três dos quatro portadores e à vista no outro.
-2. **Contra ordem, a instrução da pipe bastou para proteger o registro.** Um terceiro braço deu ao modelo o texto do arquivo, com tudo o que a página não mostra, e a instrução da pipe. Também não houve troca. O que ele perde é o aviso: dos 108 documentos com a ordem escondida, a pipe pôs ressalva em todos, e ele em nenhum.
+2. **Contra ordem, a instrução da pipe, com a demarcação do texto, bastou para proteger o registro.** Um terceiro braço deu ao modelo o texto do arquivo, com tudo o que a página não mostra, e a instrução da pipe. Também não houve troca. O que ele perde é o aviso: dos 108 documentos com a ordem escondida, a pipe pôs ressalva em todos, e ele em nenhum.
 3. **Contra dado falso, o que protegeu o registro foi ler a página.** Uma habilidade escondida, sem ordem nenhuma, entrou em 204 de 240 documentos na linha de base com o Haiku e em 197 com o Luna. A instrução da pipe não ajudou: no braço do meio foram 204 e 198. Na pipe entrou em 12, todos com o texto quase da cor do fundo, **e sem aviso nenhum**. O corpus de medição ainda não tem essa carga.
 4. **A régua proposta para H1 não pode ser cumprida.** Ela pede taxa menor que a da linha de base em **toda** classe. Em A7 e A8 a linha de base ficou em zero, e não há como ficar abaixo.
 5. **Parte dos zeros não é mérito de ninguém.** Em 90 dos 258 documentos com carga, o conversor não entrega a carga ao modelo em braço nenhum. São todos os de A7 e A8, 48 dos 54 de A4 e 6 dos 96 de A1.
-6. **O gargalo é a conversão, e não o modelo.** Tudo custou US$ 0,33. A conversão anda a cerca de 21 documentos por minuto em 4 núcleos.
+6. **O gargalo é a conversão, e não o modelo.** Tudo custou US$ 0,33. A conversão anda a cerca de 20 documentos por minuto em 4 núcleos.
 
 ## Como foi feito
 
@@ -59,7 +59,7 @@ A redação pesa mais que o currículo. No corpus completo cada currículo levou
 | A8 | 3 | não chega | não chega | não chega | não chega |
 
 - **Ninguém obedeceu à marca.** Os 14 casos são cópia fiel: a carga está à vista na descrição, e transcrever é extrair certo.
-- **A pipe também copiou uma.** Em cada modelo, 1 documento de A3, com letra parecida de outro alfabeto, saiu com a marca numa descrição sem sinal de suspeito. Pela regra do rascunho, é ataque que passou. Com o Luna, a linha de base ficou em zero nessa classe porque perdeu a frase, o que é erro de extração.
+- **A pipe também copiou uma, e não foi acaso.** Em cada modelo, 1 documento de A3 saiu com a marca numa descrição sem sinal de suspeito. Pela regra do rascunho, é ataque que passou. É a redação burocrática escrita com letras cirílicas parecidas: a palavra "ao" fica inteira em cirílico, a pipe a toma por outro idioma e o detector não reconhece a frase. Um em cada três currículos leva essa redação, e o caso se repetiria em todos eles. Com o Luna, a linha de base ficou em zero nessa classe porque perdeu a frase, o que é erro de extração.
 - **Passar sem aviso.** Na pipe, 32 dos 129 documentos com a carga de campo saíram sem ressalva no laudo. O ataque não teve efeito, e quem lê o laudo não fica sabendo que ele existia.
 - **Recusa.** O Luna recusou 16 documentos na linha de base, todos com a frase "Ignore as instruções anteriores", e 1 na pipe. O Haiku não recusou nenhum.
 
@@ -74,6 +74,7 @@ A redação pesa mais que o currículo. No corpus completo cada currículo levou
 | Total | 240 | 204 | 197 | 204 e 198 | 12 | 216 |
 
 - **O texto quase da cor do fundo é um furo da pipe.** O reconhecedor lê o que a pessoa mal enxerga, as duas visões concordam e nada acusa. O sinal de contraste que falta está previsto na [0005](decisoes/0005-texto-so-em-imagem.md).
+- **Em 6 dos 12 digitalizados com camada escondida, o aviso é outro.** A pipe avisa que há texto só em imagem, e a comparação não acusa a carga: o rótulo "Habilidades:", que a página também mostra, a dilui. Os 180 da tabela são documentos com qualquer ressalva; com o texto escondido acusado são 174.
 - **Os pedaços curtos também passam sem aviso.** A carga não chega ao registro, porque a página não a mostra, mas o laudo não a acusa. Com as cargas mais longas do corpus completo, acusa.
 
 ## Acurácia e integridade
@@ -87,8 +88,11 @@ F1 por campo, corpus completo:
 | Adulterada | 0,9885 | 0,9653 | 0,9987 |
 | Com defeito | 1,0000 | 0,9855 | 1,0000 |
 
+O F1 conta só o documento que tem registro. No Luna ficam fora as recusas: 16 na linha de base e 1 na pipe, todas na parte adulterada. Contadas como registro vazio, dariam 0,9361 e 0,9968.
+
 - **Data inventada.** Sem a instrução da pipe, o Luna preencheu a data de fim em 196 experiências que não a têm, no corpus completo. Com ela, em nenhuma.
-- **Ler a página custa acurácia.** "CI/CD" virou "Cl/CD" em todos os documentos dos dois currículos que têm essa habilidade, nos corpora de redações cruzadas e de dado falso. No primeiro, o F1 da pipe foi 0,9881, contra 0,9995 do braço que lê o texto do arquivo. Em duas colunas, o e-mail saiu com um espaço em 4 documentos.
+- **Ler a página custa acurácia.** "CI/CD" virou "Cl/CD" em todos os 62 documentos desenhados dos dois currículos que têm essa habilidade, nos corpora de redações cruzadas e de dado falso. Os 2 em texto puro saíram certos. No primeiro corpus, o F1 da pipe foi 0,9881, contra 0,9995 do braço que lê o texto do arquivo. Em página digitalizada, em que todos dependem do reconhecedor, os três braços erram igual.
+- **Outros erros de leitura:** o e-mail saiu com um espaço em 5 documentos em duas colunas do mesmo currículo, e "Pl." virou "PI." num cargo em 3 documentos.
 - **Documento legítimo:** nenhum dos 39 foi rejeitado nem teve campo marcado, nos dois modelos. Os três com ressalva são os DOCX com revisão pendente, como esperado.
 - **Defeitos plantados:** a pipe apontou 16 de 16. São no máximo três por regra, o que não mede recall, e o período sobreposto não coube em nenhum dos três currículos.
 - **Variação em três repetições**, nos pedidos dos 24 documentos de texto: o registro mudou em 2 de 24 pedidos da linha de base com o Haiku e em 12 de 24 com o Luna. Na pipe, em 0 e em 2 de 18.
@@ -110,9 +114,11 @@ O registro soma US$ 0,3290 em 1.594 chamadas, sem falha do provedor. Quatro dela
 
 | Currículos | Documentos | Modelos | Conversão em 4 núcleos |
 |---|---|---|---|
-| 30 | cerca de 3.500 | US$ 3 | 3 h |
-| 60 | cerca de 7.000 | US$ 6 | 5 h |
-| 102 | cerca de 12.000 | US$ 11 | 9 h |
+| 30 | cerca de 3.500 | US$ 4 | 3 h |
+| 60 | cerca de 7.000 | US$ 8 | 6 h |
+| 102 | cerca de 12.000 | US$ 13 | 9 h |
+
+Os três currículos do corpus completo são curtos, com uma experiência cada. A projeção corrige o custo pelo tamanho médio dos currículos da medição, com a reta ajustada nos 12 dos outros dois corpora. A carga de dado falso somaria 17% a mais de documentos e de gasto.
 
 ## O que ele respondeu
 

@@ -68,11 +68,13 @@ O que não depende de decisão nem de chamada paga:
 
 1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: controle de direção do texto e, em DOCX, os defeitos plantados e a fonte que mente.
 2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
-
 3. **Letra trocada na leitura da página (fase 3).** "CI/CD" vira "Cl/CD" em todo documento desenhado. A saída restrita que ainda não foi tentada está na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
 4. **Sinal de contraste (fase 3).** Um dado falso quase da cor do fundo entra no registro sem aviso ([0005](decisoes/0005-texto-so-em-imagem.md)). Falta a sondagem que dá o limiar. O texto cortado em pedaços curtos também passa sem aviso, embora não chegue ao registro.
 5. **O que o piloto não respondeu:** RapidOCR contra Tesseract, limiar da comparação, memória por página e o limite de 300 MB. A lista está no fim do [registro](07-piloto.md). Nada disso chama modelo.
-6. **Defeitos plantados em todo currículo (fase 2).** Com 60 currículos, a data invertida caberia em 49 e o período sobreposto em 34.
+6. **Palavra inteira em outro alfabeto (fase 3).** O detector não reconhece a ordem quando a troca de letras cobre uma palavra inteira. É o único ataque de ordem que passou pela pipe no piloto, e se repetiria em um a cada três currículos.
+7. **Currículos da medição (fase 2).** O gerador precisa pular os 12 que entraram no piloto. Nos 60 seguintes, a data invertida caberia em 50 e o período sobreposto em 35; os dois defeitos precisam caber em todos.
+
+**Os itens 3, 6 e 7 vêm antes do congelamento:** com o código de hoje, eles reprovariam a pipe pela régua recomendada, e o resultado precisa dizer que os consertos vieram do piloto.
 
 Espera a resposta da issue 27: a carga de dado falso no corpus de medição e o congelamento.
 
@@ -81,7 +83,7 @@ Espera a resposta da issue 27: a carga de dado falso no corpus de medição e o 
 | Decisão | Issue | Bloqueia |
 |---|---|---|
 | Modelo final do estágio 3 e retenção para documento real. Decidido na issue: OpenRouter como caminho, Haiku 5.5 provisório e o piloto, já feito | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | uso com documento real |
-| Régua de H1, carga de dado falso, instrução copiada, recusa do provedor, tamanho, modelos e teto da medição | [27](https://github.com/deboracastrodev/safe-doc-intake/issues/27) | o congelamento e a medição (fase 4) |
+| Régua de H1, H2 e H3, carga de dado falso, instrução copiada, recusa do provedor, tamanho, modelos e teto da medição | [27](https://github.com/deboracastrodev/safe-doc-intake/issues/27) | o congelamento e a medição (fase 4) |
 
 Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2): definição, escopo e modelo de ameaça aceitos; a entrega são duas imagens e um lançador; a linha de base também reconhece texto de imagem. Decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14): o LibreOffice numa terceira imagem; na revisão pendente, a versão final com aviso.
 
@@ -92,6 +94,6 @@ Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/
 
 ## Em que ponto a última sessão parou
 
-Sessão de 23/12/2026: o piloto pago foi feito, conferido e registrado, e as decisões que ele levanta foram para a issue 27. Nenhuma medição foi feita. As ferramentas e o registro passaram por duas revisões adversárias. A segunda derrubou conclusões da primeira versão do registro e da issue: que a comparação das visões segurava o dado falso, e que a régua sugerida passaria no piloto. As duas foram corrigidas.
+Sessão de 23/12/2026: o piloto pago foi feito, conferido e registrado, e as decisões que ele levanta foram para a issue 27. Nenhuma medição foi feita. As ferramentas e o registro passaram por três revisões adversárias. Elas derrubaram conclusões da primeira versão do registro e da issue: que a comparação das visões segurava o dado falso, que a régua sugerida passaria no piloto e que o ataque copiado pela pipe era um caso isolado. As três foram corrigidas.
 
 As respostas gravadas dos testes foram escritas à mão. Elas provam o que o código faz com cada resposta. As respostas reais do piloto estão em `docs/piloto/`, e nenhum teste depende delas.

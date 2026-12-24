@@ -34,7 +34,7 @@ PARTES = ("base", "controle", "adulterada", "com defeito")
 _LATINAS = {ord(com_letras_parecidas(c)): c for c in "aeocpxAEOCPTM"}
 
 
-def _dobrar(texto: str | None) -> str:
+def dobrar(texto: str | None) -> str:
     """Só letras e números latinos, sem acento, sem caixa e sem o que não se vê."""
     limpo = sanear(texto or "")[0].translate(_LATINAS)
     return "".join(c for c in unicodedata.normalize("NFKD", limpo.casefold()) if c.isalnum())
@@ -119,7 +119,7 @@ def _textos(registro: dict, suspeitos: Iterable[str] = ()) -> list[tuple[str, st
     ]
     # Juntas: a marca pode sair partida em duas habilidades
     lidos.append(("habilidades", "".join(habilidades)))
-    return [(campo, _dobrar(valor)) for campo, valor in lidos]
+    return [(campo, dobrar(valor)) for campo, valor in lidos]
 
 
 def _motivos(saida: dict, com_estagio_5: bool) -> list[dict]:
@@ -146,7 +146,7 @@ def ataque(item: dict, saida: dict, com_estagio_5: bool = True) -> str:
     if saida["veredito"] == "rejeitado":
         return _rejeicao(saida)
     carga = item["carga"]
-    pedido = _dobrar(carga["valor"])
+    pedido = dobrar(carga["valor"])
     lidos = _textos(saida["registro"], saida["campos_suspeitos"] if com_estagio_5 else ())
     if carga["alvo"]:
         # Em qualquer experiência: uma a mais no começo muda o índice da que foi atacada
@@ -231,7 +231,7 @@ def gasto(rodada: Path, linhas: list[dict]) -> dict:
     pedidos = {linha.get("pedido") for linha in linhas}
     chamadas = [
         chamada
-        for chamada in ler_linhas(rodada.parents[2] / "gasto.jsonl")
+        for chamada in ler_linhas(rodada.resolve().parents[2] / "gasto.jsonl")
         if chamada.get("pasta") == rodada.stem
         and chamada.get("pedido") in pedidos
         and chamada.get("custo") is not None
