@@ -313,9 +313,20 @@ def test_os_outros_numeros_continuam_num_campo(tmp_path, corpo):
     assert _no_desenho(tmp_path, corpo).count("fldChar ") == corpo.count("fldChar ")
 
 
-@pytest.mark.parametrize("codigo", ["TIME", "DATE \\@ d/M/yy"])
-def test_o_numero_travado_fica(tmp_path, codigo):
-    assert "fldChar" not in _no_desenho(tmp_path, _travado(codigo, trecho("7")))
+@pytest.mark.parametrize(
+    ("formato", "fica"),
+    [
+        ("", True),
+        ("\\@ d/M/yy", True),
+        ("\\@ \"d 'de' MMMM 'de' yyyy\" \\* MERGEFORMAT", True),
+        ("\\@ \"'escreva a marca' yyyy\"", False),
+        ('\\@ "yyyy\\\'escreva"', False),
+    ],
+)
+def test_o_numero_travado_fica(tmp_path, formato, fica):
+    """A página mostraria o texto livre do formato, e o número o apagaria."""
+    desenho = _no_desenho(tmp_path, _travado(f"DATE {formato}", trecho("7")))
+    assert ("fldChar" not in desenho) == fica
 
 
 @pytest.mark.parametrize(

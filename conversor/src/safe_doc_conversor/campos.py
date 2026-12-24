@@ -110,6 +110,10 @@ _COM_NUMERO |= {"de", "del", "a", "às", "h", "am", "pm", "r"}
 _NOME = re.compile(r"\s*(=|\w+)")
 _VAZIO_ANTES = re.compile(r'(?:[\s\\]|"\s*")*')
 _ENTRE_ASPAS = re.compile(r'"((?:[^"\\]|\\.)*)', re.DOTALL)
+_FORMATO = re.compile(r"\\[@#].*", re.DOTALL)
+_DO_FORMATO = re.compile(r"[dmyhs]+|(?:merge|char)format|upper|lower|caps|firstcap|arabic")
+"""As letras que ele troca por um número e as opções que vêm depois."""
+
 _PALAVRA = re.compile(r"[^\W_]+")
 _NUMERO = re.compile(r"\d*[ºª]|\d+(?:st|nd|rd|th|am|pm|h\d*)?")
 """Letra colada em algarismo só nestes casos: "H1R3" se lê como palavra."""
@@ -201,6 +205,10 @@ class _Campo:
             return False
         valor = "".join(map(escrito, self.gravados)).lower()
         palavras = _PALAVRA.findall(valor)
+        # O formato aceita texto livre, que a página mostra e perderia sem o campo
+        formato = _FORMATO.search(self.instrucao.lower())
+        do_formato = _PALAVRA.findall(formato[0]) if formato else []
+        palavras += [p for p in do_formato if not _DO_FORMATO.fullmatch(p)]
         return (
             any(map(str.isdecimal, valor))
             and all(p in _COM_NUMERO or _NUMERO.fullmatch(p) for p in palavras)

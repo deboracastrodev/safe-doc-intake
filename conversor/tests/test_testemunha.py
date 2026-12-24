@@ -31,6 +31,9 @@ EXCLUIDO = paragrafo(
     trecho("fica "),
     f'<w:del w:id="1" w:author="x">{trecho("sai").replace("w:t", "w:delText")}</w:del>',
 )
+PARAGRAFO_EXCLUIDO = EXCLUIDO.replace(
+    "<w:p>", '<w:p><w:pPr><w:rPr><w:del w:id="2" w:author="x"/></w:rPr></w:pPr>'
+).replace(trecho("fica "), "")
 
 
 # A comparação
@@ -54,11 +57,14 @@ PAGINA = "Maria Exemplo da Silva\nDesenvolvedora em São Paulo\nPágina 1 de 2"
         ("a gerencia de vendas", "a gerentecia de vendas"),
         ("gerencia", "gerente de vendascia"),
         ("experi\nência em vendas", "experiência em vendas"),
+        ("resultad\nos", "informáti\ncaresulta\ndos"),
+        (f"{PAGINA}\nMaria Exemplo da Silva\nfim", f"{PAGINA}\nfim"),
     ],
     ids=[
         *("iguais", "vazias", "tudo a menos", "numero da pagina", "trecho a menos", "caixa alta"),
         *("outra ordem", "hifen", "duas letras a mais", "letras ligadas"),
         *("corte na palavra", "corte entre palavras", "outra quebra de linha"),
+        *("quebra na coluna estreita", "a mesma linha outra vez"),
     ],
 )
 def test_diferenca_que_a_pipe_pode_causar(pronta, original):
@@ -72,12 +78,15 @@ def test_diferenca_que_a_pipe_pode_causar(pronta, original):
         (PAGINA + " cargo", PAGINA),
         ("carga", ""),
         (PAGINA + PAGINA, PAGINA),
+        (PAGINA + "\nexemplo da silva", PAGINA),
+        (PAGINA + "\ncargo\ncargo", PAGINA),
         (PAGINA.replace("Exemplo", "Exemplo 早稲田大"), PAGINA),
         (PAGINA + " c a r g a", PAGINA),
         (PAGINA + " cargo", PAGINA + " excluído"),
     ],
     ids=[
-        *("tres letras", "no fim", "original vazio", "o mesmo outra vez", "outra escrita"),
+        *("tres letras", "no fim", "original vazio", "o mesmo em outra linha"),
+        *("parte de uma linha", "linha nova repetida", "outra escrita"),
         *("letras separadas", "com texto a menos"),
     ],
 )
@@ -118,7 +127,7 @@ def _com_lista(endereco: str) -> Docx:
     return documento
 
 
-def _so_desativado(pasta: Path, documento: Docx) -> tuple[str, str]:
+def _so_desativado(pasta: Path, documento: Docx) -> tuple[str, list[str]]:
     """O corpo que vai ao desenho e o que ``so_desativar`` diz que a pipe escreve."""
     (pasta / "x.docx").write_bytes(documento.bytes())
     aberto = pacote.abrir(str(pasta / "x.docx"))
@@ -140,7 +149,17 @@ def _so_desativado(pasta: Path, documento: Docx) -> tuple[str, str]:
 def test_o_que_pode_esconder_fica_no_original(tmp_path, bloco, fica):
     corpo, escritos = _so_desativado(tmp_path, _documento(bloco))
     assert fica in corpo
-    assert escritos == ""
+    assert escritos == []
+
+
+def test_o_que_e_ativo_num_cabecalho_sem_uso_sai_tambem(tmp_path):
+    documento = _documento(paragrafo(trecho("a")))
+    ativo = paragrafo(campo('INCLUDETEXT "http://exemplo.test/a"', trecho("a")))
+    corpus_docx._cabecalho(documento, ativo, "first")
+    _so_desativado(tmp_path, documento)
+    partes = pacote.abrir(str(tmp_path / "y.docx")).partes
+    assert not [nome for nome, dados in partes.items() if b"exemplo.test" in dados]
+    assert docx.preparar(pacote.abrir(str(tmp_path / "x.docx")))["acao"] == 1
 
 
 def test_o_que_e_ativo_sai_tambem_do_original(tmp_path):
@@ -173,7 +192,7 @@ def test_o_que_a_pipe_escreve_e_dito(tmp_path):
     """Na página do original a conta traz outro número."""
     bloco = paragrafo(campo("=SUM(ABOVE)", trecho("3 de março de 2020")), EQUACAO)
     corpo, escritos = _so_desativado(tmp_path, _documento(bloco))
-    assert escritos == "3 de março de 2020"
+    assert escritos == ["3 de março de 2020"]
     assert "SUM(ABOVE)" in corpo
     assert "</m:oMath>" in corpo
 
@@ -233,6 +252,18 @@ def _mesclada(estranha: str) -> str:
     return f"<w:tbl {ESPACOS}>{grade}{estranha.format(primeira)}{linha('', CARGA)}</w:tbl>"
 
 
+def _tabela_com_titulo(linhas: int) -> str:
+    """O título se repete no alto de cada página, e nenhuma linha se parte."""
+
+    def linha(texto: str, marca: str = "") -> str:
+        propriedades = f"<w:trPr><w:cantSplit/>{marca}</w:trPr>"
+        return f"<w:tr>{propriedades}<w:tc>{paragrafo(trecho(texto))}</w:tc></w:tr>"
+
+    grade = '<w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>'
+    corpo = "".join(linha(f"cargo {i}") for i in range(linhas))
+    return f"<w:tbl>{grade}{linha('empresa anterior', '<w:tblHeader/>')}{corpo}</w:tbl>"
+
+
 QUEBRAS = "<w:r><w:br/></w:r>" * 3
 MARCADOR = '<w:bookmarkStart w:id="5" w:name="q"/>{}<w:bookmarkEnd w:id="5"/>'
 FIM_NO_LINK = '<x:a><w:hyperlink w:anchor="z"><w:bookmarkEnd w:id="5"/></w:hyperlink></x:a>'
@@ -279,6 +310,10 @@ HONESTOS = {
         f"<m:oMath {M}><m:f><m:num><m:r><m:t>distância total</m:t></m:r></m:num>"
         "<m:den><m:r><m:t>tempo</m:t></m:r></m:den></m:f></m:oMath>"
     ),
+    "nome do arquivo": paragrafo(campo("FILENAME", trecho("curriculo.docx"))),
+    "titulo repetido": "".join(paragrafo(trecho(f"linha {i}")) for i in range(50))
+    + PARAGRAFO_EXCLUIDO * 6
+    + _tabela_com_titulo(12),
     "indice depois de campo": paragrafo(campo("REF x", trecho("7")), campo("TOC", trecho("a"))),
     "excluido": EXCLUIDO,
 }

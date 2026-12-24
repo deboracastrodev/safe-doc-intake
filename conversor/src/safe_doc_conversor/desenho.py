@@ -53,19 +53,19 @@ def _original(caminho: str) -> bytes:
 
 
 def desenhar(caminho: str) -> dict:
-    documentos = {"pronto": _pronto(caminho), "original": _original(caminho)}
     with tempfile.TemporaryDirectory() as temporaria:
         pasta = Path(temporaria)
-        arquivos = [pasta / f"{nome}.docx" for nome in documentos]
-        for arquivo, dados in zip(arquivos, documentos.values(), strict=True):
-            arquivo.write_bytes(dados)
+        # O nome pode sair na página, por um campo, e a comparação das duas não olha algarismo
+        arquivos = {"pronto": pasta / "1.docx", "original": pasta / "2.docx"}
+        arquivos["pronto"].write_bytes(_pronto(caminho))
+        arquivos["original"].write_bytes(_original(caminho))
         opcoes = ("--headless", "--norestore", "--infilter=MS Word 2007 XML")
         saida = ("--convert-to", _FILTRO, "--outdir", str(pasta))
-        codigo, _ = _soffice(pasta, *opcoes, *saida, *map(str, arquivos))
+        codigo, _ = _soffice(pasta, *opcoes, *saida, *map(str, arquivos.values()))
         if codigo >= _MORTO_POR_SINAL:
             # Quem lança precisa saber que o LibreOffice foi morto, e não que o arquivo é ruim
             raise SystemExit(codigo)
-        desenhos = {arquivo.stem: arquivo.with_suffix(".pdf") for arquivo in arquivos}
+        desenhos = {nome: arquivo.with_suffix(".pdf") for nome, arquivo in arquivos.items()}
         if not all(desenho.exists() for desenho in desenhos.values()):
             raise Rejeitado("ARQUIVO_ILEGIVEL")
         versao = re.match(r"LibreOffice [0-9.]+", _soffice(pasta, "--version")[1])

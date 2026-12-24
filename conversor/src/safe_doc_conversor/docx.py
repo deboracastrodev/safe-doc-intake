@@ -22,7 +22,12 @@ from lxml import etree
 
 from . import Rejeitado, fontes
 from .arvore import filho, ligado, remover, somar
-from .campos import desativar_campos, exigir_campos_inteiros, valores_que_mudam
+from .campos import (
+    desativar_campos,
+    exigir_campos_inteiros,
+    limpar_campos,
+    valores_que_mudam,
+)
 from .marcas import limpar
 from .nomes import (
     atributo,
@@ -40,6 +45,8 @@ from .pedacos import exigir_forma_inteira, exigir_inteiro, tirar
 
 _NA_PAGINA = {"footnotes", "endnotes", "chartSpace", "dataModel"}
 """Raízes das partes que a página mostra, além do corpo, dos cabeçalhos e dos rodapés."""
+
+_COM_CAMPOS = {"comments", "document", "endnotes", "footnotes", "ftr", "hdr"}
 
 _DO_FORMATO = _NA_PAGINA | {
     "Properties",
@@ -250,7 +257,10 @@ def _tirar_cabecalhos_sem_uso(pacote: Pacote) -> int:
 
 
 def _tirar_notas_sem_uso(pacote: Pacote, partes: list[str]) -> int:
-    """O LibreOffice liga nota e chamada pela ordem: uma nota sem chamada desloca as outras."""
+    """O LibreOffice liga nota e chamada pela ordem: uma nota sem chamada desloca as outras.
+
+    Por isso conta também a vazia: a página dele e a de outro programa mostram notas diferentes.
+    """
     chamadas = {
         (do_texto(no), atributo(no, "id")) for parte in partes for no in pacote.raizes[parte].iter()
     }
@@ -261,7 +271,7 @@ def _tirar_notas_sem_uso(pacote: Pacote, partes: list[str]) -> int:
             separador = atributo(no, "type") not in ("", "normal")
             if chamada and not separador and (chamada, atributo(no, "id")) not in chamadas:
                 exigir_campos_inteiros(no)
-                tiradas += bool(_texto(no))
+                tiradas += 1
                 remover(no)
     return tiradas
 
@@ -331,6 +341,11 @@ def _contar(pacote: Pacote, parte: str) -> Counter[str]:
 # O que os dois lados chamam
 
 
+def _com_campos(pacote: Pacote) -> list[str]:
+    """As partes de texto, também as que nenhuma página mostra. O LibreOffice lê todas."""
+    return [p for p in pacote.alcancadas() if _raiz(pacote, p) in _COM_CAMPOS]
+
+
 def _partes_na_pagina(pacote: Pacote, paginas: int = 0) -> list[str]:
     demais = [p for p in pacote.alcancadas() if _raiz(pacote, p) in _NA_PAGINA]
     cabecalhos = [p for p in _cabecalhos_em_uso(pacote, paginas) if p in pacote.raizes]
@@ -357,6 +372,8 @@ def preparar(pacote: Pacote) -> dict[str, int]:
     contagem.update(_cortar_relacoes(pacote, embutidas))
     # Antes dos cabeçalhos: as seções que valem são as da versão final
     contagem += limpar(pacote.raizes[pacote.principal])
+    for parte in set(_com_campos(pacote)) - set(_partes_na_pagina(pacote)):
+        contagem["acao"] += limpar_campos(pacote.raizes[parte])["acao"]
     contagem["texto_auxiliar"] += _tirar_cabecalhos_sem_uso(pacote)
     if not {_raiz(pacote, p) for p in _cabecalhos_em_uso(pacote)} <= {"", "hdr", "ftr"}:
         raise Rejeitado("ARQUIVO_ILEGIVEL")
@@ -372,26 +389,21 @@ def preparar(pacote: Pacote) -> dict[str, int]:
     return {item: n for item, n in contagem.items() if n}
 
 
-def so_desativar(pacote: Pacote, paginas: int = 1) -> str:
+def so_desativar(pacote: Pacote) -> list[str]:
     """O documento que serve de testemunha: só perde o que é ativo e a nota sem chamada.
 
     O endereço de cada parte e o nome de cada fonte ficam como vieram: o LibreOffice pode não os
     entender como a pipe.
 
     Devolve os valores que ``preparar`` escreve no lugar de um campo. A página deste documento
-    mostra outros, e a comparação precisa saber que foi a pipe que os pôs na outra. O que está num
-    cabeçalho pode estar em cada uma das ``paginas`` da pronta.
+    mostra outros, e a comparação precisa saber que foi a pipe que os pôs na outra.
     """
     embutidas, _ = fontes.preparar(pacote, renomear=False)
     for _ in _cortar_relacoes(pacote, embutidas):
         pass
-    na_pagina = _partes_na_pagina(pacote)
-    escritos = []
-    for parte in na_pagina:
-        repeticoes = paginas if _raiz(pacote, parte) in ("hdr", "ftr") else 1
-        escritos += desativar_campos(pacote.raizes[parte]) * repeticoes
-    _tirar_notas_sem_uso(pacote, na_pagina)
-    return "\n".join(escritos)
+    escritos = [v for p in _com_campos(pacote) for v in desativar_campos(pacote.raizes[p])]
+    _tirar_notas_sem_uso(pacote, _partes_na_pagina(pacote))
+    return escritos
 
 
 def tirar_formas_ocultas(pacote: Pacote) -> None:

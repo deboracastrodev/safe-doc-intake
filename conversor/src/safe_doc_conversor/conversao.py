@@ -150,7 +150,8 @@ def _conferir_desenho(caminho: str, prontas: list[dict], originais: list[dict]) 
     A camada de texto é exata, e não vê o que está coberto, na cor do fundo ou numa fonte que mente.
     A leitura da página vê, e erra uma letra ou outra.
     """
-    escritos = docx.so_desativar(pacote.abrir(caminho), len(prontas))
+    # Um valor no cabeçalho ou no título de uma tabela aparece em cada página
+    escritos = "\n".join(docx.so_desativar(pacote.abrir(caminho)) * len(prontas))
     for lado in ("declarado", "visto"):
         pronta, original = (
             "\n".join(p[lado] if lado == "declarado" else "\n".join(p[lado]) for p in paginas)
