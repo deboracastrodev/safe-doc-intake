@@ -54,7 +54,7 @@ A fonte embutida em DOCX podia esconder uma instrução sem nenhum aviso, porque
 
 O campo calculado do DOCX, como o número da página, guarda um resultado que o editor refaz e ninguém vê. Uma instrução gravada ali chegava ao modelo com o laudo `aceito`. Desde 24/12/2026 o campo vai inteiro ao desenho, e o que a página não mostra sai como `TEXTO_OCULTO` ([0008](decisoes/0008-docx.md)). Duas versões caíram antes, nas revisões adversárias: a que punha o gravado na página e a que tinha uma tabela com o destino de cada campo.
 
-Tirar ou trocar um pedaço do DOCX também podia pôr na página um texto que o arquivo escondia. Agora o desenhista faz duas páginas, a do documento pronto e a do original, e o arquivo é rejeitado quando a primeira mostra um trecho que a segunda não mostra. Nos 13.492 documentos de ataque que as revisões usaram, isso pegou os 211 casos. Nos 2.163 honestos desenhados, rejeitou 4 ([0008](decisoes/0008-docx.md#como-foi-conferida)).
+Tirar ou trocar um pedaço do DOCX também podia pôr na página um texto que o arquivo escondia. Agora o desenhista faz duas páginas, a do documento pronto e a do original. O arquivo é rejeitado com `PAGINA_DIVERGENTE` quando a primeira mostra uma palavra que a segunda não mostra, e sai com a ressalva `TEXTO_RETIRADO` no caso contrário. Nos 13.492 documentos de ataque que as revisões usaram, isso pegou os 193 casos. Dos 4.650 honestos desenhados, rejeitou 34, e 31 deles têm revisão pendente ([0008](decisoes/0008-docx.md#como-foi-conferida)). O contrato de saída foi para 0.7.
 
 O que entrou em 24/12/2026, com os três trabalhos verdes:
 
