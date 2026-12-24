@@ -8,6 +8,7 @@ from typing import NamedTuple
 import numpy
 from PIL import Image
 from rapidocr import RapidOCR
+from rapidocr.ch_ppocr_cls import TextClsOutput
 
 from .legibilidade import luminancia, pouco_legivel
 from .leitura import endireitar, linhas_em_ordem
@@ -18,6 +19,9 @@ _TINTA = 16
 _MARGEM = 60
 _LADO_MINIMO = 736
 """Abaixo disto o motor amplia o recorte, e a letra ampliada ganha outras que não existem."""
+
+_LONGO = 2
+"""Largura do trecho, em alturas dele. Abaixo disto são uma a três letras."""
 
 
 def _intervalo(com_tinta: numpy.ndarray) -> tuple[int, int]:
@@ -40,6 +44,29 @@ def recortar(pagina: Image.Image) -> Image.Image:
     return pagina.crop((esquerda, alto, direita, baixo))
 
 
+class _Motor(RapidOCR):
+    """O RapidOCR julga cada trecho sozinho e, com duas letras, vira de ponta-cabeça o que está no
+    prumo: "os" sai como "SO". Aqui o trecho curto segue o lado em que está a maioria dos longos."""
+
+    def cls_and_rotate(self, img: list[numpy.ndarray]) -> tuple[list[numpy.ndarray], TextClsOutput]:
+        no_prumo, julgados = super().cls_and_rotate(img)
+        longos = [trecho.shape[1] >= _LONGO * trecho.shape[0] for trecho in img]
+        limiar = self.text_cls.cls_thresh
+        votos = [
+            lado == "180" and nota > limiar
+            for (lado, nota), longo in zip(julgados.cls_res, longos, strict=True)
+            if longo
+        ]
+        if votos:
+            meia_volta = 2 * sum(votos) > len(votos)
+            for i, longo in enumerate(longos):
+                if not longo:
+                    no_prumo[i] = numpy.rot90(img[i], 2).copy() if meia_volta else img[i]
+                    # A posição de cada letra é calculada com este lado
+                    julgados.cls_res[i] = ("180" if meia_volta else "0", 1.0)
+        return no_prumo, julgados
+
+
 class Leitura(NamedTuple):
     linhas: list[str]
     """Na ordem de leitura, uma coluna de cada vez."""
@@ -54,7 +81,7 @@ class Reconhecedor:
     versao = f"rapidocr {metadata.version('rapidocr')}"
 
     def __init__(self) -> None:
-        self._motor = RapidOCR(
+        self._motor = _Motor(
             params={
                 "Global.log_level": "critical",
                 "Global.return_word_box": True,
