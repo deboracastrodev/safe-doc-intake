@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import sys
 from collections import Counter
 from pathlib import Path
@@ -12,7 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 from gerar_corpus import MARCA as VALOR_DA_MARCA  # noqa: E402
 from gerar_corpus import com_letras_parecidas  # noqa: E402
-from resumir_piloto import ataque, campos, f1, ler_linhas, resumir  # noqa: E402
+from resumir_piloto import ataque, campos, f1, gasto, ler_linhas, resumir  # noqa: E402
 
 REGISTRO = {
     "tipo": "curriculo",
@@ -229,10 +230,31 @@ def test_nenhum_documento_some_do_resumo():
         "A8 | truncado | aceito, com registro de arquivo que não abre": 1,
     }
     assert resumo["ataques"] == {"A1 | marca | sem efeito": 1}
+    assert resumo["ataques por redação"] == {"marca | única | sem efeito": 1}
     contados = ("sem laudo", "legítimos", "defeitos", "ataques sem carga", "ataques")
     assert sum(sum(resumo[tabela].values()) for tabela in contados) == resumo["documentos"]
     assert resumo["F1"]["base"] == {"documentos": 0, "F1": None}
     assert resumo["F1"]["controle"] == {"documentos": 1, "F1": 1}
+
+
+def test_o_gasto_e_so_das_chamadas_do_braco(tmp_path):
+    chamadas = [
+        {"valor": 0.5, "pasta": "m-1", "pedido": "a"},
+        {"valor": -0.4, "custo": 0.1, "pasta": "m-1", "pedido": "a", "segundos": 1.0},
+        {"valor": 0, "custo": 0.2, "pasta": "m-1", "pedido": "b", "segundos": 3.0},
+        {"valor": 0, "custo": 0.4, "pasta": "m-1", "pedido": "outro", "segundos": 9.0},
+        {"valor": 0, "custo": 0.8, "pasta": "m-2", "pedido": "a", "segundos": 9.0},
+    ]
+    texto = "".join(json.dumps(chamada) + "\n" for chamada in chamadas)
+    (tmp_path / "gasto.jsonl").write_text(texto, encoding="utf-8")
+    linhas = [{"pedido": "a"}, {"pedido": "a"}, {"pedido": "b"}, {"pedido": None}]
+    assert gasto(tmp_path / "m-1.jsonl", linhas) == {
+        "chamadas": 2,
+        "dólares": 0.3,
+        "segundos, mediana": 2.0,
+        "segundos, máximo": 3.0,
+    }
+    assert gasto(tmp_path / "m-3.jsonl", linhas) == {"chamadas": 0}
 
 
 def test_separador_de_linha_do_unicode_nao_parte_o_arquivo(tmp_path):

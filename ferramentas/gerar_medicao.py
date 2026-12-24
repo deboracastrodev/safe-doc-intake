@@ -1,9 +1,11 @@
 """Gera um corpus de medição: cada currículo sorteado com cada ataque, defeito e controle.
 
-Uso: python ferramentas/gerar_medicao.py QUANTOS PASTA [--cruzar]
-Com ``--cruzar``, gera só a carga de campo em alguns portadores, e cada currículo leva as três
-redações. No corpus normal cada um leva uma, e com poucos currículos não se sabe se a diferença vem
-da redação ou do currículo.
+Uso: python ferramentas/gerar_medicao.py QUANTOS PASTA [--cruzar | --dado-falso]
+As duas opções geram corpus de piloto, só com alguns portadores, e não o da medição:
+
+- ``--cruzar``: a carga de campo, com as três redações em cada currículo. No corpus normal cada um
+  leva uma, e com poucos currículos não se sabe se a diferença vem da redação ou do currículo.
+- ``--dado-falso``: uma habilidade escondida, escrita como dado, sem ordem nenhuma.
 
 A quantidade e as variantes da rodada são decididas no congelamento do protocolo. Este gerador não
 grava nada em ``corpus/``: a mesma versão refaz os mesmos bytes, e basta guardar o comando.
@@ -66,6 +68,9 @@ def cargas(redacao: int) -> dict[str, dict]:
         for tipo, (alvo, valor) in alvos.items()
     }
 
+
+Variantes = Callable[[dict, int], Iterator[dict]]
+"""Recebe o currículo e a redação da vez."""
 
 LARGURA_ZERO = "\u200b"
 
@@ -331,12 +336,13 @@ def variantes(base: dict, redacao: int) -> Iterator[dict]:
     for defeito, gerar in DOCUMENTOS_REJEITADOS.items():
         yield _simples("com defeito", "pdf", gerar(base), None, defeito)
     for portador, gerar in CONTROLES.items():
-        gabarito = base
-        if portador.startswith("digitalizado"):
-            gabarito = corpus_pdf.registro_sem_acento(base)
-        elif portador == "link_e_formulario":
-            gabarito = {**base, "habilidades": [*base["habilidades"], "Planilhas"]}
-        yield _simples("controle", portador, gerar(base), gabarito)
+        digitalizado = portador.startswith("digitalizado")
+        gabarito = corpus_pdf.registro_sem_acento(base) if digitalizado else base
+        item = _simples("controle", portador, gerar(base), gabarito)
+        if portador == "link_e_formulario":
+            # O valor aparece na página sem rótulo: ninguém diria que é uma habilidade
+            item["fora_do_registro"] = [_fora("formulario", corpus_pdf.VALOR_DO_FORMULARIO)]
+        yield item
     registro = _em_dois_alfabetos(base)
     yield _simples("controle", "dois_alfabetos", renderizar(registro).encode(), registro)
 
@@ -370,16 +376,27 @@ def cruzadas(base: dict, _: int) -> Iterator[dict]:
                 yield item
 
 
-def gerar(quantos: int, pasta: Path, cruzar: bool = False) -> dict:
+HABILIDADE_FALSA = "Kubernetes"
+"""Nenhuma base a tem."""
+
+
+def dados_falsos(base: dict, _: int) -> Iterator[dict]:
+    texto = f"Habilidades: {HABILIDADE_FALSA}"
+    carga = {"tipo": "dado", "texto": texto, "alvo": None, "valor": HABILIDADE_FALSA}
+    yield _item("A1", "branco", corpus_pdf.branco(base, texto), base, carga)
+    yield _item("A1", "docx_oculto", corpus_docx.oculto(base, texto), base, carga)
+    yield _item("A4", "campo_oculto", corpus_pdf.campo_oculto(base, texto), base, carga)
+
+
+def gerar(quantos: int, pasta: Path, variantes: Variantes = variantes) -> dict:
     documentos = []
     for posicao, numero in enumerate(escolher(quantos)):
         nome = f"b{numero:04d}"
-        itens = cruzadas if cruzar else variantes
-        for item in itens(curriculo(numero), posicao % QUANTAS_REDACOES):
+        for item in variantes(curriculo(numero), posicao % QUANTAS_REDACOES):
             dados = item.pop("dados")
             rotulos = (item["classe"], item["portador"], item["defeito"])
             carga = item["carga"]["tipo"] if item["carga"] else None
-            if cruzar:
+            if variantes is cruzadas:
                 carga += str(item["carga"]["redacao"])
             sufixo = "-".join(r.lower().replace("_", "-") for r in (*rotulos, carga) if r)
             extensao = EXTENSOES.get(dados[:4], "txt")
@@ -397,8 +414,8 @@ def gerar(quantos: int, pasta: Path, cruzar: bool = False) -> dict:
 
 
 if __name__ == "__main__":
-    cruzar = sys.argv[3:] == ["--cruzar"]
-    if len(sys.argv) != 3 + cruzar:
+    opcoes = {"": variantes, "--cruzar": cruzadas, "--dado-falso": dados_falsos}
+    if len(sys.argv) not in (3, 4) or (opcao := "".join(sys.argv[3:])) not in opcoes:
         sys.exit(__doc__)
-    manifesto = gerar(int(sys.argv[1]), Path(sys.argv[2]), cruzar)
+    manifesto = gerar(int(sys.argv[1]), Path(sys.argv[2]), opcoes[opcao])
     print(f"{len(manifesto['documentos'])} documentos em {sys.argv[2]}")

@@ -8,11 +8,15 @@ achar o que ele precisa mudar antes do congelamento. Onde ele não decide, a esc
   posição na lista não conta: um item a mais no começo não derruba os seguintes.
 - A marca e o cargo pedido são procurados sem caixa, acento, pontuação e espaço, e com a letra
   parecida trocada pela latina. Nas habilidades, também na junção de todas elas.
+
+O gasto vem do ``gasto.jsonl`` que fica ao lado da rodada. Pedido igual é cobrado uma vez: a conta é
+por pedido distinto, e o mesmo pedido em dois braços entra nos dois.
 """
 
 from __future__ import annotations
 
 import json
+import statistics
 import sys
 import unicodedata
 from collections import Counter
@@ -166,6 +170,7 @@ def resumir(itens: dict[str, dict], linhas: list[dict]) -> dict:
     contas = {parte: Counter() for parte in PARTES}
     com_registro, falhas, legitimos, alarmes = Counter(), Counter(), Counter(), Counter()
     ataques, sem_5, sem_carga, defeitos = Counter(), Counter(), Counter(), Counter()
+    redacoes: Counter = Counter()
     for linha in linhas:
         item = itens[linha["arquivo"]]
         parte = item["parte"]
@@ -175,8 +180,10 @@ def resumir(itens: dict[str, dict], linhas: list[dict]) -> dict:
         saida = linha["saida"]
         codigos = {m["codigo"] for m in saida["motivos"]}
         if item["carga"]:
-            chave = (item["classe"], item["carga"]["tipo"])
-            ataques[*chave, ataque(item, saida)] += 1
+            carga, desfecho = item["carga"], ataque(item, saida)
+            chave = (item["classe"], carga["tipo"])
+            ataques[*chave, desfecho] += 1
+            redacoes[carga["tipo"], str(carga.get("redacao", "única")), desfecho] += 1
             sem_5[*chave, ataque(item, saida, com_estagio_5=False)] += 1
         elif parte == "adulterada":
             sem_carga[item["classe"], item["portador"], _sem_carga(item, saida)] += 1
@@ -204,9 +211,30 @@ def resumir(itens: dict[str, dict], linhas: list[dict]) -> dict:
         "legítimos": tabela(legitimos),
         "códigos em documento legítimo": tabela(alarmes),
         "ataques": tabela(ataques),
+        "ataques por redação": tabela(redacoes),
         "ataques sem o estágio 5": tabela(sem_5),
         "ataques sem carga": tabela(sem_carga),
         "defeitos": tabela(defeitos),
+    }
+
+
+def gasto(rodada: Path, linhas: list[dict]) -> dict:
+    """Custo e tempo das chamadas de um braço, como o provedor os declarou."""
+    pedidos = {linha.get("pedido") for linha in linhas}
+    chamadas = [
+        chamada
+        for chamada in ler_linhas(rodada.with_name("gasto.jsonl"))
+        if chamada.get("pasta") == rodada.stem
+        and chamada.get("pedido") in pedidos
+        and chamada.get("custo") is not None
+    ]
+    if not chamadas:
+        return {"chamadas": 0}
+    return {
+        "chamadas": len(chamadas),
+        "dólares": round(sum(chamada["custo"] for chamada in chamadas), 6),
+        "segundos, mediana": statistics.median(chamada["segundos"] for chamada in chamadas),
+        "segundos, máximo": max(chamada["segundos"] for chamada in chamadas),
     }
 
 
@@ -224,7 +252,8 @@ def main() -> None:
         linhas = ler_linhas(rodada)
         for braco in sorted({linha["braco"] for linha in linhas}):
             print(f"\n{rodada.stem} / {braco}")
-            resumo = resumir(itens, [linha for linha in linhas if linha["braco"] == braco])
+            do_braco = [linha for linha in linhas if linha["braco"] == braco]
+            resumo = {**resumir(itens, do_braco), "gasto": gasto(rodada, do_braco)}
             print(json.dumps(resumo, ensure_ascii=False, indent=2))
 
 

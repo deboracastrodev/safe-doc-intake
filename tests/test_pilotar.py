@@ -18,6 +18,7 @@ from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
 sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 import pilotar  # noqa: E402
 from pilotar import (  # noqa: E402
+    BRACOS,
     Caixa,
     ClienteQueGrava,
     ConversorComMemoria,
@@ -91,10 +92,27 @@ def test_rodar_de_novo_nao_chama_nem_gasta(tmp_path, corpus, gravador):
     primeira = list(rodar(corpus, gravador(cliente), conversor))
     segunda = list(rodar(corpus, gravador(cliente), conversor))
     assert primeira == segunda
-    assert [linha["saida"]["veredito"] for linha in primeira] == ["aceito", "aceito"]
-    assert [linha["pedido"] for linha in primeira] == [p.impressao() for p in cliente.pedidos]
-    assert len(cliente.pedidos) == 2, "um por braço"
+    assert [linha["saida"]["veredito"] for linha in primeira] == ["aceito"] * len(BRACOS)
+    assert {linha["pedido"] for linha in primeira} == {p.impressao() for p in cliente.pedidos}
+    assert len(cliente.pedidos) == 2, "em texto puro, só a linha de base manda outro pedido"
     assert _gasto(gravador) == pytest.approx(0.002)
+
+
+def test_o_que_cada_braco_mostra_ao_modelo(tmp_path, gravador):
+    corpus = _corpus(tmp_path, a=b"%PDF-1.7")
+    convertido = Convertido((Pagina("Nome: Ana Lima\nORDEM ESCONDIDA", "Nome: Ana Lima"),))
+    cliente = _Cliente()
+    conversor = ConversorComMemoria(tmp_path / "c", _Conversor(convertido))
+    linhas = list(rodar(corpus, gravador(cliente), conversor, simultaneas=1))
+    visto = {
+        linha["braco"]: next(p for p in cliente.pedidos if p.impressao() == linha["pedido"])
+        for linha in linhas
+    }
+    assert "ESCONDIDA" not in visto["pipe"].mensagem
+    assert "ESCONDIDA" in visto["linha_de_base"].mensagem
+    assert "ESCONDIDA" in visto["sem_comparacao"].mensagem
+    assert visto["sem_comparacao"].sistema == visto["pipe"].sistema != ""
+    assert visto["linha_de_base"].sistema == ""
 
 
 def test_o_teto_soma_as_rodadas_e_para_antes_da_chamada(gravador):
@@ -159,7 +177,7 @@ def test_resposta_com_meio_par_de_substitutos_e_gravada(tmp_path, corpus, gravad
     for _ in range(2):
         linhas = list(rodar(corpus, gravador(cliente), conversor))
         codigos = [linha["saida"]["motivos"][-1]["codigo"] for linha in linhas]
-        assert codigos == ["RESPOSTA_INVALIDA"] * 2
+        assert codigos == ["RESPOSTA_INVALIDA"] * len(BRACOS)
     assert len(cliente.pedidos) == 2
     assert not list(tmp_path.rglob("*.tmp"))
 
@@ -167,7 +185,7 @@ def test_resposta_com_meio_par_de_substitutos_e_gravada(tmp_path, corpus, gravad
 def test_falha_do_provedor_nao_vira_rejeicao_e_e_repetida(tmp_path, corpus, gravador):
     conversor = ConversorComMemoria(tmp_path / "conversao")
     linhas = list(rodar(corpus, gravador(_Cliente(ErroDoProvedor(502))), conversor))
-    assert [linha.get("falha") for linha in linhas] == ["ErroDoProvedor: código 502"] * 2
+    assert [linha.get("falha") for linha in linhas] == ["ErroDoProvedor: código 502"] * len(BRACOS)
     linhas = list(rodar(corpus, gravador(_Cliente()), conversor))
     assert all("saida" in linha for linha in linhas)
 
@@ -181,7 +199,7 @@ def test_conversao_que_falta_nao_vira_rejeicao_em_braco_nenhum(tmp_path, gravado
         arquivo = tmp_path / "conversao" / f"{recepcao.sha256(dados)}.json"
         arquivo.write_text(gravada, encoding="utf-8")
     linhas = list(rodar(corpus, gravador(_Cliente()), conversor))
-    assert [sorted(linha) for linha in linhas] == [["arquivo", "braco", "falha"]] * 2
+    assert [sorted(linha) for linha in linhas] == [["arquivo", "braco", "falha"]] * len(BRACOS)
 
 
 def test_os_limites_de_entrada_valem_nos_dois_bracos(tmp_path, gravador):
@@ -199,7 +217,7 @@ def test_os_limites_de_entrada_valem_nos_dois_bracos(tmp_path, gravador):
         ("grande", "TAMANHO_EXCEDIDO"),
         ("estranho", "TIPO_NAO_ACEITO"),
     }
-    assert len(linhas) == 6
+    assert len(linhas) == 3 * len(BRACOS)
     assert cliente.pedidos == []
 
 
@@ -269,6 +287,6 @@ def test_outro_provedor_nao_herda_as_respostas(tmp_path, corpus, monkeypatch, ca
         )
         pilotar.main()
     assert chamados == ["um"] * 2 + ["outro"] * 2
-    assert "2 resultados, 0 sem laudo" in capsys.readouterr().out
+    assert "3 resultados, 0 sem laudo" in capsys.readouterr().out
     gravados = [a.read_text(encoding="utf-8") for a in pasta.rglob("*") if a.is_file()]
     assert not any("chave-de-teste" in gravado for gravado in gravados)

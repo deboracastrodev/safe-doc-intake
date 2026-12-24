@@ -24,6 +24,7 @@ O primeiro tipo de documento é o currículo. O projeto existe para medir três 
 | [`docs/04-protocolo-de-medicao.md`](docs/04-protocolo-de-medicao.md) | Como as hipóteses serão medidas (rascunho, não congelado) |
 | [`docs/05-entrega-e-validacao.md`](docs/05-entrega-e-validacao.md) | Os portões de cada mudança e de cada versão, no GitHub Actions |
 | [`docs/06-plano.md`](docs/06-plano.md) | As fases, o que cada uma entrega e os riscos |
+| [`docs/07-piloto.md`](docs/07-piloto.md) | O piloto pago: o que mostrou, quanto custou e como refazer a conta. Não é resultado |
 | [`docs/decisoes/`](docs/decisoes/README.md) | As decisões técnicas, com alternativas, critério e fonte |
 
 Quem trabalha no repositório com um agente começa pelo [`CLAUDE.md`](CLAUDE.md).

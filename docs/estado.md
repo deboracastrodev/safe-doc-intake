@@ -4,7 +4,7 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 
 ## Fase atual
 
-**Fase 1: levantamento conferido e decisões. Ainda aberta.** Sete registros de decisão estão aceitos, e o modelo tem escolha **provisória**: Haiku 5.5, da Anthropic. O resultado valerá para um modelo só, e a comparação entre provedores fica em aberto. As fases 2 e 3 seguem no que não depende de chamada paga, por decisão de quem responde pelo projeto. **A fase 0 está fechada:** a definição, o escopo e o modelo de ameaça foram aceitos na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2).
+**Fase 1: levantamento conferido e decisões. Ainda aberta.** Sete registros de decisão estão aceitos, e o modelo tem escolha **provisória**: Haiku 5.5, da Anthropic. As fases 2 e 3 seguem no que não depende de chamada paga, por decisão de quem responde pelo projeto. O piloto, que é a primeira parte da fase 4, já foi feito com aprovação dela, para que o protocolo fosse corrigido antes do congelamento. **A fase 0 está fechada:** a definição, o escopo e o modelo de ameaça foram aceitos na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2).
 
 ## O que já entrou
 
@@ -20,9 +20,10 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
 | 2 | Conferência humana de 12 documentos contra o gabarito: quatro correções, amostra refeita e aprovada pela responsável | `tests/test_gerar_medicao.py` e `tests/test_cenarios.py` |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
-| 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; **nenhum modelo foi chamado** |
+| 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; chamado de verdade só no piloto |
 | 3 | Cliente do OpenRouter, com provedor fixo e sem troca | `tests/test_openrouter.py`, sem rede. Fora do teste, três chamadas de sonda ([0006](decisoes/0006-modelo-e-provedor.md)) |
 | 3 | Conversor isolado, lançador e comparação das duas visões | trabalho `imagem`: isolamento, limites e o corpus inteiro; `tests/test_lancador.py`; decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) |
+| 4 | Piloto pago, fora do resultado: 532 documentos sintéticos, dois modelos, três braços, US$ 0,25 | [`07-piloto.md`](07-piloto.md), com as respostas brutas e o comando que refaz a conta |
 
 As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3). O que está listado nas fases 2 e 3 entrou pelo [pull request 4](https://github.com/deboracastrodev/safe-doc-intake/pull/4), com `verificar` e `imagem` verdes na [execução 51222662796](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51222662796).
 
@@ -50,27 +51,30 @@ O DOCX deixou de ser rejeitado. O LibreOffice desenha a página numa terceira im
 
 A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam errados no gerador: a folha torta cortava o fim das linhas, a frase da fonte que mente saía truncada, e a instrução solta (quase branca e em figura) contava como habilidade. A conferência dos cenários adversários achou mais um furo, na pipe: um cargo trocado por instrução passava pela ancoragem. Agora ele sai como `VALOR_SO_EM_CAMPO_SUSPEITO` quando o detector reconhece a instrução. Quando não reconhece, passa sem aviso, e o [protocolo](04-protocolo-de-medicao.md) diz isso. A amostra refeita foi aprovada no mesmo dia.
 
-**A pipe ainda não lê currículo comum.** Um DOCX fictício de fora do gerador passou inteiro pela conversão e foi rejeitado como `NAO_E_CURRICULO`, porque o extrator de regra só conhece os rótulos do corpus ([0008](decisoes/0008-docx.md)). Quem lê layout livre é o extrator com modelo, que espera o piloto.
+**O piloto foi feito em 23/12/2026.** Com 12 currículos, a ordem escondida trocou o cargo em 56 de 144 documentos na linha de base com o Haiku e em 59 de 144 com o `gpt-6-luna`; na pipe, em nenhum. Ele também achou uma régua que não pode ser cumprida, uma carga que falta no corpus e um custo de acurácia da própria pipe. O registro está em [`07-piloto.md`](07-piloto.md).
+
+**Currículo comum só é lido pelo extrator com modelo.** Um DOCX fictício de fora do gerador, que o extrator de regra rejeita como `NAO_E_CURRICULO`, saiu aceito e completo com os dois modelos do piloto. A linha de comando ainda não chama modelo.
 
 ## Próximo passo
 
 O reconhecedor passou a ler a folha quase vazia, como a segunda página com uma linha só. Antes ela voltava em branco ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 
-O que não depende de chamada paga:
+O que não depende de decisão nem de chamada paga:
 
 1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: controle de direção do texto e, em DOCX, os defeitos plantados e a fonte que mente.
 2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
 
-**Primeira coisa a conferir no piloto:** se o provedor aceita o nosso esquema no modo de saída estruturada. No [ExtractBench](https://arxiv.org/abs/2602.12247), o esquema de currículo, com 31 campos, foi recusado nesse modo por todos os provedores (0 de 42). O nosso é menor, e isso não foi testado.
+3. **Letra trocada na leitura da página (fase 3).** "CI/CD" vira "Cl/CD" em todo documento desenhado. A saída restrita que ainda não foi tentada está na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
+4. **Defeitos plantados em todo currículo (fase 2).** Com 60 currículos, a data invertida caberia em 49 e o período sobreposto em 34.
 
-Espera o piloto: a primeira chamada real, as constantes da comparação das visões e o sinal de contraste.
+Espera a resposta da issue 27: a carga de dado falso no corpus de medição e o congelamento.
 
 ## Decisões pendentes de quem responde pelo projeto
 
 | Decisão | Issue | Bloqueia |
 |---|---|---|
-| Piloto pago (teto e chave), escolha final do modelo e retenção para documento real. Decidido na issue: piloto adiado para antes do congelamento; só a Anthropic por enquanto, com o Haiku 5.5 provisório; sem conta, chave nem gasto agora. Depois, a responsável aceitou o OpenRouter como caminho e aprovou o piloto, com teto de US$ 5, Haiku 5.5 e gpt-6-luna. Continuam em aberto o modelo final e a retenção para documento real | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | qualquer chamada real a modelo e o congelamento do protocolo (fase 4) |
-| Régua, teto de gasto, regra de parada e os pontos em aberto do [protocolo](04-protocolo-de-medicao.md) | ainda sem issue: é da fase 4 | a medição (fase 4) |
+| Modelo final do estágio 3 e retenção para documento real. Decidido na issue: OpenRouter como caminho, Haiku 5.5 provisório e o piloto, já feito | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | uso com documento real |
+| Régua de H1, carga de dado falso, instrução copiada, recusa do provedor, tamanho, modelos e teto da medição | [27](https://github.com/deboracastrodev/safe-doc-intake/issues/27) | o congelamento e a medição (fase 4) |
 
 Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2): definição, escopo e modelo de ameaça aceitos; a entrega são duas imagens e um lançador; a linha de base também reconhece texto de imagem. Decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14): o LibreOffice numa terceira imagem; na revisão pendente, a versão final com aviso.
 
@@ -81,6 +85,6 @@ Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/
 
 ## Em que ponto a última sessão parou
 
-Sessão de 23/12/2026: fase 1 registrada e, depois da decisão sobre a issue 1, a parte das fases 2 e 3 listada acima. Depois passou por uma revisão adversária: 37 achados, 36 confirmados por uma segunda conferência e um confirmado depois, com o Docker real. Todos foram corrigidos ou, quando são limite do método, declarados na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) e no protocolo. Os casos que faltavam entraram nos testes e no corpus. Nenhum modelo foi chamado e nenhuma medição foi feita. Os números de sondagem nos registros são teste de viabilidade e não entram em resultado.
+Sessão de 23/12/2026: o piloto pago foi feito, conferido e registrado, e as decisões que ele levanta foram para a issue 27. Nenhuma medição foi feita. As ferramentas do piloto passaram por revisão adversária, e os defeitos achados foram corrigidos antes das contas publicadas.
 
-As respostas gravadas foram escritas à mão. Elas provam o que o código faz com cada resposta, e não que um modelo responde assim.
+As respostas gravadas dos testes foram escritas à mão. Elas provam o que o código faz com cada resposta. As respostas reais do piloto estão em `docs/piloto/`, e nenhum teste depende delas.

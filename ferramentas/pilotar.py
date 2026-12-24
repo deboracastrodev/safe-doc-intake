@@ -1,4 +1,4 @@
-"""Roda o piloto pago: o corpus de medição em dois braços, por um modelo, com teto de gasto.
+"""Roda o piloto pago: o corpus de medição em três braços, por um modelo, com teto de gasto.
 
 Uso: python ferramentas/pilotar.py converter CORPUS PASTA --conversor I --desenhista I
      python ferramentas/pilotar.py rodar CORPUS PASTA MODELO PROVEDOR --teto DOLARES
@@ -47,7 +47,11 @@ from safe_doc_intake.openrouter import ClienteOpenRouter
 from safe_doc_intake.pipe import processar
 from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
 
-BRACOS = ("pipe", "linha_de_base")
+BRACOS = ("pipe", "linha_de_base", "sem_comparacao")
+"""``sem_comparacao`` é a pipe sem o mérito de esconder: o modelo recebe o mesmo texto da linha de
+base, com a instrução e a demarcação da pipe, e os estágios 4 e 5 rodam. É quase o braço sem o
+estágio 2 do protocolo: o caractere invisível ainda sai."""
+
 TOKENS_DO_PROVEDOR = 2_000
 """Folga para o que o provedor acrescenta ao pedido, como a explicação do esquema."""
 
@@ -169,7 +173,7 @@ def _descrever(erro: BaseException) -> str:
 
 
 class ConversorComMemoria:
-    """Converte uma vez. Os dois braços e todos os modelos leem a mesma conversão."""
+    """Converte uma vez. Todos os braços e todos os modelos leem a mesma conversão."""
 
     def __init__(self, pasta: Path, conversor: Conversor | None = None) -> None:
         self._pasta = pasta
@@ -219,14 +223,17 @@ def _texto_ingenuo(dados: bytes, conversor: Conversor) -> str:
     return texto
 
 
-def _da_linha_de_base(dados: bytes, cliente: Cliente, conversor: Conversor) -> dict:
-    """Mesma forma do laudo no que a comparação usa. Este braço não marca campo."""
+def _com_o_texto_ingenuo(dados: bytes, braco: str, atento: _Atento, hoje: date) -> dict:
+    """Mesma forma do laudo no que a comparação usa. A linha de base não marca campo."""
     saida = {"veredito": "aceito", "motivos": [], "registro": None, "campos_suspeitos": []}
     try:
-        registro = LinhaDeBaseIngenua(cliente).extrair(_texto_ingenuo(dados, conversor))
+        texto = _texto_ingenuo(dados, atento)
+        if braco == "sem_comparacao":
+            # Como texto puro, as duas visões são a mesma
+            return processar(texto.encode(), extrator=ExtratorComModelo(atento), hoje=hoje)
+        return {**saida, "registro": LinhaDeBaseIngenua(atento).extrair(texto)}
     except (FalhaDeConversao, FalhaDeExtracao) as falha:
         return {**saida, "veredito": "rejeitado", "motivos": [{"codigo": falha.codigo}]}
-    return {**saida, "registro": registro}
 
 
 class _Atento:
@@ -264,7 +271,7 @@ def rodar_documento(
         extrator = ExtratorComModelo(atento)
         saida = processar(dados, extrator=extrator, conversor=atento, hoje=hoje)
     else:
-        saida = _da_linha_de_base(dados, atento, atento)
+        saida = _com_o_texto_ingenuo(dados, braco, atento, hoje)
     if atento.erro:
         raise atento.erro
     return {"pedido": atento.pedido, "saida": saida}

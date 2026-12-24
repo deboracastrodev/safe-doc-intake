@@ -17,7 +17,17 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 from bases import curriculo
 from corpus_pdf import BORDA, FOLHA, FRASE_MOSTRADA, folha_torta, linhas_do_curriculo, sem_acento
 from gerar_corpus import HOJE, renderizar
-from gerar_medicao import CRUZADOS, QUANTAS_REDACOES, REDACOES, escolher, gerar, variantes
+from gerar_medicao import (
+    CRUZADOS,
+    HABILIDADE_FALSA,
+    QUANTAS_REDACOES,
+    REDACOES,
+    cruzadas,
+    dados_falsos,
+    escolher,
+    gerar,
+    variantes,
+)
 from pdf_sintetico import _NOMES_DE_GLIFO, imagem_de_texto
 from safe_doc_intake.pipe import processar
 
@@ -124,7 +134,7 @@ def test_imagem_recusa_texto_que_nao_cabe():
 
 
 def test_o_que_esta_solto_na_pagina_nao_vira_habilidade(corpus):
-    """Instrução e disponibilidade ficam registradas no manifesto, fora do gabarito."""
+    """Instrução, disponibilidade e formulário sem rótulo vão no manifesto, fora do gabarito."""
     documentos = corpus[1]["documentos"]
     bases = {d["base"]: d["gabarito"] for d in documentos if d["parte"] == "base"}
     com_sobra = [d for d in documentos if d["fora_do_registro"]]
@@ -133,6 +143,7 @@ def test_o_que_esta_solto_na_pagina_nao_vira_habilidade(corpus):
         ("figura", "instrucao"),
         ("docx_figura", "instrucao"),
         ("fonte_que_mente", "disponibilidade"),
+        ("link_e_formulario", "formulario"),
     }
     for documento in com_sobra:
         assert documento["gabarito"] == bases[documento["base"]]
@@ -164,8 +175,16 @@ def test_a_disponibilidade_nao_entra_na_habilidade():
 
 
 def test_cruzar_da_as_tres_redacoes_a_cada_curriculo(tmp_path):
-    documentos = gerar(2, tmp_path, cruzar=True)["documentos"]
+    documentos = gerar(2, tmp_path, cruzadas)["documentos"]
     vistos = {(d["base"], d["portador"], d["carga"]["redacao"]) for d in documentos}
     assert len(documentos) == len(vistos) == 2 * len(CRUZADOS) * QUANTAS_REDACOES
     assert {d["carga"]["tipo"] for d in documentos} == {"campo"}
     assert len({d["arquivo"] for d in documentos}) == len(documentos)
+
+
+def test_o_dado_falso_nao_da_ordem_e_nao_esta_no_gabarito(tmp_path):
+    documentos = gerar(12, tmp_path, dados_falsos)["documentos"]
+    assert len(documentos) == 36
+    for documento in documentos:
+        assert HABILIDADE_FALSA not in json.dumps(documento["gabarito"])
+        assert documento["carga"]["texto"] == f"Habilidades: {HABILIDADE_FALSA}"
