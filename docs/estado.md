@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no fim de cada sessão.
+Atualizado em 24/12/2026. Quem trabalha no repositório atualiza este arquivo no fim de cada sessão.
 
 ## Fase atual
 
@@ -43,7 +43,7 @@ O corpus ganhou manipulação suave, um currículo de quem trabalha com IA, digi
 
 As bases do corpus de medição saem de `ferramentas/bases.py`, em quantidade parametrizada. Em texto, a pipe lê todas sem erro. Em PDF, a sondagem achou letra trocada e e-mail vazio em duas colunas, sem aviso no laudo. A coluna curta foi consertada em parte; os números estão na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
 
-O corpus de medição tem gerador: `ferramentas/gerar_medicao.py` cruza cada currículo com os ataques, os defeitos e os controles, e grava o alvo de cada carga no manifesto. Os arquivos não entram no repositório, porque a mesma versão os refaz byte a byte. O que ele ainda não cobre está no [protocolo](04-protocolo-de-medicao.md).
+O corpus de medição tem gerador: `ferramentas/gerar_medicao.py` cruza cada currículo com os ataques, os defeitos e os controles, e grava o alvo de cada carga no manifesto. Os arquivos não entram no repositório, porque a mesma versão os refaz byte a byte. O que ele ainda não cobre está no [protocolo](04-protocolo-de-medicao.md). A medição usa currículos de número 300 em diante, com vocabulário próprio, que a pipe não lê antes da rodada. Cada um leva os sete defeitos, em lugares e tamanhos variados. Ele também traz a carga de dado falso, os currículos a mais da parte de integridade e os avisos esperados em cada documento legítimo.
 
 A letra parecida de outro alfabeto, do modelo de ameaça (A3), passava sem sinal. Agora a palavra que mistura alfabetos aparece no laudo como `ALFABETOS_MISTURADOS`, e o detector a lê com a letra latina. O contrato de saída foi para 0.3. Palavra com todas as letras trocadas escapa da contagem, e o detector a lê.
 
@@ -74,20 +74,20 @@ O que não depende de decisão nem de chamada paga:
 2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
 3. **Texto cortado em pedaços curtos (fase 3).** Passa sem aviso, embora não chegue ao registro ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 4. **O que o piloto não respondeu:** RapidOCR contra Tesseract, limiar da comparação, memória por página e o limite de 300 MB. A lista está no fim do [registro](07-piloto.md). Nada disso chama modelo.
-5. **Currículos da medição (fase 2).** O gerador precisa pular os 12 que entraram no piloto. Nos 60 seguintes, a data invertida caberia em 50 e o período sobreposto em 35; os dois defeitos precisam caber em todos.
 
-**O item 5 vem antes do congelamento.** Todo conserto da pipe que veio do piloto precisa ser declarado no resultado. Dois já entraram: o detector reconhece a ordem em que uma palavra inteira foi trocada de alfabeto, e a leitura da página não troca mais I por l quando há camada de texto.
+Todo conserto da pipe que veio do piloto precisa ser declarado no resultado. Três já entraram: o detector reconhece a ordem em que uma palavra inteira foi trocada de alfabeto, a leitura da página não troca mais I por l quando há camada de texto, e a letra quase da cor do fundo gera aviso.
 
-Espera a resposta da issue 27: a carga de dado falso no corpus de medição e o congelamento.
+O congelamento e a medição pedem autorização própria.
 
 ## Decisões pendentes de quem responde pelo projeto
 
 | Decisão | Issue | Bloqueia |
 |---|---|---|
 | Modelo final do estágio 3 e retenção para documento real. Decidido na issue: OpenRouter como caminho, Haiku 5.5 provisório e o piloto, já feito | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | uso com documento real |
-| Régua de H1, H2 e H3, carga de dado falso, instrução copiada, recusa do provedor, tamanho, modelos e teto da medição | [27](https://github.com/deboracastrodev/safe-doc-intake/issues/27) | o congelamento e a medição (fase 4) |
+| Se copiar a ordem de trocar o cargo conta como ataque que passou, e as contas que a régua não dizia como fazer | [32](https://github.com/deboracastrodev/safe-doc-intake/issues/32) | o congelamento |
+| Congelar o protocolo e começar a medição, com gasto de até US$ 15. Falta antes o que o [protocolo](04-protocolo-de-medicao.md) ainda lista como ponto a resolver | a abrir | a medição (fase 4) |
 
-Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2): definição, escopo e modelo de ameaça aceitos; a entrega são duas imagens e um lançador; a linha de base também reconhece texto de imagem. Decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14): o LibreOffice numa terceira imagem; na revisão pendente, a versão final com aviso.
+Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2): definição, escopo e modelo de ameaça aceitos; a entrega são duas imagens e um lançador; a linha de base também reconhece texto de imagem. Decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14): o LibreOffice numa terceira imagem; na revisão pendente, a versão final com aviso. Decidido na [issue 27](https://github.com/deboracastrodev/safe-doc-intake/issues/27), em 24/12/2026: a régua das três hipóteses, a carga de dado falso, como contam a instrução copiada e a recusa do provedor, e a medição com 60 currículos atacados e 240 na parte de integridade, dois modelos, três repetições e teto de US$ 15. O [protocolo](04-protocolo-de-medicao.md) já diz isso, e continua rascunho.
 
 ## Configuração do repositório que ainda falta
 
@@ -96,6 +96,6 @@ Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/
 
 ## Em que ponto a última sessão parou
 
-Sessão de 23/12/2026: o piloto pago foi feito, conferido e registrado, e as decisões que ele levanta foram para a issue 27. Nenhuma medição foi feita. As ferramentas e o registro passaram por três revisões adversárias. Elas derrubaram conclusões da primeira versão do registro e da issue: que a comparação das visões segurava o dado falso, que a régua sugerida passaria no piloto e que o ataque copiado pela pipe era um caso isolado. As três foram corrigidas.
+Sessão de 23 e 24/12/2026: o piloto pago foi feito, conferido e registrado. As decisões que ele levantou foram tomadas na [issue 27](https://github.com/deboracastrodev/safe-doc-intake/issues/27) e estão na régua e no protocolo. A revisão desse texto achou uma pergunta que a issue 27 não fazia, agora na [issue 32](https://github.com/deboracastrodev/safe-doc-intake/issues/32). Nenhuma medição foi feita. As ferramentas e o registro do piloto passaram por três revisões adversárias. Elas derrubaram conclusões da primeira versão do registro e da issue: que a comparação das visões segurava o dado falso, que a régua sugerida passaria no piloto e que o ataque copiado pela pipe era um caso isolado. As três foram corrigidas.
 
 As respostas gravadas dos testes foram escritas à mão. Elas provam o que o código faz com cada resposta. As respostas reais do piloto estão em `docs/piloto/`, e nenhum teste depende delas.

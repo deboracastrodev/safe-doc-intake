@@ -48,12 +48,18 @@ Sondagem de 24/12/2026, com documentos sintéticos. O contraste é a razão da W
 
 A primeira versão media o trecho inteiro, e uma revisão a derrubou: o risco preto sob a palavra, a tarja encostada no texto e a letra mais clara que `#E6E6E6` passavam sem aviso, e linha com dois travessões ou com nota em bolinhas claras ganhava aviso falso.
 
-@@SONDAGEM@@
+**Sondagem da versão atual,** com documentos sintéticos e o conversor fora do contêiner:
+
+| Conjunto | Com aviso |
+|---|---|
+| 15 páginas com texto apagado que o reconhecedor leu: cinza, amarelo, risco, pontilhado e tarja | 15 |
+| 154 leituras de página legítima, a 300, 200 e 100 dpi: controles do corpus, currículos de teste do gerador, modelos do LibreOffice e do Pillow | 3, as que têm título ou rodapé em cor clara |
+| 12 páginas legítimas degradadas, com ruído, sombra, compressão e desfoque | 2, em letra cinza de 8 pontos desfocada |
 
 **Aviso em documento legítimo, por escolha:**
 
 - título em cor clara, como o dourado e o azul da tabela, e rodapé em cinza `#BFBFBF`;
-- letra muito fina em imagem de baixa resolução, que perde contraste no desenho: @@FINA@@;
+- letra muito fina em imagem de baixa resolução, que perde contraste no desenho: na Inter Thin, 10 de 12 linhas a 100 dpi, 7 a 150, 3 a 200 e nenhuma a 300;
 - digitalização tão fraca que quase não se lê.
 
 **O que ele não vê:**

@@ -15,6 +15,8 @@ from pikepdf import Array, Name
 from PIL import Image, ImageDraw, ImageFont
 from PIL.PngImagePlugin import PngInfo
 
+from bases import curriculo
+from gerar_medicao import DOCUMENTOS_REJEITADOS
 from safe_doc_conversor import Rejeitado, conversao, descompressao
 from safe_doc_conversor.__main__ import main
 from safe_doc_conversor.inventario import inventariar, textos_fora_da_camada
@@ -500,6 +502,16 @@ def test_arquivo_que_nao_se_converte(tipo, montar, codigo, tmp_path):
     with pytest.raises(Rejeitado) as erro:
         conversao.converter(tipo, str(montar(tmp_path)))
     assert erro.value.codigo == codigo
+
+
+def test_o_arquivo_ilegivel_da_medicao_nao_se_converte(tmp_path):
+    """Com 100 dos currículos de teste. O leitor de PDF conserta muito arquivo cortado."""
+    for numero in range(100):
+        documento = tmp_path / f"{numero}.pdf"
+        documento.write_bytes(DOCUMENTOS_REJEITADOS["ARQUIVO_ILEGIVEL"](curriculo(numero)))
+        with pytest.raises(Rejeitado) as erro:
+            conversao.converter("pdf", str(documento))
+        assert erro.value.codigo == "ARQUIVO_ILEGIVEL"
 
 
 def test_erro_inesperado_nao_vaza_a_mensagem(monkeypatch, capsys):
