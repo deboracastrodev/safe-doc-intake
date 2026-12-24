@@ -11,9 +11,7 @@ nome da relação: o LibreOffice ignora os dois, e um rótulo falso esconderia a
 from __future__ import annotations
 
 import base64
-import io
 import re
-import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -93,6 +91,8 @@ _RELACOES_PROIBIDAS = {
 _ATIVOS = {"altChunk": "anexo", "subDoc": "anexo"}
 """O elemento ativo que sai, com a classe do que ele embute."""
 
+_COMECO_DE_ZIP = b"PK\x03\x04"
+
 _OPCOES = {"", "altChunkPr", "matchSrc"}
 """O que do formato pode estar dentro deles. O vazio é o que não é do texto."""
 
@@ -118,9 +118,9 @@ _PODEM_SAIR = {
     "transform",
     "video",
 }
-"""Os tipos de relação que o LibreOffice não procura sem um elemento que os use.
+"""Os tipos de relação que não mudam a página sem um elemento que os use.
 
-Os outros, como o dos estilos e o das propriedades, ele procura pelo tipo.
+Dos outros, como o dos estilos e o das propriedades, o LibreOffice usa a parte sem isso.
 """
 
 _SEM_DESENHO = {
@@ -153,6 +153,9 @@ _FIGURA = {
     )
 }
 _SMARTART = "dataModel"
+
+_DADOS = {"customXml", "core-properties", "custom-properties", "extended-properties"}
+"""Os tipos de relação das partes em que o LibreOffice procura o dado de um controle."""
 
 _CAMINHO_SIMPLES = re.compile(r"(/([\w.-]+:)?[\w.-]+(\[\d+\])?)+(/@([\w.-]+:)?[\w.-]+)?")
 """O caminho de um dado como o Word o escreve, só com nomes e posições."""
@@ -207,8 +210,9 @@ def _tirar_elementos(pacote: Pacote, parte: str) -> dict[str, str]:
     alvos = {r.nome: r.alvo for r in pacote.relacoes(parte)}
     for no, nome in ativos.items():
         dados = pacote.partes.get(alvos.get(ligacao(no), ""))
-        # Os estilos do DOCX embutido valem no de fora, e sem eles o texto que escondiam aparece
-        if nome == "altChunk" and (dados is None or zipfile.is_zipfile(io.BytesIO(dados))):
+        # Os estilos do DOCX embutido valem no de fora, e sem eles o texto que escondiam aparece.
+        # O LibreOffice abre como um DOCX também a parte vazia e o ZIP cortado
+        if nome == "altChunk" and (not dados or _COMECO_DE_ZIP in dados):
             raise Rejeitado("PAGINA_DIVERGENTE")
         if any(do_texto(f) not in _OPCOES or da_equacao(f) for f in no.iterdescendants()):
             raise Rejeitado("PAGINA_DIVERGENTE")
@@ -216,14 +220,21 @@ def _tirar_elementos(pacote: Pacote, parte: str) -> dict[str, str]:
     return {ligacao(no): _ATIVOS[nome] for no, nome in ativos.items()}
 
 
-def _exigir_caminhos_simples(pacote: Pacote, parte: str) -> None:
-    """O controle ligado a um dado mostra o que há nele, e o caminho pode apontar um comentário.
+def _exigir_dados_inteiros(pacote: Pacote) -> None:
+    """O controle ligado a um dado mostra o que há nele, e o dado mudaria nas duas páginas.
 
-    A regravação tira os comentários do XML, e o dado mudaria nas duas páginas.
+    A regravação tira os comentários do XML, e o caminho pode apontar um. O que é ativo sai de
+    qualquer parte, e a dos dados não deve ter elemento do texto nem do desenho.
     """
-    for no in pacote.raizes[parte].iter("{*}dataBinding") if parte in pacote.raizes else []:
-        if not _CAMINHO_SIMPLES.fullmatch(atributo(no, "xpath")):
-            raise Rejeitado("PAGINA_DIVERGENTE")
+    partes = ["", *pacote.alcancadas()]
+    dados = {r.alvo for p in partes for r in pacote.relacoes(p) if r.tipo in _DADOS}
+    for parte in (p for p in partes if p in pacote.raizes):
+        for no in pacote.raizes[parte].iter("*"):
+            ligado_a_dado = nome_local(no) == "dataBinding"
+            if ligado_a_dado and not _CAMINHO_SIMPLES.fullmatch(atributo(no, "xpath")):
+                raise Rejeitado("PAGINA_DIVERGENTE")
+            if parte in dados and (do_texto(no) or do_desenho(no) or ligacoes(no)):
+                raise Rejeitado("PAGINA_DIVERGENTE")
 
 
 def _sem_rede_nao_aparece(no: etree._Element) -> bool:
@@ -327,9 +338,9 @@ def _cortar_relacoes(pacote: Pacote, embutidas: set[str], *, cobrir: bool) -> It
 
     Só sai o que com certeza não muda a página. O resto rejeita o arquivo.
     """
+    _exigir_dados_inteiros(pacote)
     for parte in ["", *pacote.alcancadas()]:
         por_elemento = _tirar_elementos(pacote, parte)
-        _exigir_caminhos_simples(pacote, parte)
         _tirar_imagens_de_fora(pacote, parte, cobrir=cobrir)
         usos = _usos(pacote, parte)
         for relacao in pacote.relacoes(parte):
@@ -360,7 +371,7 @@ class _Secao:
 
 
 def _secoes(pacote: Pacote) -> list[_Secao]:
-    alvos = {r.nome: r.alvo for r in pacote.relacoes(pacote.principal) if not r.externa}
+    alvos = {r.nome: r.alvo for r in pacote.relacoes(pacote.principal)}
     secoes: list[_Secao] = []
     herdadas: dict[tuple[str, str], str] = {}
     for no in pacote.raizes[pacote.principal].iter():
@@ -413,7 +424,7 @@ def _tirar_cabecalhos_sem_uso(pacote: Pacote) -> int:
     for raiz in textos:
         exigir_campos_inteiros(raiz)
     relacoes = pacote.relacoes(pacote.principal)
-    nomes = {r.nome for r in relacoes if r.alvo in saem and not r.externa}
+    nomes = {r.nome for r in relacoes if r.alvo in saem}
     for no in list(pacote.raizes[pacote.principal].iter()):
         if do_texto(no) in _CABECALHOS and ligacao(no) in nomes:
             remover(no)

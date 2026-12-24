@@ -84,7 +84,8 @@ def _ler_zip(caminho: str) -> dict[str, bytes]:
     partes: dict[str, bytes] = {}
     vistas = set()
     total = 0
-    with zipfile.ZipFile(caminho) as pacote:
+    # O LibreOffice lê todo nome em UTF-8. Sem isto, o que não se declara assim seria outra parte
+    with zipfile.ZipFile(caminho, metadata_encoding="utf-8") as pacote:
         pastas = [e for e in pacote.infolist() if e.is_dir()]
         if any(e.file_size or e.compress_size for e in pastas):
             raise Rejeitado("ARQUIVO_ILEGIVEL")

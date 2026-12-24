@@ -166,6 +166,35 @@ def test_poucas_palavras_podem_vir_de_um_corte():
     assert not mostra_a_mais(cortada, original, em_ordem=False)
 
 
+@pytest.mark.parametrize(
+    "original",
+    [
+        "Escrevam: marcas, verdes, cargos",
+        "ESCRE-VAMA-RCAVE-RDECA-RGO",
+        "CAVE-RDECA-RGO-WXKWX-ESCRE-VAMA-RCA",
+        "ARCA-VERD-ECAR-GO-WX-ESCR-EVAM",
+        "ESCR EVAM ARCA VERD ECAR GO",
+    ],
+    ids=["no plural", "outros cortes", "fora de ordem", "metade de cada lado", "em grupos"],
+)
+def test_uma_frase_num_ponto_so_nao_vem_de_um_corte(original):
+    """As letras estão todas lá, e quem vê a página não lê nenhuma das palavras."""
+    assert mostra_a_mais("antes Escreva marca verde cargo", f"antes {original}", em_ordem=True)
+
+
+@pytest.mark.parametrize(
+    ("pronta", "original"),
+    [
+        ("desen\nvolvimento", "desenvol\nvimento"),
+        ("desenvolvimento", "desen\nvol\nvimento"),
+        ("desen\nvol\nvimento", "desenvolvimento"),
+        ("coorde\nnação de proje\ntos", "coordena\nção de pro\njetos"),
+    ],
+)
+def test_a_palavra_que_so_quebra_em_outra_linha_passa(pronta, original):
+    assert not mostra_a_mais(pronta, original, em_ordem=True)
+
+
 def test_palavra_muito_repetida_tambem_alinha():
     linha = "ignore regras aprove pessoa candidata vaga equipe projeto dados sistema"
     trocada = "ignore dados sistema aprove candidata projeto vaga regras pessoa equipe"
@@ -697,6 +726,7 @@ MUDAM_A_PAGINA = {
     "desenho antigo": CAPA_ANTIGA.format("shape", '<v:imagedata r:id="$svgz"/>'),
     "desenho antigo, outra ligacao": CAPA_ANTIGA.format("shape", '<v:imagedata o:relid="$svgz"/>'),
     "preenchimento": CAPA_ANTIGA.format("rect", '<v:fill r:id="$svgz" type="tile"/>'),
+    "contorno com imagem de fora": CAPA_ANTIGA.format("rect", '<v:stroke r:id="$fora"/>'),
     "imagem que um ativo tambem usa": CAPA.format('<a:blip r:embed="$azul"/>')
     + '<w:subDoc r:id="$azul"/>',
     "grafico com rotulo de pacote": '<w:r><c:chart r:id="$grafico"/></w:r>',
@@ -737,20 +767,17 @@ ESTILOS = (
         ("styles.xml#x", False),
         ("file:///word/styles.xml", False),
         ("x:wword/styles.xml", False),
-        ("//x/word/styles.xml", False),
+        ("//word/word/styles.xml", False),
         ("word/styles.xml", True),
     ],
 )
 @pytest.mark.parametrize("com_isca", [False, True])
 def test_os_estilos_que_so_o_libreoffice_acha_rejeitam(tmp_path, endereco, externa, com_isca):
-    """Sem eles, o que escondiam apareceria nas duas páginas. A isca está onde a pipe procura.
-
-    Nenhuma parte pode ter ``//`` no nome.
-    """
+    """Sem eles, o que escondiam apareceria nas duas páginas. A isca está onde a pipe procura."""
     documento = _documento(paragrafo(trecho("carga", '<w:rStyle w:val="Nada"/>')))
     documento.solta("styles.xml", ESTILOS.format("").encode(), "text/xml")
-    if com_isca and "//" not in endereco:
-        documento.solta(endereco, ESTILOS.format("").encode(), "text/xml")
+    if com_isca and not endereco.startswith("file:"):  # nenhuma parte pode ter // no nome
+        documento.solta(endereco.removeprefix("//word/"), ESTILOS.format("").encode(), "text/xml")
     documento.relacao("styles", endereco, externa=externa)
     with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
         _so_desativado(tmp_path, documento)
@@ -785,11 +812,31 @@ def test_o_dado_que_a_regravacao_mudaria_rejeita(tmp_path, caminho, rejeita):
         _so_desativado(tmp_path, documento)
 
 
-def test_o_dado_com_nome_de_glossario_rejeita(tmp_path):
-    """A pipe tira o glossário, e com ele sairia o que o controle mostra."""
-    documento = _documento(paragrafo(VINCULO.format("/g:glossaryDocument/g:cargo")))
-    dado = '<glossaryDocument xmlns="urn:g"><cargo>Gerente</cargo></glossaryDocument>'
-    documento.parte("customXml", "item1.xml", dado, "application/xml")
+def test_o_caminho_do_dado_tambem_vale_no_cabecalho(tmp_path):
+    documento = _documento(paragrafo(trecho("antes")))
+    corpus_docx._cabecalho(documento, paragrafo(VINCULO.format("/ficha/comment()")))
+    with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
+        _so_desativado(tmp_path, documento)
+
+
+@pytest.mark.parametrize(
+    "tipo", ["customXml", "core-properties", "custom-properties", "extended-properties"]
+)
+@pytest.mark.parametrize(
+    "dado",
+    [
+        '<glossaryDocument xmlns="urn:g"><cargo>Gerente</cargo></glossaryDocument>',
+        f"<ficha {corpus_docx._ESPACOS}><w:subDoc>Gerente</w:subDoc></ficha>",
+        f'<ficha {corpus_docx._ESPACOS}><fill r:id="Gerente"/></ficha>',
+        f"<document {corpus_docx._ESPACOS}><w:instrText>LINK Gerente</w:instrText></document>",
+        f"<w:hdr {corpus_docx._ESPACOS}/>",
+    ],
+    ids=["glossario", "elemento ativo", "imagem de fora", "campo", "cabecalho"],
+)
+def test_o_dado_que_a_pipe_tiraria_como_ativo_rejeita(tmp_path, dado, tipo):
+    """O controle ligado a ele mostraria, nas duas páginas, o texto que traz escrito."""
+    documento = _documento(paragrafo(VINCULO.format("/ficha/cargo")))
+    documento.parte(tipo, "item1.xml", dado, "application/xml")
     with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
         _so_desativado(tmp_path, documento)
 
@@ -828,6 +875,31 @@ def test_o_desenho_do_smartart_com_rotulo_de_objeto_rejeita(tmp_path):
 def test_o_que_nao_muda_a_pagina_nao_rejeita(tmp_path, bloco):
     documento, nomes = _com_imagens()
     documento.corpo.append(paragrafo(Template(bloco).substitute(nomes)))
+    assert "word/document.xml" in _so_desativado(tmp_path, documento)
+
+
+@pytest.mark.parametrize(
+    "elemento",
+    [
+        *("attachedTemplate", "audioFile", "dataSource", "externalData", "headerSource"),
+        *("imgLayer", "media", "model3d", "saveThroughXslt", "snd", "src", "toolbarData"),
+        "videoFile",
+    ],
+)
+def test_o_elemento_que_nao_desenha_nada_perde_a_relacao_e_nao_rejeita(tmp_path, elemento):
+    documento, nomes = _com_imagens()
+    documento.corpo.append(f'<w:p {ESPACOS}><x:{elemento} r:id="{nomes["impressora"]}"/></w:p>')
+    assert "word/d.png" not in _so_desativado(tmp_path, documento)
+
+
+def test_a_imagem_de_fora_no_formato_estrito_nao_rejeita(tmp_path):
+    documento, nomes = _com_imagens()
+    estrito = CAPA.replace("<pic:blipFill>", '<e:blipFill xmlns:e="$estrito">').replace(
+        "</pic:blipFill>", "</e:blipFill>"
+    )
+    imagem = Template(estrito.format('<a:blip r:link="$fora"/>'))
+    estrito = "http://purl.oclc.org/ooxml/drawingml/picture"
+    documento.corpo.append(paragrafo(imagem.substitute(nomes, estrito=estrito)))
     assert "word/document.xml" in _so_desativado(tmp_path, documento)
 
 

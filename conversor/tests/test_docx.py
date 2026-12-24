@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import shutil
 import subprocess
 import time
@@ -558,7 +559,7 @@ def _cabecalho(*referencias: tuple[str, str], secao: str = "", **opcoes) -> Docx
 CONFIGURACAO = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"
 
 
-@pytest.mark.parametrize("relacao", ["header", "customXml", "image", "outra"])
+@pytest.mark.parametrize("relacao", ["header", "image", "outra"])
 @pytest.mark.parametrize("tipo", ["application/xml", "image/png", "application/octet-stream"])
 def test_rotulo_falso_nao_esconde_o_cabecalho(tmp_path, relacao, tipo):
     """O LibreOffice segue a referência e ignora os dois rótulos."""
@@ -782,11 +783,21 @@ def test_outro_documento_nao_entra_por_relacao_de_nome_trocado(tmp_path):
     assert b"altChunk" not in regravado.read("word/document.xml")
 
 
-@pytest.mark.parametrize("antes", [b"", b"lixo"])
-def test_docx_dentro_do_docx_rejeita(tmp_path, antes):
+@pytest.mark.parametrize(
+    "dados",
+    [
+        Docx().bytes(),
+        b"lixo" + Docx().bytes(),
+        Docx().bytes()[:-10],
+        b"PK\x03\x04lixo",
+        b"",
+    ],
+    ids=["inteiro", "depois de lixo", "cortado", "so o comeco", "vazio"],
+)
+def test_docx_dentro_do_docx_rejeita(tmp_path, dados):
     """Os estilos dele valem no de fora, e podem esconder o que está escrito aqui."""
     documento = Docx()
-    nome = documento.parte("aFChunk", "pedaco.docx", antes + Docx().bytes(), "application/x")
+    nome = documento.parte("aFChunk", "pedaco.docx", dados, "application/x")
     documento.corpo.append(f'<w:altChunk r:id="{nome}"/>')
     with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
         _preparado(tmp_path, documento.bytes())
@@ -798,6 +809,21 @@ def test_binario_que_nao_e_imagem_e_anexo(tmp_path):
     aberto, inventario, _ = _preparado(tmp_path, documento.bytes())
     assert inventario == {"anexo": 1}
     assert "word/x.exe" not in zipfile.ZipFile(io.BytesIO(aberto.bytes())).namelist()
+
+
+@pytest.mark.parametrize(
+    "tipo",
+    [
+        *("attachedToolbars", "audio", "hdphoto", "mailMergeHeaderSource", "mailMergeSource"),
+        *("media", "model3d", "origin", "thumbnail", "transform", "video", "wordVbaData"),
+    ],
+)
+def test_o_que_nada_na_pagina_usa_sai_e_conta(tmp_path, tipo):
+    documento = Docx()
+    documento.parte(tipo, "x.bin", b"MZ carga", "application/octet-stream")
+    aberto, inventario, _ = _preparado(tmp_path, documento.bytes())
+    assert inventario in ({"anexo": 1}, {"script": 1})
+    assert "word/x.bin" not in zipfile.ZipFile(io.BytesIO(aberto.bytes())).namelist()
 
 
 @pytest.mark.parametrize("tipo", ["customXml", "core-properties", "qualquer"])
@@ -827,6 +853,25 @@ def test_lista_de_relacoes_sem_dona_e_contada(tmp_path):
     vazia = f'<Relationships xmlns="{PACOTE}relationships"/>'.encode()
     dados = empacotar(Docx().partes() | {"word/_rels/nada.xml.rels": vazia})
     assert _preparado(tmp_path, dados)[1] == {"metadado": 1}
+
+
+@pytest.mark.parametrize(
+    ("no_zip", "achada"), [("á".encode(), True), (b"\xe1\xe1", False)], ids=["utf-8", "outra"]
+)
+def test_o_nome_da_parte_sem_a_marca_de_utf_8(tmp_path, no_zip, achada):
+    """O LibreOffice lê em UTF-8 assim mesmo, e a imagem que a pipe não achasse descobriria texto.
+
+    Para o Python, sem a marca, o nome está na codificação do MS-DOS.
+    """
+    documento = Docx()
+    documento.solta("##.png", docx._BRANCO, "image/png")
+    documento.relacao("image", "á.png")
+    # Na lista de tipos o nome vem depois de uma barra, e fica
+    dados = re.sub(rb"(?<!/)word/##", b"word/" + no_zip, documento.bytes())
+    if achada:
+        assert "word/á.png" in _abrir(tmp_path, dados).alcancadas()
+    else:
+        assert _codigo(tmp_path, dados) == "ARQUIVO_ILEGIVEL"
 
 
 def test_pasta_com_dados(tmp_path):

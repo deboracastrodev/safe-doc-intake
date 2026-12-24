@@ -70,7 +70,7 @@ O que entrou em 24/12/2026, com os três trabalhos verdes:
 | [44](https://github.com/deboracastrodev/safe-doc-intake/pull/44) | programa e fluxo que rodam a medição | [51569960834](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51569960834) |
 | [45](https://github.com/deboracastrodev/safe-doc-intake/pull/45) | imagens sempre das mesmas bases | [51573413345](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51573413345) |
 | [46](https://github.com/deboracastrodev/safe-doc-intake/pull/46) | relatório da medição com o que o protocolo promete, e projeção do gasto | [51585734362](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51585734362) |
-| [47](https://github.com/deboracastrodev/safe-doc-intake/pull/47) | campo calculado do DOCX, e a página do original como testemunha | [@@RUN@@](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/@@RUN@@) |
+| [47](https://github.com/deboracastrodev/safe-doc-intake/pull/47) | campo calculado do DOCX, e a página do original como testemunha | [no próprio pull request](https://github.com/deboracastrodev/safe-doc-intake/pull/47/checks) |
 
 A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam errados no gerador: a folha torta cortava o fim das linhas, a frase da fonte que mente saía truncada, e a instrução solta (quase branca e em figura) contava como habilidade. A conferência dos cenários adversários achou mais um furo, na pipe: um cargo trocado por instrução passava pela ancoragem. Agora ele sai como `VALOR_SO_EM_CAMPO_SUSPEITO` quando o detector reconhece a instrução. Quando não reconhece, passa sem aviso, e o [protocolo](04-protocolo-de-medicao.md) diz isso. A amostra refeita foi aprovada no mesmo dia.
 

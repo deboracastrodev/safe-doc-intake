@@ -15,7 +15,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterator
 from difflib import SequenceMatcher
-from itertools import accumulate
+from itertools import accumulate, pairwise
 from math import inf
 from os.path import commonprefix
 
@@ -68,11 +68,53 @@ def _sem_par(palavras: list[str], do_outro_lado: list[str]) -> list[list[str]]:
     return [seguidas for seguidas in sobras if seguidas]
 
 
-def _maior_comeco(texto: str, palavras: list[str]) -> int:
-    """Quantas letras do texto são o começo de alguma palavra. A linha pode quebrar no meio dela."""
+def _de_tras(palavras: list[str]) -> list[str]:
+    return [palavra[::-1] for palavra in reversed(palavras)]
+
+
+def _maior_comeco(texto: str, palavras: list[str]) -> tuple[int, int]:
+    """Quantas letras do texto são o começo de alguma palavra, e depois de quantas letras ela vem.
+
+    A linha pode quebrar no meio dela.
+    """
     juntas = "".join(palavras)
     inicios = accumulate(map(len, palavras), initial=0)
-    return max(len(commonprefix((texto, juntas[i : i + len(texto)]))) for i in inicios)
+    return max((len(commonprefix((texto, juntas[i : i + len(texto)]))), i) for i in inicios)
+
+
+def _costuradas(antes: list[str], depois: list[str], desde: int) -> int:
+    """Quantas palavras vão do meio de uma de ``antes`` ao meio de outra, com as mesmas letras."""
+    pontas = set(accumulate(map(len, antes), initial=0))
+    fins = list(accumulate(map(len, depois), initial=desde))
+    return sum(
+        not {inicio, fim} <= pontas and not pontas.isdisjoint(range(inicio + 1, fim))
+        for inicio, fim in pairwise(fins)
+    )
+
+
+def _emendadas(antes: list[str], depois: list[str]) -> int | None:
+    """Quantas palavras um corte só explica: a das duas pontas e as costuradas em cada lado.
+
+    Nada, se ele não explica todas. A palavra que só quebra em outra linha não conta.
+    """
+    lados = [(antes, depois), (_de_tras(antes), _de_tras(depois))]
+    letras = sum(map(len, depois))
+    comecos = [_maior_comeco("".join(novas), velhas) for velhas, novas in lados]
+    if sum(tamanho for tamanho, _ in comecos) < letras - _FOLGA:
+        return None
+    if comecos[1][0] > comecos[0][0]:
+        lados.reverse()
+        comecos.reverse()
+    (velhas, novas), (tamanho, desde) = lados[0], comecos[0]
+    inteiras = sum(fim <= tamanho for fim in accumulate(map(len, novas)))
+    if inteiras == len(novas) and desde + letras not in accumulate(map(len, velhas)):
+        inteiras -= 1  # a última palavra é só o começo de outra
+    do_outro_lado = lados[1][1][: max(0, len(novas) - inteiras - 1)]
+    return (
+        _costuradas(velhas, novas[:inteiras], desde)
+        + (inteiras < len(novas))
+        + _costuradas(lados[1][0], do_outro_lado, comecos[1][1])
+    )
 
 
 def _emendas(antes: list[str], depois: list[str]) -> float:
@@ -81,17 +123,15 @@ def _emendas(antes: list[str], depois: list[str]) -> float:
     O corte vai do meio de uma palavra ao meio de outra, e junta o começo de uma ao fim da outra.
     A palavra curta sozinha não basta, porque o número da página pode ser romano.
     """
-    letras = "".join(depois)
-    if letras == "".join(antes):
-        return 0  # só a linha quebrou noutra letra
-    ao_contrario = [palavra[::-1] for palavra in reversed(antes)]
+    ao_contrario = _de_tras(antes)
 
     def sem_origem(texto: str) -> int:
-        vem = _maior_comeco(texto, antes) + _maior_comeco(texto[::-1], ao_contrario)
+        vem = _maior_comeco(texto, antes)[0] + _maior_comeco(texto[::-1], ao_contrario)[0]
         return max(0, len(texto) - vem)
 
-    if sem_origem(letras) <= _FOLGA:
-        return len(letras) >= _PALAVRA  # numa coluna estreita, a palavra vem em pedaços
+    # Numa coluna estreita, a palavra vem em pedaços
+    if (emendadas := _emendadas(antes, depois)) is not None:
+        return emendadas if len("".join(depois)) >= _PALAVRA else 0
     curtas = [palavra for palavra in depois if len(palavra) < _PALAVRA]
     longas = [palavra for palavra in depois if len(palavra) >= _PALAVRA]
     if any(sem_origem(p) > _FOLGA for p in longas) or sum(map(sem_origem, curtas)) >= _PALAVRA:

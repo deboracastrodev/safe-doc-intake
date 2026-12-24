@@ -137,11 +137,9 @@ def trocar_imagem(no: etree._Element, nome: str) -> None:
 
     A cópia em SVG vai dentro do elemento da outra, e o LibreOffice a prefere: as duas saem.
     """
-    if nome_local(no) == "svgBlip":
-        no = next((p for p in no.iterancestors() if nome_local(p) == "blip"), no)
     for chave in ligacoes(no):
         del no.attrib[chave]
-    e_blip = nome_local(no) in ("blip", "svgBlip")
+    e_blip = nome_local(no) == "blip"
     no.set(f"{{{_LIGACAO[0]}}}{'embed' if e_blip else 'id'}", nome)
     if e_blip:
         del no[:]
