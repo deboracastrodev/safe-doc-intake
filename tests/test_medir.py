@@ -231,17 +231,18 @@ def test_a_falha_que_se_repete_sai_na_linha_e_nao_para_a_rodada(medicao):
         assert rodada["braços"]["linha_de_base"] == {"chamadas": 0}
 
 
-def test_o_curriculo_seguinte_nao_herda_a_falha_do_anterior(medicao, tmp_path):
+def test_o_curriculo_seguinte_tem_as_duas_tentativas_dele(medicao, tmp_path):
+    """Com o mesmo texto do anterior, que gastou as suas."""
     medicao.corpus = _corpus(tmp_path / "outro", texto="Nome: Bia Reis")
     medicao.congelar()
 
-    def falha_no_primeiro(pedido, ordem):
-        tentativas = 2 * CHAMADAS_POR_CURRICULO * RODADAS
+    def responde_na_quarta(pedido, ordem):
+        tentativas = 3 * CHAMADAS_POR_CURRICULO * RODADAS
         chamadas = [c for c in medicao.provedor.chamadas if "Bia" in c[1]]
         e_a_sonda = "Bia" not in pedido.mensagem
         return RESPOSTA if e_a_sonda or len(chamadas) > tentativas else ErroDoProvedor(502)
 
-    medicao.provedor.responder = staticmethod(falha_no_primeiro)
+    medicao.provedor.responder = staticmethod(responde_na_quarta)
     medicao.rodar()
     for linhas in medicao.laudos().values():
         assert {(linha["arquivo"][:2], "falha" in linha) for linha in linhas} == {
