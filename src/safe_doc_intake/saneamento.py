@@ -139,7 +139,7 @@ def trechos_ausentes(texto: str, outro: str) -> int:
     Uma carga cortada em pedaços curtos não forma trecho. Para ela há uma segunda conta, a das
     letras que sobram no documento inteiro, que vale como um trecho.
 
-    As constantes são provisórias até o piloto (decisão 0001).
+    As constantes são provisórias (decisão 0001).
     """
     if texto == outro:
         return 0

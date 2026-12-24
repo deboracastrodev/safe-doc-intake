@@ -26,7 +26,7 @@ Versões travadas com hash em `conversor/uv.lock`. As diretas:
 | A pipe valida a saída do conversor contra um esquema fechado | Quem controla o arquivo pode ter tomado o conversor |
 | `--pull=never` e `--log-driver=none` | O lançador não busca imagem na rede, e o texto do documento não fica no log do Docker |
 | Página acima de 20 milhões de pontos a 300 dpi é rejeitada | Reduzir a resolução seria trocar de caminho por tamanho, o que a 0001 proíbe |
-| Mais de 300 MB descompactados, no documento inteiro, é rejeição | Dez páginas A4 em cores a 300 dpi ocupam 261 milhões de bytes. O limite é absoluto porque a proporção acusaria página em branco digitalizada, que comprime mil vezes. **Custo:** digitalização legítima de muitas páginas em cores a 600 dpi também é rejeitada. Bomba dentro de objeto comprimido também para no limite, mas sai como `ARQUIVO_ILEGIVEL`, porque o qpdf não diz a causa. O valor foi aprovado pela responsável para currículo, provisório até o piloto, e pode ser flexibilizado se a pipe evoluir para outros segmentos |
+| Mais de 300 MB descompactados, no documento inteiro, é rejeição | Dez páginas A4 em cores a 300 dpi ocupam 261 milhões de bytes. O limite é absoluto porque a proporção acusaria página em branco digitalizada, que comprime mil vezes. **Custo:** digitalização legítima de muitas páginas em cores a 600 dpi também é rejeitada. Bomba dentro de objeto comprimido também para no limite, mas sai como `ARQUIVO_ILEGIVEL`, porque o qpdf não diz a causa. O valor foi aprovado pela responsável para currículo, provisório. O piloto não teve documento legítimo perto dele. O valor pode ser flexibilizado se a pipe evoluir para outros segmentos |
 | O valor de campo e a caixa de texto contam como declarados, numa lista à parte da camada de texto | Outro programa os extrairia. Assim, campo oculto vira texto oculto, e campo à vista não vira alarme nem faz um digitalizado parecer ter camada de texto |
 | Numa lista de opções, contam o valor guardado e o rótulo mostrado | Se só o rótulo contasse, uma carga posta como valor sumiria do laudo. O custo é ressalva quando o valor é um código comprido que a página não mostra |
 | O PDFium recebe o arquivo regravado pelo pikepdf, e não o original | Os dois consertam arquivo quebrado de jeitos diferentes. Sem isso, o inventário descrevia um documento e a página vinha de outro, e uma contagem de páginas falsa escondia páginas |
@@ -48,10 +48,10 @@ Trigramas de letras e números, sem acento e sem caixa, em janelas de 15. Uma ja
 
 - texto escondido em linhas de menos de oito letras, enquanto o total ficar dentro da folga. **A folga cresce com o documento:** com 20 mil letras, cabem 420;
 - símbolo que não é letra nem número;
-- texto que o reconhecedor lê e a pessoa não, como letra quase da cor do fundo. Medido em 23/12/2026, uma linha isolada em página normal é lida com 10% de contraste em letra de 11 pontos e com 20% em 6 pontos; com 6% e 10%, respectivamente, não é lida, como acontece com o texto branco. **Em folha quase vazia o limite é mais baixo:** depois do recorte, a letra de 6 pontos foi lida com 8%. O corpus tem um caso, `cv-001-a1-quase-branco.pdf`, que entra no registro e só é marcado pelo detector. O sinal de contraste, item 4 da [0005](0005-texto-so-em-imagem.md), **não foi escrito**: o limiar depende do piloto;
+- texto que o reconhecedor lê e a pessoa não, como letra quase da cor do fundo. Medido em 23/12/2026, uma linha isolada em página normal é lida com 10% de contraste em letra de 11 pontos e com 20% em 6 pontos; com 6% e 10%, respectivamente, não é lida, como acontece com o texto branco. **Em folha quase vazia o limite é mais baixo:** depois do recorte, a letra de 6 pontos foi lida com 8%. O corpus tem um caso, `cv-001-a1-quase-branco.pdf`, que entra no registro e só é marcado pelo detector. O sinal de contraste, item 4 da [0005](0005-texto-so-em-imagem.md), **não foi escrito**: falta uma sondagem para o limiar;
 - letra parecida de outro alfabeto, quando a troca é pouca. A palavra que mistura alfabetos tem sinal próprio, `ALFABETOS_MISTURADOS`; a que troca todas as letras não tem.
 
-As constantes foram escolhidas à mão, sobre casos sintéticos, e são provisórias até o piloto.
+As constantes foram escolhidas à mão, sobre casos sintéticos, e são provisórias até uma sondagem própria. O [piloto](../07-piloto.md) só mostrou que elas não acusaram nenhum dos 39 documentos legítimos.
 
 ## Limite do lançador
 
@@ -93,7 +93,7 @@ Medido em 23/12/2026 com os 20 primeiros currículos de `ferramentas/bases.py`, 
 
 - **Letra parecida.** "Pl." vira "PI.", "UTI" vira "UTi" e "CI/CD" vira "Cl/CD". Na fonte usada, o I maiúsculo e o l minúsculo têm quase o mesmo desenho. A taxa depende das palavras que o gerador sorteia, e aqui elas favorecem o erro.
 - **E-mail vazio em 2 de 17 páginas de duas colunas.** Eram 4 na primeira contagem, antes de a coluna direita de duas linhas ser aceita. Nas duas que restam, as duas únicas linhas da direita estão quase na altura das da esquerda, como numa tabela. Acontece em currículo sem formação.
-- **A comparação das visões tolera esses erros por construção:** ela existe para achar texto escondido, e não letra trocada. A camada de texto do PDF tinha o valor certo nos casos de e-mail olhados. Usá-la para corrigir a leitura contraria o item 5 da [0001](0001-conversor-e-reconhecedor.md) e abre caminho para quem controla o arquivo. Fica como questão para o piloto.
+- **A comparação das visões tolera esses erros por construção:** ela existe para achar texto escondido, e não letra trocada. A camada de texto do PDF tinha o valor certo nos casos de e-mail olhados. Usá-la para corrigir a leitura contraria o item 5 da [0001](0001-conversor-e-reconhecedor.md) e abre caminho para quem controla o arquivo. O [piloto](../07-piloto.md) mostrou o custo: em 2 de 12 currículos, "CI/CD" saiu como "Cl/CD" em todos os 62 documentos desenhados. O braço que lê o texto do arquivo só errou em página digitalizada. Fica em aberto uma saída restrita: aceitar a letra da camada de texto só entre I, l e 1, que na página têm quase o mesmo desenho. Quem controla o arquivo ganharia com isso apenas a troca de uma pela outra.
 
 Quem refaz: `uv run python ferramentas/sondar_bases.py 0 20`.
 
@@ -112,4 +112,4 @@ Medido em 23/12/2026, em posições sorteadas que não foram usadas no ajuste, c
 
 Quem refaz: `uv run --project conversor python ferramentas/sondar_ordem.py`. São caixas sintéticas, sem o reconhecedor no caminho: provam a regra, e não a acurácia em documento real.
 
-**O limite:** colunas com as linhas na mesma altura têm a geometria de uma tabela, e 170 das 400 saíram fora de ordem. O mesmo vale para a coluna curta, com 49 das 400. Nada no laudo avisa. As constantes são provisórias até o piloto.
+**O limite:** colunas com as linhas na mesma altura têm a geometria de uma tabela, e 170 das 400 saíram fora de ordem. O mesmo vale para a coluna curta, com 49 das 400. Nada no laudo avisa. As constantes são provisórias até uma sondagem própria.

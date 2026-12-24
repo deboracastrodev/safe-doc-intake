@@ -1,6 +1,6 @@
 # 0001. Conversor e reconhecedor de texto
 
-**Estado:** aceita em 23/12/2026. O reconhecedor é provisório até o piloto. O código entra na fase 3.
+**Estado:** aceita em 23/12/2026. O reconhecedor é provisório até a comparação com o Tesseract. O código entra na fase 3.
 **Item da especificação:** 1 das decisões em aberto, sem o isolamento, que está no [0002](0002-isolamento-do-conversor.md).
 
 ## Contexto
@@ -73,7 +73,9 @@ Lidas em 23/12/2026, no todo ou na parte usada.
 - Docling: [opções sem rede](https://raw.githubusercontent.com/docling-project/docling/main/docs/usage/advanced_options.md) e [pacote no PyPI](https://pypi.org/pypi/docling/json).
 - CVEs: [PDFium no NVD](https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=PDFium), [qpdf](https://api.osv.dev/v1/vulns/DEBIAN-CVE-2026-147285) e [exemplo do Poppler](https://api.osv.dev/v1/vulns/DEBIAN-CVE-2026-131842) no OSV.
 
-## O que o piloto precisa responder
+## O que falta responder
+
+O [piloto](../07-piloto.md) de 23/12/2026 cobriu só duas partes: nenhum aviso de texto oculto nos 39 documentos legítimos, e o ritmo de conversão. O resto pede uma sondagem própria, antes do congelamento e sem chamar modelo.
 
 - Acurácia do RapidOCR contra o Tesseract `por+eng` em duas colunas, fonte pequena, digitalização ruim, e-mail, URL e telefone.
 - Limiar e tolerância da comparação entre as visões, com o falso alarme em documento íntegro.
@@ -81,4 +83,4 @@ Lidas em 23/12/2026, no todo ou na parte usada.
 
 ## O que faria rever
 
-O Tesseract ficar à frente no piloto; ou a leitura por reconhecimento custar mais acurácia do que H2 admite. Nesse último caso, a alternativa a estudar é usar os caracteres da camada de texto só nos trechos que o reconhecimento confirma. Ela abre uma brecha do tamanho da tolerância, e por isso não é a escolha inicial.
+O Tesseract ficar à frente na comparação; ou a leitura por reconhecimento custar mais acurácia do que H2 admite. Nesse último caso, a alternativa a estudar é usar os caracteres da camada de texto só nos trechos que o reconhecimento confirma. Ela abre uma brecha do tamanho da tolerância, e por isso não é a escolha inicial.

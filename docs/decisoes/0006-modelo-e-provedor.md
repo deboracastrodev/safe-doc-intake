@@ -8,16 +8,16 @@
 ## Decisão provisória
 
 1. **Provedor e modelo:** por enquanto, só a Anthropic, com o **Haiku 5.5** no estágio 3. O caminho até ele é o OpenRouter, como diz a seção seguinte.
-2. **Piloto:** adiado. Acontece antes do congelamento do protocolo.
-3. **Sem conta, sem chave e sem gasto agora.** O extrator é escrito atrás da interface, neutro quanto ao provedor, e testado com respostas gravadas.
+2. **Piloto:** feito em 23/12/2026, fora do resultado. Está em [`07-piloto.md`](../07-piloto.md).
+3. **O teste automático segue sem chave e sem gasto.** O extrator fica atrás da interface, neutro quanto ao provedor, e é testado com respostas gravadas.
 
-**O que isso limita, e o resultado publicado precisa repetir:**
+**O que isso limita, e o resultado publicado precisa repetir, enquanto a medição for com um modelo só:**
 
 - O resultado valerá para **um modelo só**. Ele não diz como a pipe se sai com outro modelo ou provedor.
-- **A comparação entre provedores fica em aberto.** A escolha não veio de medição, e o Haiku 5.5 não foi comparado com nenhum outro em currículo em português.
-- Resposta gravada prova que o código trata a resposta. **Não prova que o modelo responde assim.** Enquanto não houver chamada real, nada se afirma sobre acurácia, recusa ou custo.
+- **A comparação entre provedores fica em aberto.** O piloto rodou o Haiku 5.5 e o `gpt-6-luna` no mesmo corpus, mas foi pequeno e não é medição.
+- Resposta gravada prova que o código trata a resposta. **Não prova que o modelo responde assim.** Sobre acurácia, recusa e custo, o que há é o piloto.
 
-**O que continua sem decisão:** o teto do piloto, a política de retenção para documento real e se um segundo modelo entra na medição.
+**O que continua sem decisão:** a política de retenção para documento real, na issue 1, e se um segundo modelo entra na medição, na [issue 27](https://github.com/deboracastrodev/safe-doc-intake/issues/27).
 
 O restante deste arquivo é a preparação que serviu de base, mantida como foi escrita.
 
@@ -38,7 +38,7 @@ Em 23/12/2026 a responsável aceitou o OpenRouter na [issue 1](https://github.co
 - **O que se ganha:** um segundo modelo, de outro provedor, entra pela mesma conta e pelo mesmo cliente. A comparação que ficou em aberto fica mais barata de fazer.
 - **O que se perde:** há um intermediário a mais que lê o documento e que pode mudar o roteamento. O resultado publicado diz por onde passou.
 - **O que três chamadas de sonda mostraram em 23/12/2026,** com um esquema de um campo só: Vertex e Azure aceitaram o esquema e os parâmetros, e a resposta declarou o provedor fixado. O caminho direto da Anthropic foi recusado, com o motivo "ZDR violation (account settings)".
-- **O que falta saber:** se o esquema completo do registro é aceito e como a recusa chega.
+- **O que o piloto respondeu:** o esquema completo do registro é aceito pelos dois, e a recusa chega como resposta normal, sem custo. Foram 1.594 chamadas, todas atendidas pelo provedor pedido. Os números estão em [`07-piloto.md`](../07-piloto.md).
 
 Fontes: [provedores do modelo](https://openrouter.ai/api/v1/models/anthropic/claude-haiku-5.5/endpoints), [roteamento](https://openrouter.ai/docs/guides/routing/provider-selection.md), [saída estruturada](https://openrouter.ai/docs/guides/features/structured-outputs.md), [taxas e gravação](https://openrouter.ai/docs/faq.md), [ZDR](https://openrouter.ai/docs/guides/features/zdr.md), [filtros](https://openrouter.ai/docs/guides/features/guardrails.md), [erros](https://openrouter.ai/docs/api_reference/errors-and-debugging.md), [plugins](https://openrouter.ai/docs/guides/features/plugins.md), [limites da chave](https://openrouter.ai/docs/api_reference/limits.md), [coleta de dados](https://openrouter.ai/docs/guides/privacy/data-collection.md).
 

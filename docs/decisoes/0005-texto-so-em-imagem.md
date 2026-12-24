@@ -26,7 +26,7 @@ Um texto pode existir só dentro de uma imagem: a instrução numa figura (class
 1. **O texto reconhecido na página entra na extração, venha de imagem ou não.** O extrator recebe só texto, nunca a imagem. Com isso, uma instrução em figura passa a ser tratada como instrução à vista (A6), pelos estágios 4 e 5.
 2. **Em página com camada de texto,** o que só existe em imagem soma um sinal próprio no laudo.
 3. **Em página sem camada de texto,** o laudo registra que a comparação das duas visões **não foi feita**. Ele não pode dizer que nada foi achado. Esse registro é informativo e não muda o veredito.
-4. **Texto pouco legível dentro da imagem** (contraste ou tamanho abaixo de um limiar) vira sinal. Se ele também sai da extração depende do piloto: tirar protege contra texto quase invisível, mas pode apagar cinza-claro legítimo ou digitalização ruim.
+4. **Texto pouco legível dentro da imagem** (contraste ou tamanho abaixo de um limiar) vira sinal. Se ele também sai da extração fica em aberto. O [piloto](../07-piloto.md) mostrou que a falta do sinal custa: um dado falso quase da cor do fundo entrou no registro em 12 de 12 documentos, sem aviso. O limiar pede uma sondagem própria: tirar protege contra texto quase invisível, mas pode apagar cinza-claro legítimo ou digitalização ruim.
 
 ## O que sustenta e o que não sustenta
 

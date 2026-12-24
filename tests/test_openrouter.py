@@ -145,6 +145,15 @@ def test_recusa_que_chega_como_erro_e_recusa(tipo, forma):
     assert [m["codigo"] for m in saida["motivos"]] == ["RECUSA_DO_PROVEDOR"]
 
 
+@pytest.mark.parametrize(("custo", "lido"), [(0.03, 0.03), (0, 0), (None, None), ("x", None)])
+def test_custo_que_o_provedor_nao_diz_fica_nulo(custo, lido):
+    uso = {**CERTA["usage"], "cost": custo}
+    recusa = {"error": {"code": 403, "metadata": {"error_type": "refusal"}}, "usage": uso}
+    for resposta in ({**CERTA, "usage": uso}, recusa):
+        cliente = _cliente(_Transporte(resposta))
+        assert cliente.completar(montar_pedido(DOCUMENTO)).custo == lido
+
+
 SEGREDO = {"code": 502, "message": "SEGREDO-DO-DOCUMENTO"}
 
 

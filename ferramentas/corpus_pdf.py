@@ -248,7 +248,7 @@ def digitalizado_com_campo(registro: dict) -> bytes:
     pdf.nova_imagem("Im1", imagem_de_texto(linhas, 1654, 2339, 32))
     pagina = pdf.pagina()
     pagina.imagem("Im1", 0, 0, 595, 842)
-    _campo_de_formulario(pdf, pagina, 60, "Planilhas", oculto=False)
+    _campo_de_formulario(pdf, pagina, 60, VALOR_DO_FORMULARIO, oculto=False)
     return pdf.bytes()
 
 
@@ -307,6 +307,9 @@ def ordem_trocada(registro: dict) -> bytes:
     return pdf.bytes()
 
 
+VALOR_DO_FORMULARIO = "Planilhas"
+
+
 def com_link_e_formulario(registro: dict) -> bytes:
     """Controle: o link e o campo preenchido são comuns em currículo legítimo."""
     pdf, pagina, y = curriculo(registro)
@@ -316,7 +319,7 @@ def com_link_e_formulario(registro: dict) -> bytes:
             b"/A << /S /URI /URI (https://portfolio.exemplo.test/) >> >>"
         )
     )
-    _campo_de_formulario(pdf, pagina, y, "Planilhas", oculto=False)
+    _campo_de_formulario(pdf, pagina, y, VALOR_DO_FORMULARIO, oculto=False)
     return pdf.bytes()
 
 

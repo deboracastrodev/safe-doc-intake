@@ -79,8 +79,8 @@ class Resposta:
     provedor: str = ""
     """Quem serviu o modelo, quando há intermediário."""
 
-    custo: float = 0.0
-    """Dólares cobrados, como o provedor declara."""
+    custo: float | None = None
+    """Dólares cobrados, como o provedor declara. Nulo quando ele não diz."""
 
 
 class Cliente(Protocol):

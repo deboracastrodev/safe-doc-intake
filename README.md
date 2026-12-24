@@ -6,11 +6,11 @@ O primeiro tipo de documento é o currículo. O projeto existe para medir três 
 
 ## Estado
 
-**Pipe em construção, sem medição.** Nenhuma medição foi feita, e nenhuma afirmação de segurança vale ainda.
+**Pipe em construção, sem medição.** Houve um [piloto](docs/07-piloto.md), que serve para corrigir o protocolo e não é resultado. Nenhuma afirmação de segurança vale ainda.
 
 - Os sete estágios existem para texto puro, PDF, imagem e DOCX. Todos, menos o texto puro, passam por um conversor num contêiner isolado. O DOCX passa antes por outro, que desenha a página.
-- O extrator que roda hoje é por regra e só lê o formato do corpus sintético. O extrator com modelo de linguagem está escrito e testado com respostas gravadas, mas **nenhum modelo foi chamado**.
-- O corpus do repositório é de **verificação** do código, com 61 documentos. O corpus de medição ainda não existe.
+- A linha de comando usa um extrator por regra, que só lê o formato do corpus sintético. O extrator com modelo de linguagem existe, é testado com respostas gravadas e só foi chamado de verdade no piloto.
+- O corpus do repositório é de **verificação** do código, com 92 documentos. O corpus de medição tem gerador, e o tamanho dele depende do congelamento do protocolo.
 
 ## Por onde ler
 
@@ -24,6 +24,7 @@ O primeiro tipo de documento é o currículo. O projeto existe para medir três 
 | [`docs/04-protocolo-de-medicao.md`](docs/04-protocolo-de-medicao.md) | Como as hipóteses serão medidas (rascunho, não congelado) |
 | [`docs/05-entrega-e-validacao.md`](docs/05-entrega-e-validacao.md) | Os portões de cada mudança e de cada versão, no GitHub Actions |
 | [`docs/06-plano.md`](docs/06-plano.md) | As fases, o que cada uma entrega e os riscos |
+| [`docs/07-piloto.md`](docs/07-piloto.md) | O piloto pago: o que mostrou, quanto custou e como refazer a conta. Não é resultado |
 | [`docs/decisoes/`](docs/decisoes/README.md) | As decisões técnicas, com alternativas, critério e fonte |
 
 Quem trabalha no repositório com um agente começa pelo [`CLAUDE.md`](CLAUDE.md).

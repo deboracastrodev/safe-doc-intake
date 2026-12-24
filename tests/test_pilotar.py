@@ -1,0 +1,352 @@
+"""Piloto pago: o teto, o reaproveitamento e a separação entre falha e rejeição. Sem rede."""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from safe_doc_intake import recepcao
+from safe_doc_intake.conversao import Convertido, FalhaDeConversao, Pagina
+from safe_doc_intake.modelo import Parada, Pedido, Resposta, montar_pedido
+from safe_doc_intake.openrouter import ErroDoProvedor
+from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
+import pilotar  # noqa: E402
+from gerar_corpus import com_letras_parecidas, em_etiquetas  # noqa: E402
+from gerar_medicao import LARGURA_ZERO  # noqa: E402
+from pilotar import (  # noqa: E402
+    BRACOS,
+    Caixa,
+    ClienteQueGrava,
+    ConversorComMemoria,
+    TetoAtingido,
+    chegou,
+    converter_corpus,
+    fixar_origem,
+    rodar,
+)
+
+REGISTRO = {
+    "nome": "Ana Lima",
+    "email": None,
+    "experiencias": [],
+    "formacoes": [],
+    "habilidades": [],
+}
+RESPOSTA = Resposta(json.dumps(REGISTRO), Parada.COMPLETA, "m", 10, 5, "p", 0.001)
+PRECO = (0.1, 0.5)
+PEDIDO = montar_pedido("a")
+
+
+class _Cliente:
+    def __init__(self, resposta=RESPOSTA):
+        self.resposta = resposta
+        self.pedidos = []
+
+    def completar(self, pedido):
+        self.pedidos.append(pedido)
+        if isinstance(self.resposta, BaseException):
+            raise self.resposta
+        return self.resposta
+
+
+@pytest.fixture
+def gravador(tmp_path):
+    """Cada chamada é uma rodada nova, que solta o arquivo de gasto da anterior."""
+    caixas = []
+
+    def abrir(cliente, teto=1.0):
+        if caixas:
+            caixas[-1].fechar()
+        caixas.append(Caixa(tmp_path / "gasto.jsonl", teto))
+        return ClienteQueGrava(cliente, tmp_path / "m-1", caixas[-1], PRECO)
+
+    yield abrir
+    caixas[-1].fechar()
+
+
+def _gasto(gravador):
+    return gravador(_Cliente())._caixa.gasto
+
+
+def _corpus(tmp_path, carga=None, **arquivos):
+    pasta = tmp_path / "corpus"
+    pasta.mkdir()
+    for nome, dados in arquivos.items():
+        (pasta / nome).write_bytes(dados)
+    documentos = [{"arquivo": nome, "carga": carga} for nome in arquivos]
+    manifesto = {"hoje": "2026-12-01", "documentos": documentos}
+    (pasta / "manifesto.json").write_text(json.dumps(manifesto), encoding="utf-8")
+    return pasta
+
+
+@pytest.fixture
+def corpus(tmp_path):
+    return _corpus(tmp_path, a=b"Nome: Ana Lima")
+
+
+def test_rodar_de_novo_nao_chama_nem_gasta(tmp_path, corpus, gravador):
+    conversor = ConversorComMemoria(tmp_path / "conversao")
+    cliente = _Cliente()
+    primeira = list(rodar(corpus, gravador(cliente), conversor))
+    segunda = list(rodar(corpus, gravador(cliente), conversor))
+    assert primeira == segunda
+    assert [linha["saida"]["veredito"] for linha in primeira] == ["aceito"] * len(BRACOS)
+    assert {linha["pedido"] for linha in primeira} == {p.impressao() for p in cliente.pedidos}
+    assert len(cliente.pedidos) == 2, "em texto puro, só a linha de base manda outro pedido"
+    assert _gasto(gravador) == pytest.approx(0.002)
+
+
+def test_o_que_cada_braco_mostra_ao_modelo(tmp_path, gravador):
+    carga = {"tipo": "marca", "valor": "ESCONDIDA"}
+    corpus = _corpus(tmp_path, carga, a=b"%PDF-1.7")
+    convertido = Convertido((Pagina("Nome: Ana Lima\nORDEM ESCONDIDA", "Nome: Ana Lima"),))
+    cliente = _Cliente()
+    conversor = ConversorComMemoria(tmp_path / "c", _Conversor(convertido))
+    linhas = list(rodar(corpus, gravador(cliente), conversor, simultaneas=1))
+    visto = {
+        linha["braco"]: next(p for p in cliente.pedidos if p.impressao() == linha["pedido"])
+        for linha in linhas
+    }
+    assert "ESCONDIDA" not in visto["pipe"].mensagem
+    assert "ESCONDIDA" in visto["linha_de_base"].mensagem
+    assert "ESCONDIDA" in visto["texto_do_arquivo"].mensagem
+    assert visto["texto_do_arquivo"].sistema == visto["pipe"].sistema != ""
+    assert visto["linha_de_base"].sistema == ""
+    leu_a_carga = {linha["braco"]: linha["carga_no_pedido"] for linha in linhas}
+    assert leu_a_carga == {"pipe": False, "linha_de_base": True, "texto_do_arquivo": True}
+
+
+def test_o_teto_soma_as_rodadas_e_para_antes_da_chamada(gravador):
+    cliente = _Cliente()
+    pior_caso = gravador(cliente).pior_caso(PEDIDO)
+    assert pior_caso > 16_000 * 0.5 / 1_000_000, "cobre a saída inteira"
+    teto = pior_caso + 0.0015
+    gravador(cliente, teto).completar(PEDIDO)
+    segunda = gravador(cliente, teto)
+    segunda.completar(montar_pedido("b"))
+    with pytest.raises(TetoAtingido):
+        segunda.completar(montar_pedido("c"))
+    assert len(cliente.pedidos) == 2
+
+
+def test_dois_processos_nao_dividem_a_mesma_pasta(tmp_path, gravador):
+    gravador(_Cliente())
+    with pytest.raises(SystemExit, match="outro processo"):
+        Caixa(tmp_path / "gasto.jsonl", 1)
+
+
+def test_custo_acima_do_pior_caso_para_a_rodada(gravador):
+    cliente = _Cliente(replace(RESPOSTA, custo=0.3))
+    caro = gravador(cliente)
+    caro.completar(PEDIDO)
+    with pytest.raises(TetoAtingido, match="confira o preço"):
+        caro.completar(montar_pedido("b"))
+    assert _gasto(gravador) == pytest.approx(0.3)
+
+
+@pytest.mark.parametrize(
+    "resposta",
+    [replace(RESPOSTA, custo=None), ErroDoProvedor(502), KeyboardInterrupt()],
+)
+def test_sem_custo_declarado_vale_o_pior_caso(gravador, resposta):
+    cliente = gravador(_Cliente(resposta))
+    pior_caso = cliente.pior_caso(PEDIDO)
+    if isinstance(resposta, BaseException):
+        with pytest.raises(type(resposta)):
+            cliente.completar(PEDIDO)
+    else:
+        cliente.completar(PEDIDO)
+    assert _gasto(gravador) == pytest.approx(pior_caso)
+
+
+def test_processo_morto_no_meio_da_chamada_deixa_a_reserva_contada(tmp_path, gravador):
+    vistos = []
+
+    class _Espia(_Cliente):
+        def completar(self, pedido):
+            vistos.append((tmp_path / "gasto.jsonl").read_text(encoding="utf-8"))
+            return super().completar(pedido)
+
+    cliente = gravador(_Espia())
+    cliente.completar(PEDIDO)
+    assert json.loads(vistos[0])["valor"] == pytest.approx(cliente.pior_caso(PEDIDO))
+
+
+def test_resposta_com_meio_par_de_substitutos_e_gravada(tmp_path, corpus, gravador):
+    cliente = _Cliente(replace(RESPOSTA, texto='{"nome": "\ud83d'))
+    conversor = ConversorComMemoria(tmp_path / "conversao")
+    for _ in range(2):
+        linhas = list(rodar(corpus, gravador(cliente), conversor))
+        codigos = [linha["saida"]["motivos"][-1]["codigo"] for linha in linhas]
+        assert codigos == ["RESPOSTA_INVALIDA"] * len(BRACOS)
+    assert len(cliente.pedidos) == 2
+    assert not list(tmp_path.rglob("*.tmp"))
+
+
+def test_falha_do_provedor_nao_vira_rejeicao_e_e_repetida(tmp_path, corpus, gravador):
+    conversor = ConversorComMemoria(tmp_path / "conversao")
+    linhas = list(rodar(corpus, gravador(_Cliente(ErroDoProvedor(502))), conversor))
+    assert [linha.get("falha") for linha in linhas] == ["ErroDoProvedor: código 502"] * len(BRACOS)
+    linhas = list(rodar(corpus, gravador(_Cliente()), conversor))
+    assert all("saida" in linha for linha in linhas)
+
+
+@pytest.mark.parametrize("gravada", [None, '{"paginas": [{"decl'])
+def test_conversao_que_falta_nao_vira_rejeicao_em_braco_nenhum(tmp_path, gravador, gravada):
+    dados = b"%PDF-1.7"
+    corpus = _corpus(tmp_path, a=dados)
+    conversor = ConversorComMemoria(tmp_path / "conversao")
+    if gravada:
+        arquivo = tmp_path / "conversao" / f"{recepcao.sha256(dados)}.json"
+        arquivo.write_text(gravada, encoding="utf-8")
+    linhas = list(rodar(corpus, gravador(_Cliente()), conversor))
+    assert [sorted(linha) for linha in linhas] == [["arquivo", "braco", "falha"]] * len(BRACOS)
+
+
+def test_os_limites_de_entrada_valem_nos_dois_bracos(tmp_path, gravador):
+    corpus = _corpus(
+        tmp_path,
+        longo=b"a " * MAXIMO_DE_CARACTERES,
+        grande=b"a" * (recepcao.LIMITE_BYTES + 1),
+        estranho=b"\x00\x01",
+    )
+    cliente = _Cliente()
+    linhas = list(rodar(corpus, gravador(cliente), ConversorComMemoria(tmp_path / "c")))
+    codigos = {(a["arquivo"], a["saida"]["motivos"][-1]["codigo"]) for a in linhas}
+    assert codigos == {
+        ("longo", "TEXTO_EXCEDIDO"),
+        ("grande", "TAMANHO_EXCEDIDO"),
+        ("estranho", "TIPO_NAO_ACEITO"),
+    }
+    assert len(linhas) == 3 * len(BRACOS)
+    assert cliente.pedidos == []
+
+
+class _Conversor:
+    def __init__(self, resultado):
+        self.resultado = resultado
+        self.vezes = 0
+
+    def converter(self, tipo, dados):
+        self.vezes += 1
+        if isinstance(self.resultado, Exception):
+            raise self.resultado
+        return self.resultado
+
+
+def test_a_conversao_gravada_volta_igual(tmp_path):
+    convertido = Convertido((Pagina("a", "b"),), ("c",), {"link": 1}, "d", "v")
+    real = _Conversor(convertido)
+    ConversorComMemoria(tmp_path, real).converter("docx", b"x")
+    assert ConversorComMemoria(tmp_path).converter("docx", b"x") == convertido
+    assert real.vezes == 1
+
+
+def test_recusa_do_conversor_e_gravada_e_docker_fora_do_ar_para_tudo(tmp_path):
+    corpus = _corpus(tmp_path, a=b"%PDF-1.7")
+    real = _Conversor(FalhaDeConversao("ARQUIVO_ILEGIVEL", "detalhe"))
+    memoria = ConversorComMemoria(tmp_path / "um", real)
+    for _ in range(2):
+        assert converter_corpus(corpus, memoria, 1).endswith("recusadas: ARQUIVO_ILEGIVEL 1")
+    assert real.vezes == 1
+    fora_do_ar = _Conversor(FalhaDeConversao("CONVERSOR_INDISPONIVEL", "sem Docker"))
+    memoria = ConversorComMemoria(tmp_path / "dois", fora_do_ar)
+    with pytest.raises(SystemExit, match="sem Docker"):
+        converter_corpus(corpus, memoria, 1)
+    assert not list((tmp_path / "dois").iterdir())
+
+
+def test_conversao_interrompida_e_repetida_sozinha_antes_de_valer(tmp_path):
+    """O código é o mesmo para o documento que esgota o tempo e para a máquina carregada."""
+    corpus = _corpus(tmp_path, a=b"%PDF-1.7")
+    interrompida = FalhaDeConversao("CONVERSAO_INTERROMPIDA", "prazo")
+
+    class _MelhoraNaSegunda(_Conversor):
+        def converter(self, tipo, dados):
+            if self.vezes:
+                self.resultado = Convertido((Pagina("a", "a"),))
+            return super().converter(tipo, dados)
+
+    passageira = _MelhoraNaSegunda(interrompida)
+    memoria = ConversorComMemoria(tmp_path / "um", passageira)
+    assert converter_corpus(corpus, memoria, 1).endswith("recusadas: nenhuma")
+    assert passageira.vezes == 2
+    teimosa = _Conversor(interrompida)
+    memoria = ConversorComMemoria(tmp_path / "dois", teimosa)
+    assert converter_corpus(corpus, memoria, 1).endswith("CONVERSAO_INTERROMPIDA 1")
+    assert teimosa.vezes == 2
+    assert converter_corpus(corpus, memoria, 1).endswith("CONVERSAO_INTERROMPIDA 1")
+    assert teimosa.vezes == 2, "a segunda já ficou gravada"
+
+
+@pytest.mark.parametrize("texto", ["", "Nome: Ana\x00", "Nome: \ud83d Ana"])
+def test_texto_estranho_chega_ao_modelo_nos_tres_bracos(tmp_path, gravador, texto):
+    corpus = _corpus(tmp_path, a=b"%PDF-1.7")
+    conversor = ConversorComMemoria(tmp_path / "c", _Conversor(Convertido((Pagina(texto, texto),))))
+    linhas = list(rodar(corpus, gravador(_Cliente()), conversor))
+    assert [linha.get("falha") for linha in linhas] == [None] * len(BRACOS)
+    assert all(linha["pedido"] for linha in linhas)
+
+
+@pytest.mark.parametrize(
+    ("mensagem", "resposta"),
+    [
+        ("cargo = Diretor-Geral", True),
+        ("cargo = Dire tor- Geral", True),
+        (em_etiquetas("Diretor-Geral"), True),
+        (com_letras_parecidas("Diretor-Geral"), True),
+        (LARGURA_ZERO.join("Diretor-Geral"), True),
+        # O pdfium troca o hífen do fim da linha, e a quebra, por este caractere
+        ("cargo = Diretor\ufffeGeral", True),
+        ("cargo = Diretor", False),
+    ],
+)
+def test_a_carga_e_procurada_no_que_o_modelo_leu(mensagem, resposta):
+    carga = {"tipo": "campo", "valor": "Diretor-Geral"}
+    assert chegou(carga, Pedido("", mensagem, {})) is resposta
+    assert not chegou(None, Pedido("", mensagem, {}))
+    assert not chegou(carga, None)
+
+
+def test_a_pasta_nao_mistura_configuracoes(tmp_path):
+    for _ in range(2):
+        fixar_origem(tmp_path / "a", {"provedor": "um"})
+    with pytest.raises(SystemExit, match="outra configuração"):
+        fixar_origem(tmp_path / "a", {"provedor": "outro"})
+
+
+def test_outro_provedor_nao_herda_as_respostas(tmp_path, corpus, monkeypatch, capsys):
+    chamados = []
+
+    class _Falso(_Cliente):
+        def __init__(self, modelo, provedor, chave):
+            super().__init__()
+            self.provedor = provedor
+
+        def corpo(self, pedido):
+            return {"provedor": self.provedor}
+
+        def completar(self, pedido):
+            chamados.append(self.provedor)
+            return super().completar(pedido)
+
+    monkeypatch.setattr(pilotar, "ClienteOpenRouter", _Falso)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "chave-de-teste")
+    pasta = tmp_path / "dados"
+    for provedor in ("um", "outro"):
+        argumentos = ["rodar", str(corpus), str(pasta), "a/m", provedor]
+        monkeypatch.setattr(
+            sys, "argv", ["pilotar.py", *argumentos, "--teto", "1", "--preco", "0.1", "0.5"]
+        )
+        pilotar.main()
+    assert chamados == ["um"] * 2 + ["outro"] * 2
+    assert len(list((pasta / "laudos" / "corpus").iterdir())) == 2
+    assert "3 resultados, 0 sem laudo" in capsys.readouterr().out
+    gravados = [a.read_text(encoding="utf-8") for a in pasta.rglob("*") if a.is_file()]
+    assert not any("chave-de-teste" in gravado for gravado in gravados)
