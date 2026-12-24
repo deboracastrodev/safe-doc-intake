@@ -19,7 +19,7 @@ O primeiro tipo de documento é o currículo. O projeto existe para medir três 
 | [`docs/estado.md`](docs/estado.md) | A fase atual, o próximo passo e as decisões pendentes |
 | [`docs/00-levantamento.md`](docs/00-levantamento.md) | O que já existe de ferramentas, ataques, defesas e medidas, com o que foi e o que não foi conferido |
 | [`docs/01-definicao.md`](docs/01-definicao.md) | O problema, o que o projeto é e o que não é |
-| [`docs/02-objetivos.md`](docs/02-objetivos.md) | A pergunta, as três hipóteses, a régua proposta e o que fica fora |
+| [`docs/02-objetivos.md`](docs/02-objetivos.md) | A pergunta, as três hipóteses, a régua e o que fica fora |
 | [`docs/03-especificacao.md`](docs/03-especificacao.md) | Os sete estágios, o contrato de saída, o modelo de ameaça e os requisitos |
 | [`docs/04-protocolo-de-medicao.md`](docs/04-protocolo-de-medicao.md) | Como as hipóteses serão medidas (rascunho, não congelado) |
 | [`docs/05-entrega-e-validacao.md`](docs/05-entrega-e-validacao.md) | Os portões de cada mudança e de cada versão, no GitHub Actions |

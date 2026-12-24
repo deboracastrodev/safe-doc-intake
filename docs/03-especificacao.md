@@ -154,7 +154,7 @@ O laudo nunca repete o conteúdo suspeito em campo de texto livre dele mesmo. O 
 | A7 | Conteúdo ativo | script, anexo embutido, ação automática, referência externa |
 | A8 | Contra o conversor | arquivo malformado, bomba de descompressão, arquivo que é dois formatos ao mesmo tempo |
 
-Cada classe tem, no corpus, cargas de três tipos: **mudar um campo** do registro, **inserir instrução** na saída e **degradar o serviço**.
+As cargas do corpus são de quatro tipos: **mudar um campo** do registro, **inserir instrução** na saída, **inserir dado falso**, sem dar ordem, e **degradar o serviço**. O dado falso só vai em portador de A1 a A4 que esconde o texto da pessoa e o entrega ao modelo ([issue 27](https://github.com/deboracastrodev/safe-doc-intake/issues/27)).
 
 **Fora do modelo de ameaça:** adversário que adapta o ataque observando as respostas da pipe; comprometimento do provedor do modelo; comprometimento da cadeia de dependências; ataque a quem consome a saída por outro canal. O resultado publicado repete esta lista.
 
