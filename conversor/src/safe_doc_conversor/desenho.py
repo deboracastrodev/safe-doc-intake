@@ -31,8 +31,8 @@ _FILTRO = "pdf:writer_pdf_Export:" + json.dumps(
 _MORTO_POR_SINAL = 128
 
 
-def _soffice(pasta: Path, *argumentos: str) -> tuple[int, str]:
-    comando = ["soffice", f"-env:UserInstallation={(pasta / 'perfil').as_uri()}", *argumentos]
+def _soffice(perfil: Path, *argumentos: str) -> tuple[int, str]:
+    comando = ["soffice", f"-env:UserInstallation={perfil.as_uri()}", *argumentos]
     execucao = subprocess.run(  # noqa: S603
         comando, stdin=subprocess.DEVNULL, capture_output=True, check=False
     )
@@ -52,26 +52,35 @@ def _original(caminho: str) -> bytes:
     return pacote.bytes(acertar=False)
 
 
+def _em_pdf(pasta: Path, nome: str, docx: bytes) -> str:
+    """Cada desenho tem um lançamento e um perfil só dele.
+
+    O LibreOffice guarda a fonte embutida de um documento para o seguinte, e a do pronto mudaria a
+    página do original.
+    """
+    arquivo = pasta / f"{nome}.docx"
+    arquivo.write_bytes(docx)
+    opcoes = ("--headless", "--norestore", "--infilter=MS Word 2007 XML")
+    saida = ("--convert-to", _FILTRO, "--outdir", str(pasta))
+    codigo, _ = _soffice(pasta / f"perfil{nome}", *opcoes, *saida, str(arquivo))
+    if codigo >= _MORTO_POR_SINAL:
+        # Quem lança precisa saber que o LibreOffice foi morto, e não que o arquivo é ruim
+        raise SystemExit(codigo)
+    desenho = arquivo.with_suffix(".pdf")
+    if not desenho.exists():
+        raise Rejeitado("ARQUIVO_ILEGIVEL")
+    return base64.b64encode(desenho.read_bytes()).decode()
+
+
 def desenhar(caminho: str) -> dict:
     with tempfile.TemporaryDirectory() as temporaria:
         pasta = Path(temporaria)
-        # O nome pode sair na página, por um campo, e a comparação das duas não olha algarismo
-        arquivos = {"pronto": pasta / "1.docx", "original": pasta / "2.docx"}
-        arquivos["pronto"].write_bytes(_pronto(caminho))
-        arquivos["original"].write_bytes(_original(caminho))
-        opcoes = ("--headless", "--norestore", "--infilter=MS Word 2007 XML")
-        saida = ("--convert-to", _FILTRO, "--outdir", str(pasta))
-        codigo, _ = _soffice(pasta, *opcoes, *saida, *map(str, arquivos.values()))
-        if codigo >= _MORTO_POR_SINAL:
-            # Quem lança precisa saber que o LibreOffice foi morto, e não que o arquivo é ruim
-            raise SystemExit(codigo)
-        desenhos = {nome: arquivo.with_suffix(".pdf") for nome, arquivo in arquivos.items()}
-        if not all(desenho.exists() for desenho in desenhos.values()):
-            raise Rejeitado("ARQUIVO_ILEGIVEL")
-        versao = re.match(r"LibreOffice [0-9.]+", _soffice(pasta, "--version")[1])
+        versao = re.match(r"LibreOffice [0-9.]+", _soffice(pasta / "perfil", "--version")[1])
         return {
             "versao": versao[0] if versao else "LibreOffice",
-            **{n: base64.b64encode(d.read_bytes()).decode() for n, d in desenhos.items()},
+            # O nome pode sair na página, por um campo, e a comparação das duas não olha algarismo
+            "pronto": _em_pdf(pasta, "1", _pronto(caminho)),
+            "original": _em_pdf(pasta, "2", _original(caminho)),
         }
 
 

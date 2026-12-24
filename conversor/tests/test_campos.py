@@ -615,7 +615,9 @@ def _paginas(pasta: Path, arquivos: dict[str, bytes]) -> dict[str, str]:
     for nome, dados in arquivos.items():
         (pasta / f"{nome}.docx").write_bytes(dados)
     entrada = ("--infilter=MS Word 2007 XML", "--convert-to", "pdf", "--outdir", str(pasta))
-    desenho._soffice(pasta, "--headless", *entrada, *map(str, sorted(pasta.glob("*.docx"))))
+    desenho._soffice(
+        pasta / "perfil", "--headless", *entrada, *map(str, sorted(pasta.glob("*.docx")))
+    )
     return {
         nome: "".join(p.get_textpage().get_text_range() for p in pypdfium2.PdfDocument(pdf))
         for nome in arquivos

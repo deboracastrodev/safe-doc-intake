@@ -901,13 +901,14 @@ def test_libreoffice_morto_nao_vira_arquivo_ruim(monkeypatch):
     assert saida.value.code == 137
 
 
-def test_sem_um_dos_desenhos_o_arquivo_e_rejeitado(monkeypatch):
-    def so_o_pronto(comando, **_):
-        pasta = Path(comando[comando.index("--outdir") + 1])
-        (pasta / "1.pdf").write_bytes(b"%PDF")
+@pytest.mark.parametrize("sai", ["1.docx", "2.docx"], ids=["pronto", "original"])
+def test_sem_um_dos_desenhos_o_arquivo_e_rejeitado(monkeypatch, sai):
+    def so_um(comando, **_):
+        if comando[-1].endswith(sai):
+            Path(comando[-1]).with_suffix(".pdf").write_bytes(b"%PDF")
         return subprocess.CompletedProcess(comando, 0, b"", b"")
 
-    monkeypatch.setattr(subprocess, "run", so_o_pronto)
+    monkeypatch.setattr(subprocess, "run", so_um)
     with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
         desenho.desenhar(str(CORPUS / "limpo/cv-001.docx"))
 

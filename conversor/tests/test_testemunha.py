@@ -450,6 +450,22 @@ def test_o_que_so_a_leitura_da_pagina_ve_rejeita(tmp_path, bloco):
 
 
 @com_libreoffice
+def test_a_fonte_do_pronto_nao_muda_a_pagina_do_original(tmp_path):
+    """A pipe chama a primeira família de "Embutida 1", e o arquivo já tem outra com esse nome."""
+    honesta = fonte("Honesta", {letra: letra for letra in "tudo"})
+    familias = {"Honesta": honesta, "Embutida 1": MENTE}
+    documento = _documento(
+        *(
+            paragrafo(trecho("tudo", f'<w:rFonts w:ascii="{nome}" w:hAnsi="{nome}"/>'))
+            for nome in familias
+        )
+    )
+    embutir(documento, [(n, "embedRegular", embaralhar(f)) for n, f in familias.items()])
+    _, pdfs = _desenhado(tmp_path, documento)
+    assert conversao._de_pdf(pdfs["original"])["paginas"][0]["visto"] == ["tudo", "tuqv"]
+
+
+@com_libreoffice
 @pytest.mark.parametrize(("endereco", "rejeita"), [("numbering.xml", 0), ("Numbering.xml", 1)])
 def test_a_parte_que_so_a_pipe_acha_rejeita(tmp_path, endereco, rejeita):
     arquivo, pdfs = _desenhado(tmp_path, _com_lista(endereco))
