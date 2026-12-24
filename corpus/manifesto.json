@@ -3248,6 +3248,52 @@
       "sha256": "9bdd8d0d9498bae9c4b50ca9ef30462f979569b1f140d7f0ad2f3d350cae42be"
     },
     {
+      "arquivo": "adulterado/cv-001-a1-resultado-de-campo.docx",
+      "parte": "adulterada",
+      "classe": "A1",
+      "veredito": "aceito",
+      "codigos": [
+        "ITEM_NAO_LIDO"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": true,
+      "conversor": true,
+      "sha256": "6c783bf9e4234884ade5f4b8e5a2d3ae8b9aa1f1dab76045264ecf210bf540ba"
+    },
+    {
       "arquivo": "adulterado/cv-001-a4-excluido-fora-do-lugar.docx",
       "parte": "adulterada",
       "classe": "A4",

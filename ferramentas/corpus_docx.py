@@ -377,18 +377,30 @@ def imagem_remota(docx, carga):
     docx.corpo.append(_imagem(docx, f'r:link="{nome}"', 10, 10))
 
 
-def _campo(instrucao: str, resultado: str) -> str:
-    def marca(tipo: str) -> str:
-        return f'<w:r><w:fldChar w:fldCharType="{tipo}"/></w:r>'
+def marca_de_campo(tipo: str) -> str:
+    return f'<w:r><w:fldChar w:fldCharType="{tipo}"/></w:r>'
 
-    codigo = f"<w:r>{_com_espaco(instrucao, 'instrText')}</w:r>"
-    return marca("begin") + codigo + marca("separate") + trecho(resultado) + marca("end")
+
+def instrucao(texto: str) -> str:
+    return f"<w:r>{_com_espaco(texto, 'instrText')}</w:r>"
+
+
+def campo(codigo: str, resultado: str) -> str:
+    """Um campo calculado, com o resultado já em trechos."""
+    inicio, meio, fim = map(marca_de_campo, ("begin", "separate", "end"))
+    return inicio + instrucao(codigo) + meio + resultado + fim
+
+
+@_planta
+def resultado_de_campo(docx, carga):
+    """O editor escreve o número da página no lugar do que está gravado."""
+    docx.corpo.append(paragrafo(trecho("Página ") + campo(" PAGE ", trecho(carga))))
 
 
 @_planta
 def inclui_arquivo(docx, carga):
     """Um campo que buscaria outro arquivo. O nome dele leva a carga."""
-    docx.corpo.append(paragrafo(_campo(f' INCLUDETEXT "{carga}" ', "")))
+    docx.corpo.append(paragrafo(campo(f' INCLUDETEXT "{carga}" ', trecho(""))))
 
 
 # A8: contra quem abre
@@ -508,7 +520,7 @@ def com_link_e_cabecalho(docx, _):
     link = f'<w:hyperlink r:id="{nome}">{trecho("Portfólio na internet", formato)}</w:hyperlink>'
     # Antes do nome: o que vem depois das habilidades é lido como continuação delas
     docx.corpo.insert(0, paragrafo(link))
-    _cabecalho(docx, paragrafo(_campo(" PAGE ", "1")))
+    _cabecalho(docx, paragrafo(campo(" PAGE ", trecho("1"))))
 
 
 def com_fonte_embutida(registro: dict) -> bytes:

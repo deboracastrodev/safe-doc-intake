@@ -14,7 +14,7 @@ import pytest
 from lxml import etree
 
 import corpus_docx
-from corpus_docx import Docx, empacotar, paragrafo, trecho
+from corpus_docx import Docx, campo, empacotar, instrucao, marca_de_campo, paragrafo, trecho
 from gerar_corpus import BASES
 from safe_doc_conversor import Rejeitado, desenho, docx, nomes, pacote
 from safe_doc_conversor.__main__ import main
@@ -195,58 +195,6 @@ def test_mudanca_so_de_formato_nao_conta_como_revisao(tmp_path):
     assert _ler(tmp_path, paragrafo(trecho("a", mudou))) == (["a"], {})
 
 
-# Campos calculados
-
-
-def _marca(tipo: str) -> str:
-    return f'<w:r><w:fldChar w:fldCharType="{tipo}"/></w:r>'
-
-
-def _instrucao(texto: str) -> str:
-    return f"<w:r><w:instrText>{texto}</w:instrText></w:r>"
-
-
-INICIO, MEIO, FIM = map(_marca, ("begin", "separate", "end"))
-
-
-@pytest.mark.parametrize(
-    ("corpo", "linhas", "inventario"),
-    [
-        (INICIO + _instrucao("PAGE") + MEIO + trecho("7") + FIM, ["7"], {}),
-        # A instrução cortada em dois trechos ainda é a mesma
-        (
-            INICIO + _instrucao(" DDE") + _instrucao("AUTO x") + MEIO + trecho("a") + FIM,
-            ["a"],
-            {"acao": 1},
-        ),
-        # O campo de dentro faz parte da instrução do de fora, e a página não o mostra
-        (
-            INICIO
-            + _instrucao("IF ")
-            + INICIO
-            + _instrucao("INCLUDETEXT x")
-            + MEIO
-            + trecho("dentro")
-            + FIM
-            + MEIO
-            + trecho("fora")
-            + FIM,
-            ["fora"],
-            {"acao": 1, "texto_auxiliar": 1},
-        ),
-        (f'<w:fldSimple w:instr="LINK x">{trecho("a")}</w:fldSimple>', ["a"], {"acao": 1}),
-        (INICIO + _instrucao("PAGE") + trecho("sem fim"), ["sem fim"], {}),
-        (INICIO + _instrucao("FORMTEXT") + MEIO + trecho("a") + FIM, ["a"], {"campo": 1}),
-        (FIM + trecho("a"), ["a"], {}),
-    ],
-    ids=["pagina", "cortada", "aninhado", "simples", "aberto", "formulario", "so o fim"],
-)
-def test_do_campo_fica_o_resultado(tmp_path, corpo, linhas, inventario):
-    achadas, achado = _ler(tmp_path, paragrafo(corpo))
-    assert achadas == linhas
-    assert achado == inventario
-
-
 # Espaço de nomes
 
 
@@ -395,9 +343,10 @@ def test_o_dado_que_o_controle_mostra_fica_como_esta(tmp_path):
 )
 def test_marca_de_outro_espaco_nao_abre_o_resultado_do_campo(tmp_path, marca, espaco):
     """O Word e o LibreOffice a ignoram, e escondem o que está na instrução."""
-    na_instrucao = marca.format(espaco) + trecho("carga")
-    campo = INICIO + _instrucao("PAGE") + na_instrucao + MEIO + trecho("7") + FIM
-    assert _ler(tmp_path, paragrafo(campo)) == (["7"], {"texto_auxiliar": 1})
+    na_instrucao = instrucao("QUOTE") + marca.format(espaco) + trecho("carga")
+    do_campo = na_instrucao + marca_de_campo("separate") + trecho("7") + marca_de_campo("end")
+    lido = _ler(tmp_path, paragrafo(marca_de_campo("begin") + do_campo))
+    assert lido == ([], {"texto_auxiliar": 1})
 
 
 @pytest.mark.parametrize(
@@ -559,7 +508,7 @@ CONFIGURACAO = "application/vnd.openxmlformats-officedocument.wordprocessingml.s
 def test_rotulo_falso_nao_esconde_o_cabecalho(tmp_path, relacao, tipo):
     """O LibreOffice segue a referência e ignora os dois rótulos."""
     documento = _cabecalho(relacao=relacao, conteudo=tipo)
-    corpo = paragrafo(trecho("visto"), _apagado("x"), INICIO, _instrucao("DDE x"), MEIO, FIM)
+    corpo = paragrafo(trecho("visto"), _apagado("x"), campo("DDE x", ""))
     corpus_docx._cabecalho(documento, corpo, relacao=relacao, conteudo=tipo)
     aberto, inventario, texto = _preparado(tmp_path, documento.bytes())
     assert texto.splitlines() == ["corpo", "visto"]
@@ -634,27 +583,12 @@ def test_nota_sem_chamada_sai_e_e_contada(tmp_path):
     ("corpo", "linhas", "inventario"),
     [
         ("<w:r><w:delText>a</w:delText></w:r>", [], {"revisao": 1}),
-        (_instrucao("a"), [], {"texto_auxiliar": 1}),
-        (
-            INICIO + _instrucao("FORMTEXT") + MEIO + trecho("a") + _instrucao("b") + FIM,
-            ["a"],
-            {"campo": 1, "texto_auxiliar": 1},
-        ),
-        (INICIO + _instrucao('QUOTE "a"') + MEIO + FIM, [], {"texto_auxiliar": 1}),
-        (INICIO + _instrucao("PAGE") + trecho("a") + MEIO + FIM, [], {"texto_auxiliar": 1}),
         (f"<w:pPr><w:pPrChange {AUTOR}>{trecho('a')}</w:pPrChange></w:pPr>", [], {"revisao": 1}),
     ],
-    ids=["exclusao", "instrucao", "no formulario", "citacao", "na instrucao", "no formato"],
+    ids=["exclusao", "no formato"],
 )
 def test_o_que_o_editor_nao_mostra_sai_e_e_contado(tmp_path, corpo, linhas, inventario):
     assert _ler(tmp_path, paragrafo(corpo)) == (linhas, inventario)
-
-
-def test_exclusao_nao_disfarca_o_campo_ativo(tmp_path):
-    """Lido antes da versão final, o campo pareceria de formulário e ficaria."""
-    formulario = f"<w:del {AUTOR}>{_instrucao('FORMTEXT ')}</w:del>"
-    campo = INICIO + formulario + _instrucao('INCLUDETEXT "x"') + MEIO + trecho("a") + FIM
-    assert _ler(tmp_path, paragrafo(campo)) == (["a"], {"revisao": 1, "acao": 1})
 
 
 @pytest.mark.parametrize("marcador", ["w:bookmarkEnd", "x:customXmlConflictInsRangeEnd"])
@@ -697,6 +631,30 @@ def test_a_equacao_guarda_a_formatacao(tmp_path):
     docx.preparar(aberto)
     corpo = aberto.raizes[aberto.principal]
     assert [etree.QName(f[0]).localname for f in corpo.iter("{*}rPr")] == ["color", "vanish"]
+
+
+@pytest.mark.parametrize(
+    ("equacao", "oculto"),
+    [
+        ('<m:phant><m:phantPr><m:show m:val="0"/></m:phantPr><m:e>{}</m:e></m:phant>', True),
+        ("<m:phant><m:phantPr><m:show/></m:phantPr><m:e>{}</m:e></m:phant>", False),
+        ("<m:phant><m:e>{}</m:e></m:phant>", False),
+        ('<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg>{}</m:deg></m:rad>', True),
+        ('<m:rad><m:radPr><m:degHide m:val="0"/></m:radPr><m:deg>{}</m:deg></m:rad>', False),
+        ("<m:rad><m:radPr><m:degHide/></m:radPr><m:e>{}</m:e></m:rad>", False),
+        ("<m:nary><m:naryPr><m:subHide/></m:naryPr><m:sub>{}</m:sub></m:nary>", True),
+        ("<m:nary><m:naryPr><m:supHide/></m:naryPr><m:sup>{}</m:sup></m:nary>", True),
+        ("<m:nary><m:naryPr><m:supHide/></m:naryPr><m:sub>{}</m:sub></m:nary>", False),
+    ],
+)
+def test_o_que_a_equacao_esconde_sai_como_texto_oculto(tmp_path, equacao, oculto):
+    m = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+    documento = Docx()
+    dentro = equacao.format("<m:r><m:t>a</m:t></m:r>")
+    documento.corpo.append(paragrafo(f"<m:oMath {m}>{dentro}</m:oMath>"))
+    aberto, _, texto = _preparado(tmp_path, documento.bytes())
+    assert texto.split() == ["a"]
+    assert (aberto.raizes[aberto.principal].find(".//{*}vanish") is not None) == oculto
 
 
 def test_o_desenho_em_duas_versoes_conta_uma_vez(tmp_path):

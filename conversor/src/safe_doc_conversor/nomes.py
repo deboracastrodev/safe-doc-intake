@@ -54,6 +54,8 @@ _CAIXAS = {
 }
 """Fora do texto e da equação, só aqui dentro o formato aceita um elemento do texto."""
 
+COM_ESPACOS = "{http://www.w3.org/XML/1998/namespace}space"
+
 _SO_LETRAS = {"t", "delText", "instrText", "delInstrText"}
 
 
@@ -91,6 +93,10 @@ def atributo(no: etree._Element, nome: str, ausente: str = "") -> str:
     return no.get(_chave_em(no, nome, _TEXTO), ausente)
 
 
+def atributo_da_equacao(no: etree._Element, nome: str) -> str:
+    return no.get(_chave_em(no, nome, _EQUACAO), "")
+
+
 def nome_da_ligacao(no: etree._Element) -> str:
     """O atributo que diz a relação, com o espaço que a parte usa."""
     return _chave_em(no, "id", _LIGACAO)
@@ -104,6 +110,13 @@ def ligacao(no: etree._Element) -> str:
 def escrito(no: etree._Element) -> str:
     """O texto do próprio elemento, sem o dos que estão nele. No SmartArt, um ``t`` tem outro."""
     return (no.text or "") + "".join(f.tail or "" for f in no)
+
+
+def escrito_com_espacos(no: etree._Element) -> str:
+    """Sem ``xml:space="preserve"``, os espaços das pontas não contam: "PA" e " GE" são "PAGE"."""
+    quem_diz = (p.get(COM_ESPACOS) for p in (no, *no.iterancestors()))
+    guarda = next((valor for valor in quem_diz if valor is not None), "")
+    return escrito(no) if guarda == "preserve" else escrito(no).strip(" \t\r\n")
 
 
 def _e_texto(no: etree._Element) -> bool:

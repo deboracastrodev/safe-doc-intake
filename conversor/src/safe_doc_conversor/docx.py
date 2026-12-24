@@ -19,7 +19,8 @@ from urllib.parse import unquote
 from lxml import etree
 
 from . import fontes
-from .marcas import filho, ligado, limpar, remover, somar
+from .arvore import filho, ligado, remover, somar
+from .marcas import limpar
 from .nomes import atributo, do_texto, escrito, ligacao, nome_local, tirar_estranhos
 from .pacote import Pacote, Relacao
 

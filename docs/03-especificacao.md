@@ -61,7 +61,17 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 1. O desenhista confere o tamanho descompactado, regrava o pacote na versão final e sem o que é ativo, e devolve só um PDF.
 2. O conversor recebe o DOCX original e o PDF. Lê o texto e o inventário direto do XML, e lê a página no PDF. O texto declarado não passa pelo LibreOffice: se ele for tomado, não consegue falsificar as duas visões.
 
-**Com revisão pendente, vale a versão final:** o excluído sai, o inserido fica, e o laudo avisa com `REVISAO_PENDENTE`, como ressalva, porque quem abre o arquivo pode ver outra coisa. O texto excluído não entra na comparação das visões. Dos campos calculados (número de página, sumário, vínculo com outro arquivo) fica o último resultado gravado, e a instrução é descartada. Pacote ZIP que não é DOCX é rejeitado.
+**Com revisão pendente, vale a versão final:** o excluído sai, o inserido fica, e o laudo avisa com `REVISAO_PENDENTE`, como ressalva, porque quem abre o arquivo pode ver outra coisa. O texto excluído não entra na comparação das visões. Pacote ZIP que não é DOCX é rejeitado.
+
+**Do campo calculado só fica o que a página mostra.** O arquivo grava a instrução de cada campo e o último resultado. O editor refaz alguns ao abrir: quem vê o número da página não vê o texto gravado no lugar dele, e o modelo o leria. O destino depende do campo:
+
+| Campo | Destino do resultado gravado |
+|---|---|
+| O editor mostra o gravado: sumário, link, mala direta, vínculo com outro arquivo | fica no texto; a instrução sai |
+| O editor refaz o valor, ou o campo não tem valor: número de página, data, referência, condição | sai do texto e da página; se tem mais que um número, conta como texto auxiliar |
+| O valor vem do próprio arquivo: título, propriedade, sequência, conta | o campo vai inteiro ao desenho, e a comparação das visões confere |
+
+Nenhum campo que busca arquivo ou chama programa chega ao desenho. Marca de campo fora do lugar que o formato prevê, ou campo que não fecha onde abriu, rejeita o arquivo: cada programa a lê de um jeito, e a pipe não saberia o que a pessoa vê.
 
 **O papel de cada parte do pacote sai do conteúdo e de quem a usa,** e não do tipo que o arquivo declara nem do nome da relação. O LibreOffice ignora os dois rótulos, e um rótulo falso esconderia a parte do laudo. O que não é XML, imagem nem fonte embutida sai como anexo.
 
