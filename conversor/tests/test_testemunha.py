@@ -610,8 +610,10 @@ def test_o_que_a_pipe_faz_aparecer_rejeita(tmp_path, bloco):
 @com_libreoffice
 @pytest.mark.parametrize("bloco", _casos(HONESTOS))
 def test_o_que_a_pipe_muda_num_documento_comum_e_aceito(tmp_path, bloco):
+    """Só o que a revisão excluiu sai da página."""
     arquivo, pdfs = _desenhado(tmp_path, _documento(paragrafo(trecho("antes")), bloco))
-    assert conversao.converter("docx", str(arquivo), *pdfs.values())["inventario"]["retirado"] == 0
+    inventario = conversao.converter("docx", str(arquivo), *pdfs.values())["inventario"]
+    assert bool(inventario["retirado"]) == ("<w:del " in bloco)
 
 
 def _entre(tirado: str) -> str:
