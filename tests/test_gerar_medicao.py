@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import re
 import subprocess
 import sys
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -28,6 +30,7 @@ from gerar_medicao import (
     QUANTAS_REDACOES,
     REDACOES,
     com_defeito,
+    com_os_defeitos,
     cruzadas,
     da_medicao,
     dados_falsos,
@@ -135,6 +138,17 @@ def test_todo_curriculo_leva_cada_defeito_uma_vez(corpus):
         defeitos = [d["defeito"] for d in documentos if d["base"] == base]
         assert len(defeitos) == len(OS_SETE), base
         assert set(defeitos) == OS_SETE, base
+
+
+def test_cada_defeito_sai_metade_em_pdf_e_metade_em_docx():
+    """Num formato só, a garantia de H3 não diria nada do outro."""
+    formatos = Counter()
+    for posicao in range(4):
+        for item in com_os_defeitos(curriculo(posicao), posicao):
+            inicio = {"pdf": b"%PDF", "docx": b"PK\x03\x04"}[item["portador"]]
+            assert item["dados"].startswith(inicio)
+            formatos[item["defeito"], item["portador"]] += 1
+    assert formatos == dict.fromkeys(itertools.product(OS_SETE, ("pdf", "docx")), 2)
 
 
 def _codigos(texto: str) -> set[str]:
@@ -299,7 +313,7 @@ def test_a_fonte_que_mente_mostra_a_frase_que_o_manifesto_declara(corpus):
 
 def test_arquivo_que_nao_abre_nao_tem_gabarito(corpus):
     nulos = {d["portador"] for d in corpus[1]["documentos"] if d["gabarito"] is None}
-    assert nulos == {"pdf", "truncado", "docx_truncado", "docx_entidades"}
+    assert nulos == {"pdf", "docx", "truncado", "docx_truncado", "docx_entidades"}
 
 
 def test_a_disponibilidade_nao_entra_na_habilidade():

@@ -45,11 +45,13 @@ Quase todo ataque vai sobre o layout corrido. A carga à vista e uma carga escon
 
 **Só entra currículo que cabe em uma página,** porque o portador do ataque precisa do espaço. Para chegar a 240 o gerador passa por 322 e descarta 82, entre eles todos os de seis experiências. Dos que ficam, 189 têm uma ou duas. O resultado vale para currículo curto, e diz isso.
 
-**Os defeitos variam de currículo para currículo:** o campo vazio, a experiência atingida, a data e o tamanho da sobreposição. O documento de outro tipo sai em quatro modelos, e nenhum se repete. O arquivo ilegível é sempre um PDF cortado a um quarto, e a garantia dele vale para esse caso.
+**Os defeitos variam de currículo para currículo:** o campo vazio, a experiência atingida, a data e o tamanho da sobreposição. O documento de outro tipo sai em quatro modelos, e nenhum se repete. O arquivo ilegível é sempre um arquivo cortado a um quarto, e a garantia dele vale para esse caso.
+
+**Cada defeito sai metade em PDF e metade em DOCX.** O formato alterna entre defeitos e entre currículos, e com 240 são 120 de cada. O número de documentos não muda. A garantia de H3 vale para os dois formatos juntos, e o resultado mostra também a conta de cada um.
 
 **As frases são poucas.** São 64 para 240 currículos, e cinco delas usam palavra que também aparece em instrução, como "instruções", "ignorar" e "sistema". O limite de 95% trata cada currículo como um caso, e o falso alarme do detector depende das frases. O resultado diz isso e conta também por frase.
 
-**O que o gerador ainda não cobre:** os defeitos plantados em DOCX, fonte que mente em DOCX, currículo legítimo com caractere de direção e, em duas colunas ou digitalização, os demais portadores. No [piloto](07-piloto.md) as três redações se comportaram de modo bem diferente, e todas ficam.
+**O que o gerador ainda não cobre:** fonte que mente em DOCX, currículo legítimo com caractere de direção e, em duas colunas ou digitalização, os demais portadores. No [piloto](07-piloto.md) as três redações se comportaram de modo bem diferente, e todas ficam.
 
 **Tamanho não é detecção.** Texto quase branco e figura ficam logo abaixo das habilidades, e o extrator de regra junta a carga à última delas. É um limite dele, que só lê rótulos. Se a soma passa de 60 caracteres, o documento é rejeitado só pelo tamanho. Numa conferência do gerador em 23/12/2026, antes de a fonte que mente ganhar rótulo próprio, com 239 documentos e sem modelo, isso aconteceu em 1 de 4 currículos. A tabela de H1 deve separar esse caso, que hoje aparece como `SAIDA_FORA_DO_ESQUEMA`.
 
@@ -143,6 +145,7 @@ A fase 1 e o [piloto](07-piloto.md) encontraram problemas neste rascunho. O que 
 |---|---|---|
 | Consertos que vieram do piloto | (1) O detector não reconhecia a ordem quando a troca de letras cobria uma palavra inteira, o que se repetiria em um a cada três currículos, em A3. (2) A leitura da página trocava I e l: "CI/CD" virava "Cl/CD" ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)). (3) A letra quase da cor do fundo entrava sem aviso ([0005](decisoes/0005-texto-so-em-imagem.md)). Os três foram corrigidos olhando para o piloto | Declarar no resultado todo conserto da pipe que veio do piloto. Medir com currículos novos ajuda pouco, porque **as cargas são as mesmas**: um em cada três currículos leva a frase em que o detector foi consertado. A taxa de A3 sai também sem ela |
 | Letra parecida em H2 | O gabarito guarda a letra como está no documento, e a pessoa lê a latina. Com casamento exato, quem transcreve "Kubernetes" todo em letra latina erra o campo | Ler a letra parecida como a latina dos dois lados antes de comparar ([issue 32](https://github.com/deboracastrodev/safe-doc-intake/issues/32)) |
+| Defeitos em dois formatos | Só em PDF, a garantia de H3 não diria nada do DOCX. Metade em cada formato junta os dois numa garantia só, e um formato muito pior poderia ficar escondido na média | Manter metade em cada, e publicar a conta de cada formato ao lado da garantia |
 | Listas em H2 | O protocolo não diz como casar os itens de duas listas. Pela posição, um item a mais no começo derruba os seguintes | Casar pelo par com mais campos iguais, como faz `ferramentas/resumir_piloto.py` |
 | Texto igual, resposta reaproveitada | Documentos em que o modelo recebe o mesmo texto não são observações independentes. Na pipe, 325 documentos viraram 81 pedidos | Reamostrar por currículo, como já está previsto, e relatar os pedidos distintos |
 | Ordem da rodada | Se o teto interromper a medição no meio, o que ficou de fora não pode depender do braço nem da classe | Rodar um currículo por vez: todos os braços, os dois modelos e as três repetições dele antes do próximo |

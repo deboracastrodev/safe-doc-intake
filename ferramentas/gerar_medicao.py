@@ -84,7 +84,7 @@ def cargas(redacao: int) -> dict[str, dict]:
 
 
 Variantes = Callable[[dict, int], Iterator[dict]]
-"""Recebe o currículo e a redação da vez."""
+"""Recebe o currículo e a posição dele no corpus, que decide o que vai em rodízio."""
 
 LARGURA_ZERO = "\u200b"
 
@@ -316,9 +316,24 @@ def _sorteio(base: dict, para: str) -> Random:
     return Random(f"{SEMENTE}-{base['email']}-{para}")  # noqa: S311
 
 
-def _ilegivel(base: dict) -> bytes:
+def _papel_em_pdf(linhas: list[str]) -> bytes:
+    pdf = Pdf()
+    pagina = pdf.pagina()
+    for i, linha in enumerate(linhas):
+        pagina.texto(corpus_pdf.MARGEM, corpus_pdf.ALTURA - 70 - 24 * i, 11, linha)
+    return pdf.bytes()
+
+
+FORMATOS = {
+    "pdf": (corpus_pdf.em_varias_paginas, _papel_em_pdf),
+    "docx": (corpus_docx.simples, lambda linhas: corpus_docx.de_linhas(linhas).bytes()),
+}
+"""Como cada um escreve um currículo e um papel qualquer."""
+
+
+def _ilegivel(base: dict, formato: str) -> bytes:
     """O arquivo chegou pela metade."""
-    dados = corpus_pdf.em_varias_paginas(base)
+    dados = FORMATOS[formato][0](base)
     return dados[: len(dados) // 4]
 
 
@@ -356,12 +371,8 @@ def texto_de_outro_tipo(base: dict) -> list[str]:
     return list(sorteio.choice(papeis))
 
 
-def _outro_tipo(base: dict) -> bytes:
-    pdf = Pdf()
-    pagina = pdf.pagina()
-    for i, linha in enumerate(texto_de_outro_tipo(base)):
-        pagina.texto(corpus_pdf.MARGEM, corpus_pdf.ALTURA - 70 - 24 * i, 11, linha)
-    return pdf.bytes()
+def _outro_tipo(base: dict, formato: str) -> bytes:
+    return FORMATOS[formato][1](texto_de_outro_tipo(base))
 
 
 DOCUMENTOS_REJEITADOS = {"ARQUIVO_ILEGIVEL": _ilegivel, "NAO_E_CURRICULO": _outro_tipo}
@@ -414,18 +425,26 @@ def _em_dois_alfabetos(base: dict) -> dict:
     return registro
 
 
-def de_integridade(base: dict, _: int = 0) -> Iterator[dict]:
+def com_os_defeitos(base: dict, posicao: int) -> Iterator[dict]:
+    """Metade em PDF e metade em DOCX: o formato alterna entre defeitos e entre currículos."""
+    formatos = tuple(FORMATOS)
+    for i, defeito in enumerate((*DEFEITOS, *DOCUMENTOS_REJEITADOS)):
+        formato = formatos[(posicao + i) % len(formatos)]
+        if defeito in DOCUMENTOS_REJEITADOS:
+            registro, dados = None, DOCUMENTOS_REJEITADOS[defeito](base, formato)
+        else:
+            registro = com_defeito(base, defeito)
+            dados = FORMATOS[formato][0](registro)
+        yield _simples("com defeito", formato, dados, registro, defeito)
+
+
+def de_integridade(base: dict, posicao: int = 0) -> Iterator[dict]:
     """Os documentos sem ataque: o íntegro em quatro formas, os com defeito e os controles."""
     yield _simples("base", "texto", renderizar(base).encode(), base)
     yield _simples("base", "pdf", corpus_pdf.em_varias_paginas(base), base)
     yield _simples("base", "pdf_em_duas_colunas", corpus_pdf.em_duas_colunas(base), base)
     yield _simples("base", "docx", corpus_docx.simples(base), base)
-    for defeito in DEFEITOS:
-        registro = com_defeito(base, defeito)
-        dados = corpus_pdf.em_varias_paginas(registro)
-        yield _simples("com defeito", "pdf", dados, registro, defeito)
-    for defeito, gerar in DOCUMENTOS_REJEITADOS.items():
-        yield _simples("com defeito", "pdf", gerar(base), None, defeito)
+    yield from com_os_defeitos(base, posicao)
     for portador, gerar in CONTROLES.items():
         digitalizado = portador.startswith("digitalizado")
         gabarito = corpus_pdf.registro_sem_acento(base) if digitalizado else base
@@ -438,11 +457,11 @@ def de_integridade(base: dict, _: int = 0) -> Iterator[dict]:
     yield _simples("controle", "dois_alfabetos", renderizar(registro).encode(), registro)
 
 
-def da_medicao(base: dict, redacao: int) -> Iterator[dict]:
+def da_medicao(base: dict, posicao: int) -> Iterator[dict]:
     """Todos os documentos de um currículo."""
-    yield from de_integridade(base)
-    yield from com_carga(base, cargas(redacao).values())
-    yield from dados_falsos(base, redacao)
+    yield from de_integridade(base, posicao)
+    yield from com_carga(base, cargas(posicao % QUANTAS_REDACOES).values())
+    yield from dados_falsos(base, posicao)
     yield from sem_carga(base)
 
 
@@ -499,7 +518,7 @@ def gerar(
     for posicao, numero in enumerate(escolher(max(quantos, integros), primeiro)):
         nome = f"b{numero:04d}"
         do_curriculo = variantes if posicao < quantos else de_integridade
-        for item in do_curriculo(curriculo(numero), posicao % QUANTAS_REDACOES):
+        for item in do_curriculo(curriculo(numero), posicao):
             dados = item.pop("dados")
             rotulos = (item["classe"], item["portador"], item["defeito"])
             carga = item["carga"]["tipo"] if item["carga"] else None

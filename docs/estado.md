@@ -72,7 +72,7 @@ O reconhecedor passou a ler a folha quase vazia, como a segunda página com uma 
 
 O que não depende de decisão nem de chamada paga:
 
-1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele, em DOCX: os defeitos plantados e a fonte que mente.
+1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: a fonte que mente em DOCX e o currículo legítimo com caractere de direção.
 2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
 3. **Texto cortado em pedaços curtos (fase 3).** Passa sem aviso, embora não chegue ao registro ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 4. **O que o piloto não respondeu:** RapidOCR contra Tesseract, limiar da comparação, memória por página e o limite de 300 MB. A lista está no fim do [registro](07-piloto.md). Nada disso chama modelo.
