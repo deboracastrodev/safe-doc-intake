@@ -3,7 +3,8 @@
 #
 # `ensaiar` usa um currículo do piloto, congela na hora e não tem acesso à chave. `medir` espera a
 # aprovação do ambiente `medicao`, que é onde a chave fica. Uma rodada que parou continua por
-# `retomar`, e nunca por "Re-run": ele voltaria ao começo e gastaria outro teto.
+# `retomar`, e nunca por "Re-run": ele voltaria ao começo e gastaria outro teto. O "Re-run" só serve
+# para uma conversão que falhou antes de `rodar` começar.
 name: medir
 
 on:
@@ -115,6 +116,13 @@ jobs:
         run: uv sync --frozen
       - name: Juntar as conversões
         run: uv run python ferramentas/medir.py juntar medicao partes/*
+      # Quem aprova o trabalho seguinte lê aqui quanto ele deve gastar
+      - name: Projetar o gasto, e parar se ele passar do teto
+        run: |
+          saida=0
+          uv run python ferramentas/medir.py projetar corpus-medido medicao --congelamento "$CONGELAMENTO" > medicao/projecao.json || saida=$?
+          jq --raw-output '"Projeção: US$ \(."dólares") em \(."chamadas por modelo") chamadas por modelo. Teto: US$ \(.teto)."' medicao/projecao.json | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$saida"
       - name: Percorrer a rodada com teto zero, que para na primeira chamada
         env:
           OPENROUTER_API_KEY: nenhuma
@@ -139,11 +147,20 @@ jobs:
       contents: read
       actions: read
     steps:
+      # Re-executar só uma conversão que falhou é permitido: este trabalho ainda não tinha começado
       - name: Recusar a segunda tentativa, que não teria o gasto da primeira
         if: github.run_attempt > 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANTERIORES: >
+            [.jobs[] | select(.name == "rodar" and .conclusion != "skipped"
+            and .run_attempt < (env.GITHUB_RUN_ATTEMPT | tonumber))] | length
         run: |
-          echo "::error::Abra outra execução com modo=retomar e execucao=$GITHUB_RUN_ID"
-          exit 1
+          trabalhos="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100"
+          if [ "$(gh api "$trabalhos" --jq "$ANTERIORES")" != 0 ]; then
+            echo "::error::Este trabalho já começou uma vez. Se ele deixou o artefato medido, abra outra execução com modo=retomar e execucao=$GITHUB_RUN_ID. Se não deixou, confira o gasto no painel do provedor antes de recomeçar."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:

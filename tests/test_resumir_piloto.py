@@ -270,7 +270,7 @@ def test_variacao_conta_pedido_e_nao_documento():
     def linha(pedido, nome, braco="pipe"):
         return {"braco": braco, "pedido": pedido, "saida": {"registro": {"nome": nome}}}
 
-    falha = {"braco": "pipe", "falha": "TetoAtingido: "}
+    falha = {"braco": "pipe", "pedido": "so na 1", "falha": "ErroDoProvedor: "}
     rodadas = [
         [linha("a", "Ana"), linha("a", "Ana"), linha("b", "Bia"), linha("so na 1", "x")],
         [linha("a", "Ana"), linha("b", "Bia Lima"), falha],

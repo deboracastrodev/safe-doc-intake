@@ -38,7 +38,8 @@ se cobrou vem na resposta. Em ``responde`` está quem a resposta declara, como n
 TETO = 15.0
 
 REGRA_DE_PARADA = f"""\
-Um currículo por vez, com todos os braços, modelos e repetições dele antes do próximo. Nenhuma \
+A rodada só começa se a projeção do gasto couber no teto. Um currículo por vez, com todos os \
+braços, modelos e repetições dele antes do próximo, e os só de integridade primeiro. Nenhuma \
 chamada começa se o pior caso dela passar do teto, e a primeira recusada encerra a rodada. O \
 currículo interrompido fica fora da conta. O pedido sem resposta é repetido uma vez, no fim do \
 currículo. Com {QUEDAS_SEGUIDAS} seguidas sem resposta, a rodada espera e sonda o provedor com um \
@@ -126,11 +127,6 @@ def conferir(congelamento: Path, corpus: Path) -> dict:
     if mudou:
         raise SystemExit(f"mudou depois do congelamento: {', '.join(mudou)}")
     return congelado
-
-
-def sem_o_teto(congelado: dict) -> dict:
-    """O que faz de duas rodadas a mesma. Subir o teto não muda o que já foi medido."""
-    return {parte: valor for parte, valor in congelado.items() if parte != "teto"}
 
 
 def da_conversao(congelado: dict) -> dict[str, str]:
