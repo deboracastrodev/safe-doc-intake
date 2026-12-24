@@ -55,6 +55,9 @@ _CAIXAS = {
 }
 """Fora do texto e da equação, só aqui dentro o formato aceita um elemento do texto."""
 
+_COM_IMAGEM = {"blip", "fill", "imagedata", "stroke", "svgBlip"}
+_LIGACAO_ANTIGA = "{urn:schemas-microsoft-com:office:office}relid"
+
 COM_ESPACOS = "{http://www.w3.org/XML/1998/namespace}space"
 
 _SO_LETRAS = {"t", "delText", "instrText", "delInstrText"}
@@ -122,13 +125,34 @@ def ligacao(no: etree._Element) -> str:
     return no.get(nome_da_ligacao(no), "")
 
 
-def embutir_imagem(no: etree._Element) -> None:
-    """A imagem que o elemento só buscava fora passa a ser lida do pacote."""
-    fora = _chave_em(no, "link", _LIGACAO)
-    dentro = fora.removesuffix("link") + "embed"
-    if fora in no.attrib:
-        no.set(dentro, no.get(dentro, no.get(fora)))
-        del no.attrib[fora]
+def ligacoes_da_imagem(no: etree._Element) -> dict[str, str]:
+    """Por atributo, o nome da relação de cada imagem que um elemento de desenho usa."""
+    if nome_local(no) not in _COM_IMAGEM:
+        return {}
+    return {c: v for c, v in no.items() if _espaco(c) in _LIGACAO or c == _LIGACAO_ANTIGA}
+
+
+def trocar_imagem(no: etree._Element, nome: str) -> None:
+    """O elemento passa a mostrar só a imagem desta relação, sem os efeitos que tinha.
+
+    A cópia em SVG vai dentro do elemento da outra, e o LibreOffice a prefere: as duas saem.
+    """
+    if nome_local(no) == "svgBlip":
+        no = next((p for p in no.iterancestors() if nome_local(p) == "blip"), no)
+    for chave in ligacoes_da_imagem(no):
+        del no.attrib[chave]
+    e_blip = nome_local(no) in ("blip", "svgBlip")
+    no.set(f"{{{_LIGACAO[0]}}}{'embed' if e_blip else 'id'}", nome)
+    if e_blip:
+        del no[:]
+
+
+def tipo_da_relacao(nome: str) -> str:
+    return f"{_LIGACAO[0]}/{nome}"
+
+
+def e_svg(no: etree._Element) -> bool:
+    return no.tag == "{http://www.w3.org/2000/svg}svg"
 
 
 def escrito(no: etree._Element) -> str:

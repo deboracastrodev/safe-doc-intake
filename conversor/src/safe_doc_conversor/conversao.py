@@ -184,10 +184,11 @@ def _de_docx(caminho: str, pronto: str, original: str) -> dict:
     último, porque custa segundos por página.
     """
     pdf_pronto, pdf_original = _abrir_pdf(pronto), _abrir_pdf(original)
-    if testemunha.mostra_a_mais(pdf_pronto.camada, pdf_original.camada):
-        raise Rejeitado("PAGINA_DIVERGENTE")
     aberto = pacote.abrir(caminho)
     inventario = dict.fromkeys(ITENS, 0) | docx.preparar(aberto)
+    em_ordem = not inventario["revisao"]
+    if testemunha.mostra_a_mais(pdf_pronto.camada, pdf_original.camada, em_ordem=em_ordem):
+        raise Rejeitado("PAGINA_DIVERGENTE")
     inventario["retirado"] = testemunha.trechos_a_menos(pdf_pronto.camada, pdf_original.camada)
     texto, sem_uso = docx.texto(aberto, len(pdf_pronto.declarados))
     inventario["texto_auxiliar"] += sem_uso
@@ -197,7 +198,7 @@ def _de_docx(caminho: str, pronto: str, original: str) -> dict:
     paginas = _ler(pdf_pronto, reconhecedor)
     do_original = _ler(pdf_original, reconhecedor)
     vistos = ("\n".join(linha for p in ps for linha in p["visto"]) for ps in (paginas, do_original))
-    if testemunha.mostra_a_mais(*vistos):
+    if testemunha.mostra_a_mais(*vistos, em_ordem=em_ordem):
         raise Rejeitado("PAGINA_DIVERGENTE")
     return {
         "paginas": paginas,

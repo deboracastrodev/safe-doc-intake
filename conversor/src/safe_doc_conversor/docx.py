@@ -36,11 +36,12 @@ from .nomes import (
     do_desenho,
     do_texto,
     do_vml,
-    embutir_imagem,
     escrito,
     ligacao,
+    ligacoes_da_imagem,
     nome_local,
     tirar_estranhos,
+    trocar_imagem,
 )
 from .pacote import Pacote, Relacao
 from .pedacos import exigir_forma_inteira, exigir_inteiro, tirar
@@ -97,11 +98,12 @@ _ELEMENTOS_PROIBIDOS = {
 _OPCOES = {"", "altChunkPr", "matchSrc"}
 """O que do formato pode estar dentro deles. O vazio é o que não é do texto."""
 
-_COM_IMAGEM = {"blip", "fill", "imagedata", "stroke", "svgBlip"}
 _BRANCO = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mP4DwABAQEAHLCMmQAAAABJRU5ErkJggg=="
+    "iVBORw0KGgoAAAANSUhEUgAAAgAAAAIAAQAAAADcA+lXAAAAjElEQVR42u3MMQ0AAAwDoPo33YrYtQQEkB5FIBAI"
+    "BAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKB"
+    "QCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKB4HcwNvqHcg2WKzYAAAAASUVORK5CYII="
 )
-"""Uma imagem PNG de um ponto."""
+"""Uma imagem PNG de 512 pontos de lado. Com um ponto só, o preenchimento em mosaico não termina."""
 
 _MODELO_LOCAL = re.compile(r"(?:file:///)?[A-Za-z]:[\\/]")
 """O modelo no disco de quem escreveu. Com servidor no endereço, é busca de fora."""
@@ -171,22 +173,56 @@ def _classe_da_relacao(pacote: Pacote, parte: str, relacao: Relacao) -> str | No
     return "metadado" if relacao.tipo == "printerSettings" else "anexo"
 
 
-def _tapar(pacote: Pacote, parte: str, relacao: Relacao) -> bool:
-    """Põe branco no lugar da imagem que sai. Sem isso, a página mostraria o que ela cobria."""
-    raiz = pacote.raizes.get(parte)
-    desenhos = [] if raiz is None else [n for n in raiz.iter("*") if nome_local(n) in _COM_IMAGEM]
-    quem_usa = [no for no in desenhos if relacao.nome in no.values()]
-    if quem_usa:
-        pacote.trocar(parte, relacao, _BRANCO)
-    for no in quem_usa:
-        embutir_imagem(no)
-    return bool(quem_usa)
+def _imagem_que_sai(pacote: Pacote, relacao: Relacao) -> str | None:
+    """A classe da imagem que não pode ficar, ou nada."""
+    if relacao.externa:
+        return "acao"
+    if relacao.alvo not in pacote.partes:
+        return None
+    if relacao.alvo.endswith(".rels") or (
+        relacao.alvo in pacote.raizes and not pacote.e_svg(relacao.alvo)
+    ):
+        # Um XML pode ser também uma imagem, e regravado deixaria de ser
+        raise Rejeitado("ARQUIVO_ILEGIVEL")
+    if relacao.tipo in _RELACOES_PROIBIDAS:
+        return _RELACOES_PROIBIDAS[relacao.tipo]
+    if pacote.e_svg(relacao.alvo):
+        return "acao" if pacote.svg_busca_fora(relacao.alvo) else None
+    return None if pacote.e_imagem(relacao.alvo) else "anexo"
+
+
+def _trocar_imagens(pacote: Pacote, parte: str) -> Iterator[str]:
+    """Põe uma branca no lugar da imagem que não pode ficar. Devolve a classe de cada uma.
+
+    Sem a branca, as duas páginas mostrariam o que a imagem cobria. A que busca fora só sai se o
+    desenho traz também a cópia dela.
+    """
+    relacoes = {r.nome: r for r in pacote.relacoes(parte)}
+    saem: dict[str, str] = {}
+    branca = None
+    for no in list(pacote.raizes[parte].iter("*")) if parte in pacote.raizes else []:
+        ligacoes = ligacoes_da_imagem(no)
+        usadas = {chave: relacoes[nome] for chave, nome in ligacoes.items() if nome in relacoes}
+        classes = {chave: _imagem_que_sai(pacote, r) for chave, r in usadas.items()}
+        ruins = [chave for chave, classe in classes.items() if classe]
+        saem |= {ligacoes[chave]: classes[chave] for chave in ruins}
+        tem_copia = any(r.alvo in pacote.partes for c, r in usadas.items() if c not in ruins)
+        if tem_copia and all(usadas[chave].externa for chave in ruins):
+            for chave in ruins:
+                del no.attrib[chave]
+        elif ruins:
+            branca = branca or pacote.acrescentar(parte, usadas[ruins[0]], _BRANCO, "image")
+            trocar_imagem(no, branca.nome)
+    for nome, classe in saem.items():
+        remover(relacoes[nome].no)
+        yield classe
 
 
 def _cortar_relacoes(pacote: Pacote, embutidas: set[str]) -> Iterator[str]:
     """Tira o que é ativo ou busca fora. O link clicável fica, e conta. A fonte só fica."""
     for parte in ["", *pacote.alcancadas()]:
         por_elemento = _tirar_elementos(pacote, parte)
+        yield from _trocar_imagens(pacote, parte)
         for relacao in pacote.relacoes(parte):
             if relacao.alvo in embutidas and not relacao.externa:
                 continue
@@ -195,8 +231,7 @@ def _cortar_relacoes(pacote: Pacote, embutidas: set[str]) -> Iterator[str]:
                 classe = por_elemento[relacao.nome]
             if classe:
                 yield classe
-                if not _tapar(pacote, parte, relacao):
-                    remover(relacao.no)
+                remover(relacao.no)
             elif relacao.externa:
                 yield "link"
 

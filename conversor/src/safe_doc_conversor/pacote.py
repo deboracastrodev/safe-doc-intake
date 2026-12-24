@@ -7,6 +7,8 @@ entender um ZIP malformado de jeitos diferentes.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import posixpath
 import zipfile
 import zlib
@@ -19,7 +21,7 @@ from urllib.parse import unquote
 from lxml import etree
 
 from . import MAXIMO_DESCOMPACTADO, Rejeitado
-from .nomes import nome_local
+from .nomes import e_svg, nome_local, tipo_da_relacao
 
 MAXIMO_DE_PARTES = 2000
 TIPOS = "[Content_Types].xml"
@@ -56,7 +58,7 @@ def ler_xml(dados: bytes) -> etree._Element:
     except etree.XMLSyntaxError:
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
     dtd = raiz.getroottree().docinfo.internalDTD
-    if dtd is not None and (nome_local(raiz) != "svg" or any(True for _ in dtd.iterentities())):
+    if dtd is not None and (not e_svg(raiz) or any(True for _ in dtd.iterentities())):
         raise Rejeitado("ARQUIVO_ILEGIVEL")
     return raiz
 
@@ -107,6 +109,27 @@ def _relacoes_de(parte: str) -> str:
     return posixpath.join(pasta, "_rels", f"{nome}.rels")
 
 
+def _e_de_pontos(dados: bytes) -> bool:
+    """Se começa como uma imagem dos formatos que a pipe conhece, fora o SVG."""
+    return (
+        dados.startswith(_IMAGENS)
+        or (dados[:4] == b"RIFF" and dados[8:12] == b"WEBP")
+        or (dados[:4] == b"\x01\0\0\0" and dados[40:44] == b" EMF")
+    )
+
+
+def _esta_no_svg(endereco: str) -> bool:
+    """Se o endereço é de um pedaço do próprio SVG, ou é uma imagem de pontos gravada nele."""
+    if not endereco or endereco.startswith("#"):
+        return True
+    tipo, _, gravada = endereco[:200].partition(";base64,")
+    try:
+        comeco = base64.b64decode("".join(gravada.split())[:60])
+    except binascii.Error:
+        return False
+    return tipo.startswith("data:") and _e_de_pontos(comeco)
+
+
 @dataclass(frozen=True)
 class Relacao:
     no: etree._Element
@@ -151,29 +174,22 @@ class Pacote:
             encontradas.append(Relacao(no, nome, tipo, modo == "External", endereco, alvo))
         return encontradas
 
-    def _guardar(self, parte: str, dados: bytes) -> str:
-        """Uma parte nova, na pasta de ``parte``. O nome dela serve também para uma relação."""
+    def acrescentar(self, parte: str, modelo: Relacao, dados: bytes, tipo: str = "") -> Relacao:
+        """Uma parte nova, que ``parte`` aponta com uma relação do tipo do modelo, ou de outro."""
         ocupados = {*map(str.lower, self.partes), *(r.nome.lower() for r in self.relacoes(parte))}
         pasta = posixpath.dirname(parte)
         nomes = (f"nova{i}" for i in count())
         nome = next(n for n in nomes if not {n, posixpath.join(pasta, n).lower()} & ocupados)
-        self.partes[posixpath.join(pasta, nome)] = dados
-        self._sem_caixa[posixpath.join(pasta, nome).lower()] = posixpath.join(pasta, nome)
-        return nome
-
-    def acrescentar(self, parte: str, modelo: Relacao, dados: bytes) -> Relacao:
-        """Uma parte nova, que ``parte`` aponta com o mesmo tipo de relação do modelo."""
-        nome = self._guardar(parte, dados)
         no = deepcopy(modelo.no)
         no.set("Id", nome)
         no.set("Target", nome)
+        no.attrib.pop("TargetMode", None)
+        if tipo:
+            no.set("Type", tipo_da_relacao(tipo))
         modelo.no.getparent().append(no)
+        self.partes[posixpath.join(pasta, nome)] = dados
+        self._sem_caixa[posixpath.join(pasta, nome).lower()] = posixpath.join(pasta, nome)
         return self.relacoes(parte)[-1]
-
-    def trocar(self, parte: str, relacao: Relacao, dados: bytes) -> None:
-        """A relação passa a apontar para uma parte nova, do próprio pacote."""
-        relacao.no.set("Target", self._guardar(parte, dados))
-        relacao.no.attrib.pop("TargetMode", None)
 
     def _parte_em(self, pasta: str, endereco: str) -> str:
         """O nome da parte no pacote, que não distingue maiúscula.
@@ -187,13 +203,19 @@ class Pacote:
         ]
         return next((p for n in nomes if (p := self._sem_caixa.get(n.lower()))), nomes[-1])
 
-    def e_imagem(self, parte: str) -> bool:
-        dados = self.partes[parte]
-        return (
-            dados.startswith(_IMAGENS)
-            or (dados[:4] == b"RIFF" and dados[8:12] == b"WEBP")
-            or (dados[:4] == b"\x01\0\0\0" and dados[40:44] == b" EMF")
+    def e_svg(self, parte: str) -> bool:
+        return parte in self.raizes and e_svg(self.raizes[parte])
+
+    def svg_busca_fora(self, parte: str) -> bool:
+        """Se o SVG mostra o que não está nele. O link clicável não conta."""
+        return any(
+            nome_local(no) != "a" and chave.endswith("href") and not _esta_no_svg(endereco.strip())
+            for no in self.raizes[parte].iter("*")
+            for chave, endereco in no.items()
         )
+
+    def e_imagem(self, parte: str) -> bool:
+        return _e_de_pontos(self.partes[parte])
 
     def alcancadas(self) -> list[str]:
         """As partes que o documento usa, a partir da raiz, na ordem em que aparecem."""
@@ -238,7 +260,7 @@ class Pacote:
                 raiz = self.raizes.get(nome)
                 dados = self.partes[nome]
                 # A imagem vai como veio. Reescrita, ela pode mostrar outra coisa
-                if raiz is not None and nome_local(raiz) != "svg":
+                if raiz is not None and not e_svg(raiz):
                     dados = etree.tostring(
                         raiz, xml_declaration=True, encoding="UTF-8", standalone=True
                     )

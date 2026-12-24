@@ -104,9 +104,11 @@ _NOMES_DE_DATA = (
     "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre dicembre "
     "lunedì martedì mercoledì giovedì venerdì sabato domenica"
 ).split()
-COM_NUMERO = {*_NOMES_DE_DATA, *(nome[:3] for nome in _NOMES_DE_DATA)}
-COM_NUMERO |= {"hora", "horas", "dia", "dias", "mês", "meses", "ano", "anos"}
-COM_NUMERO |= {"de", "del", "a", "às", "h", "am", "pm", "r"}
+DE_DATA = {*_NOMES_DE_DATA, *(nome[:3] for nome in _NOMES_DE_DATA)}
+DE_DATA |= {"de", "del", "a", "às", "h", "am", "pm"}
+"""As palavras de uma data ou hora por extenso, que mudam quando o editor refaz o campo."""
+
+COM_NUMERO = DE_DATA | {"hora", "horas", "dia", "dias", "mês", "meses", "ano", "anos", "r"}
 """As palavras que podem estar num valor: as da data, as do tempo e o R de R$."""
 
 _NOME = re.compile(r"\s*(=|\w+)")

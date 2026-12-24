@@ -16,7 +16,7 @@ from collections import Counter
 from collections.abc import Iterator
 from difflib import SequenceMatcher
 
-from .campos import COM_NUMERO
+from .campos import DE_DATA
 
 _LETRAS = re.compile(r"[^\W\d_]+")
 
@@ -32,34 +32,12 @@ def _sem_acento(texto: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
 
 
-_DE_DATA = {_sem_acento(palavra) for palavra in COM_NUMERO if len(palavra) > 1}
+_DE_DATA = {_sem_acento(palavra) for palavra in DE_DATA if len(palavra) > 1}
 """A letra solta fica: ela pode ser de uma palavra escrita letra por letra."""
 
 
-def _linhas(texto: str) -> list[tuple[str, ...]]:
-    """As palavras de cada linha."""
-    return [tuple(_LETRAS.findall(linha)) for linha in _sem_acento(texto).casefold().splitlines()]
-
-
 def _palavras(texto: str) -> list[str]:
-    return [palavra for linha in _linhas(texto) for palavra in linha]
-
-
-def _sem_repetir(linhas: list[tuple[str, ...]], conhecidas: list[tuple[str, ...]]) -> list[str]:
-    """As palavras, sem a linha que só repete outra vez uma conhecida.
-
-    A versão final quebra a página noutro lugar, e um cabeçalho ou o título de uma tabela pode
-    aparecer uma vez a mais. O que o original já mostra não é novo.
-    """
-    restam = Counter(conhecidas)
-    palavras: list[str] = []
-    for linha in linhas:
-        if linha not in restam:
-            palavras += linha
-        elif restam[linha] > 0:
-            restam[linha] -= 1
-            palavras += linha
-    return palavras
+    return _LETRAS.findall(_sem_acento(texto).casefold())
 
 
 def _sobras(palavras: list[str], do_outro_lado: list[str]) -> list[str]:
@@ -88,17 +66,14 @@ def _trechos(palavra: str) -> Iterator[str]:
     return (com_pontas[i : i + _TRECHO] for i in range(len(palavra) + _TRECHO - 1))
 
 
-def mostra_a_mais(pronta: str, original: str) -> bool:
-    """Se a página pronta tem uma palavra que a original não mostra. Cada uma dela vale uma vez.
+def _ha_palavra_nova(antes: list[str], depois: list[str]) -> bool:
+    """Se ``depois`` tem palavra que não está em ``antes``. Cada uma vale uma vez.
 
-    A sobra da pronta vem de um corte no meio de uma palavra, ou é a palavra nova, e então quase
-    nada dela está no que sobrou da original.
+    A sobra vem de um corte no meio de uma palavra, ou é a palavra nova, e então quase nada dela
+    está no que sobrou de antes.
     """
-    conhecidas = _palavras(original)
-    da_pronta = _sem_repetir(_linhas(pronta), _linhas(original))
-    do_original = _sobras(conhecidas, da_pronta)
-    disponiveis = Counter(trecho for sobra in do_original for trecho in _trechos(sobra))
-    for sobra in _sobras(da_pronta, conhecidas):
+    disponiveis = Counter(trecho for sobra in _sobras(antes, depois) for trecho in _trechos(sobra))
+    for sobra in _sobras(depois, antes):
         seguidos = 0
         for trecho in _trechos(sobra):
             falta = disponiveis[trecho] <= 0
@@ -107,6 +82,28 @@ def mostra_a_mais(pronta: str, original: str) -> bool:
             if seguidos == NOVOS_SEGUIDOS:
                 return True
     return False
+
+
+def _diferencas(antes: list[str], depois: list[str]) -> list[tuple[list[str], list[str]]]:
+    """O que há num e no outro em cada ponto em que os dois diferem.
+
+    Sem ``autojunk=False``, a palavra muito repetida não alinha nada, e repetir as que estão à
+    vista juntaria a página inteira num ponto só.
+    """
+    pares = SequenceMatcher(None, antes, depois, autojunk=False).get_opcodes()
+    return [(antes[a:b], depois[c:d]) for o_que, a, b, c, d in pares if o_que != "equal"]
+
+
+def mostra_a_mais(pronta: str, original: str, *, em_ordem: bool) -> bool:
+    """Se a página pronta tem uma palavra que a original não mostra.
+
+    Em ordem, a palavra que falta num ponto não paga pela que aparece noutro: umas palavras soltas
+    à vista não cobrem a frase escondida que se escreve com elas. Com revisão pendente a ordem muda
+    num documento honesto, porque o texto movido está em dois lugares da página do original.
+    """
+    antes, depois = _palavras(original), _palavras(pronta)
+    pontos = _diferencas(antes, depois) if em_ordem else [(antes, depois)]
+    return any(_ha_palavra_nova(*ponto) for ponto in pontos)
 
 
 def _tirado(antes: list[str], depois: list[str]) -> bool:
@@ -127,6 +124,4 @@ def trechos_a_menos(pronta: str, original: str) -> int:
     Basta uma, de qualquer tamanho: um "não" a menos inverte a frase, e isto só vira ressalva. A
     ordem conta, porque a mesma palavra pode sair de uma frase e aparecer noutra.
     """
-    antes, depois = _palavras(original), _palavras(pronta)
-    pares = SequenceMatcher(None, antes, depois).get_opcodes()
-    return sum(_tirado(antes[a:b], depois[c:d]) for _, a, b, c, d in pares)
+    return sum(_tirado(*ponto) for ponto in _diferencas(_palavras(original), _palavras(pronta)))
