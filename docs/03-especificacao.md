@@ -67,12 +67,19 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 
 | Campo | O que muda | Por quê |
 |---|---|---|
-| Resultado que é só número ou data, em campo que o editor não refaz ao abrir | vai ao desenho como texto comum | o LibreOffice erra a conta e troca o dia pelo mês, e um número não leva instrução |
+| Resultado que é só número ou data, em campo que o editor não refaz ao abrir | vai ao desenho como texto comum | o LibreOffice erra a conta e troca o dia pelo mês, e um número não leva instrução. As palavras e os sinais aceitos estão numa lista: os da data, os do tempo e os da conta |
+| Sequência (`SEQ`), como a numeração das figuras | ou todos os números dela viram texto, ou nenhum | o LibreOffice conta pelos campos que sobram, e a Figura 3 viraria a 1 |
 | O que busca outro arquivo ou chama outro programa | perde o endereço | é o "descarta o que é ativo", e conta como ação |
 | Condição (`IF`) | perde os dois textos da instrução | o LibreOffice poria um deles na página, no lugar do gravado |
-| Data, hora, nome do arquivo e do usuário, até 60 letras | o gravado sai do texto declarado e conta como item não lido | depende de quando e onde o arquivo é aberto, e daria `TEXTO_OCULTO` em documento honesto |
+| Data e hora, até 60 letras, e nome do arquivo ou do modelo, até 260 | o gravado sai do texto declarado e conta como item não lido | depende de quando e onde o arquivo é aberto, e daria `TEXTO_OCULTO` em documento honesto |
 
-O campo que abre fora e fecha dentro de uma caixa, de uma nota, de uma equação ou de um pedaço que a pipe tira rejeita o arquivo, e também a instrução solta. Cada programa os lê de um jeito, e a pipe não saberia o que a pessoa vê.
+**Só sai do documento coisa inteira.** O que a pipe tira antes do desenho pode levar junto a marca que escondia o texto seguinte, e ele apareceria na página. Por isso rejeita o arquivo:
+
+- o campo que abre num lugar e fecha em outro, como uma caixa, uma nota, uma equação ou um pedaço que sai, e a instrução fora de campo;
+- a formatação de um vizinho dentro do pedaço que sai;
+- a anotação de ruby sem o texto anotado, que esconde o que vem depois dela;
+- o índice, como o sumário, que vem no parágrafo depois de outro campo, de um desenho ou de uma equação, que tem uma caixa de texto no resultado ou que está num pedaço que sai;
+- elemento do formato dentro das letras de um trecho.
 
 **O papel de cada parte do pacote sai do conteúdo e de quem a usa,** e não do tipo que o arquivo declara nem do nome da relação. O LibreOffice ignora os dois rótulos, e um rótulo falso esconderia a parte do laudo. O que não é XML, imagem nem fonte embutida sai como anexo.
 
