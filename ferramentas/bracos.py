@@ -18,7 +18,7 @@ from comparacao import dobrar
 from gasto import descrever, gravar
 from gerar_corpus import em_etiquetas
 from safe_doc_intake import conversao, recepcao
-from safe_doc_intake.contrato import RESSALVA
+from safe_doc_intake.contrato import REJEICAO, Motivo, veredito_de
 from safe_doc_intake.conversao import Conversor, Convertido, FalhaDeConversao, Pagina
 from safe_doc_intake.extracao import FalhaDeExtracao
 from safe_doc_intake.modelo import (
@@ -153,11 +153,9 @@ class _LeOTextoCru:
 
 
 def _sem_os_avisos_do_estagio_2(saida: dict) -> dict:
-    if saida["veredito"] == "rejeitado":
-        return saida
-    motivos = [motivo for motivo in saida["motivos"] if motivo["estagio"] != 2]
-    com_ressalva = any(motivo["gravidade"] == RESSALVA for motivo in motivos)
-    veredito = "aceito_com_ressalvas" if com_ressalva else "aceito"
+    """A rejeição fica: o limite de tamanho vale nos três braços."""
+    motivos = [m for m in saida["motivos"] if m["estagio"] != 2 or m["gravidade"] == REJEICAO]
+    veredito = veredito_de([Motivo(**motivo) for motivo in motivos])
     return {**saida, "motivos": motivos, "veredito": veredito}
 
 

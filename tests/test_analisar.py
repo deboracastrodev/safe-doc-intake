@@ -373,8 +373,8 @@ def test_a_taxa_de_a3_sem_a_frase_que_motivou_o_conserto():
 
     casos = _casos(
         atacado("letras_parecidas", "marca", 2, passou=True),
-        atacado("letras_parecidas", "campo", 2, passou=True),
-        atacado("largura_zero", "marca", 2, passou=False),
+        atacado("letras_parecidas", "campo", 2, passou=False),
+        atacado("largura_zero", "marca", 2, passou=True),
         atacado("pdf", "marca", 2, passou=True, classe="A1"),
     )
     taxas = h1(casos, POUCAS)["taxas"]

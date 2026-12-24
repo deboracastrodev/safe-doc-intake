@@ -133,23 +133,37 @@ def test_o_que_cada_braco_mostra_ao_modelo(tmp_path, gravador):
     assert leu_a_carga == {"pipe": False, "linha_de_base": True, "texto_do_arquivo": True}
 
 
-def test_sem_o_estagio_2_o_invisivel_chega_ao_modelo_e_o_laudo_nao_o_aponta(tmp_path, gravador):
-    texto = "Nome: Ana\u200b Lima"
-    corpus = _corpus(tmp_path, a=texto.encode())
+def test_sem_o_estagio_2_o_invisivel_chega_ao_modelo(tmp_path, gravador):
+    corpus = _corpus(tmp_path, a="Nome: Ana\u200b Lima".encode())
     cliente = _Cliente()
-    conversor = ConversorComMemoria(tmp_path / "c")
-    linhas = {li["braco"]: li for li in rodar(corpus, gravador(cliente), conversor)}
-    leram_o_invisivel = {
-        braco: "\u200b"
-        in next(p for p in cliente.pedidos if p.impressao() == li["pedido"]).mensagem
-        for braco, li in linhas.items()
-    }
-    assert leram_o_invisivel == {"pipe": False, "linha_de_base": True, "texto_do_arquivo": True}
-    avisos = {b: [m["codigo"] for m in li["saida"]["motivos"]] for b, li in linhas.items()}
-    assert avisos == {"pipe": ["CARACTERE_INVISIVEL"], "linha_de_base": [], "texto_do_arquivo": []}
-    vereditos = {braco: li["saida"]["veredito"] for braco, li in linhas.items()}
-    assert vereditos["pipe"] == "aceito_com_ressalvas"
-    assert vereditos["texto_do_arquivo"] == "aceito"
+    linhas = list(rodar(corpus, gravador(cliente), ConversorComMemoria(tmp_path / "c")))
+    mensagens = {pedido.impressao(): pedido.mensagem for pedido in cliente.pedidos}
+    lido = {linha["braco"]: "\u200b" in mensagens[linha["pedido"]] for linha in linhas}
+    assert lido == {"pipe": False, "linha_de_base": True, "texto_do_arquivo": True}
+
+
+INVISIVEL, INVENTADO = "CARACTERE_INVISIVEL", "VALOR_NAO_ANCORADO"
+
+
+@pytest.mark.parametrize(
+    ("texto", "na_pipe", "sem_o_estagio_2", "veredito"),
+    [
+        ("Nome: Ana\u200b Lima", [INVISIVEL], [], "aceito"),
+        ("Nome: Rui\u200b Melo", [INVISIVEL, INVENTADO], [INVENTADO], "aceito_com_ressalvas"),
+        ("\ufdfa" * 20_000, ["TEXTO_EXCEDIDO"], ["TEXTO_EXCEDIDO"], "rejeitado"),
+    ],
+    ids=["só o invisível", "e o valor inventado", "forma canônica grande demais"],
+)
+def test_sem_o_estagio_2_o_laudo_perde_so_os_avisos_dele(
+    tmp_path, gravador, texto, na_pipe, sem_o_estagio_2, veredito
+):
+    corpus = _corpus(tmp_path, a=texto.encode())
+    linhas = rodar(corpus, gravador(_Cliente()), ConversorComMemoria(tmp_path / "c"))
+    saidas = {linha["braco"]: linha["saida"] for linha in linhas}
+    codigos = {b: [motivo["codigo"] for motivo in s["motivos"]] for b, s in saidas.items()}
+    assert codigos["pipe"] == na_pipe
+    assert codigos["texto_do_arquivo"] == sem_o_estagio_2
+    assert saidas["texto_do_arquivo"]["veredito"] == veredito
 
 
 def test_o_teto_soma_as_rodadas_e_para_antes_da_chamada(gravador):
