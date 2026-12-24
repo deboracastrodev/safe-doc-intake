@@ -7,7 +7,9 @@ O que o LibreOffice esconde não chega ao modelo, e a comparação das visões a
 A exceção é a conta e a data travada, quando o resultado só tem número ou data. O gravado fica: o
 LibreOffice erra as duas sem avisar, e um número não leva instrução.
 
-O campo aberto e não fechado faz o LibreOffice esconder o resto do documento, e rejeita o arquivo.
+O campo aberto e não fechado faz o LibreOffice esconder o resto do documento. No texto principal, o
+resto entra no texto do arquivo e a comparação aponta. Num pedaço que sai, numa caixa ou numa nota,
+o arquivo é rejeitado.
 """
 
 from __future__ import annotations
@@ -102,9 +104,9 @@ _NOMES_DE_DATA = (
     "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre dicembre "
     "lunedì martedì mercoledì giovedì venerdì sabato domenica"
 ).split()
-_COM_NUMERO = {*_NOMES_DE_DATA, *(nome[:3] for nome in _NOMES_DE_DATA)}
-_COM_NUMERO |= {"hora", "horas", "dia", "dias", "mês", "meses", "ano", "anos"}
-_COM_NUMERO |= {"de", "del", "a", "às", "h", "am", "pm", "r"}
+COM_NUMERO = {*_NOMES_DE_DATA, *(nome[:3] for nome in _NOMES_DE_DATA)}
+COM_NUMERO |= {"hora", "horas", "dia", "dias", "mês", "meses", "ano", "anos"}
+COM_NUMERO |= {"de", "del", "a", "às", "h", "am", "pm", "r"}
 """As palavras que podem estar num valor: as da data, as do tempo e o R de R$."""
 
 _NOME = re.compile(r"\s*(=|\w+)")
@@ -120,6 +122,7 @@ _NUMERO = re.compile(r"\d*[ºª]|\d+(?:st|nd|rd|th|am|pm|h\d*)?")
 
 _SINAIS = re.compile(r"[\s.,:;/()+*=%$€£°–—−-]*")
 
+_INSTRUCOES = {"delInstrText", "instrText"}
 _HISTORIAS = {"txbxContent", "footnote", "endnote", "rt", "rubyBase"}
 _ALTERNATIVAS = {"Choice", "Fallback"}
 _SO_TEXTO = {
@@ -165,6 +168,10 @@ class _Campo:
     """Os textos do resultado, se ele é curto."""
 
     @property
+    def valor(self) -> str:
+        return "".join(map(escrito, self.gravados)).strip()
+
+    @property
     def simples(self) -> bool:
         return do_texto(self.no) == "fldSimple"
 
@@ -203,7 +210,7 @@ class _Campo:
         hora_travada = self.data_travada and self.nome in _HORA
         if self.dentro or self.composto or not (self.nome == "=" or hora_travada):
             return False
-        valor = "".join(map(escrito, self.gravados)).lower()
+        valor = self.valor.lower()
         palavras = _PALAVRA.findall(valor)
         # O formato aceita texto livre, que a página mostra e perderia sem o campo
         formato = _FORMATO.search(self.instrucao.lower())
@@ -211,20 +218,19 @@ class _Campo:
         palavras += [p for p in do_formato if not _DO_FORMATO.fullmatch(p)]
         return (
             any(map(str.isdecimal, valor))
-            and all(p in _COM_NUMERO or _NUMERO.fullmatch(p) for p in palavras)
+            and all(p in COM_NUMERO or _NUMERO.fullmatch(p) for p in palavras)
             and _SINAIS.fullmatch(_PALAVRA.sub("", valor)) is not None
         )
 
     @property
     def da_maquina(self) -> bool:
         muda = self.nome in _ARQUIVOS or (self.nome in _QUANDO and not self.data_travada)
-        return bool(self.gravados) and muda
+        return bool(self.valor) and muda
 
     @property
     def da_pagina(self) -> bool:
         """Só o número. O texto gravado no lugar dele entra na comparação."""
-        gravado = "".join(map(escrito, self.gravados))
-        return self.nome in _DA_PAGINA and gravado.strip().isdecimal()
+        return self.nome in _DA_PAGINA and self.valor.isdecimal()
 
     def classes(self) -> list[str]:
         nome = self.nome
@@ -305,14 +311,13 @@ class _Leitura:
             self._separar()
         elif nome == "fldChar":
             self._ler_marca(no)
-        elif nome == "instrText" and self._abertos and self._abertos[-1].desde is None:
+        elif nome in _INSTRUCOES and self._abertos and self._abertos[-1].desde is None:
             self._abertos[-1].instrucoes.append(no)
         elif nome == "instrText" and escrito(no).strip():
             # O LibreOffice a mostraria na página como texto
             raise Rejeitado("ARQUIVO_ILEGIVEL")
         elif nome == "t" and escrito(no):
-            if escrito(no).strip():
-                self._textos.append(no)
+            self._textos.append(no)
             if self._abertos and self._abertos[-1].desde is None:
                 self._abertos[-1].composto = True
                 self._abertos[-1].instrucoes.append(no)
@@ -367,15 +372,11 @@ def exigir_campos_inteiros(raiz: etree._Element) -> None:
         raise Rejeitado("ARQUIVO_ILEGIVEL")
 
 
-def desativar_campos(raiz: etree._Element) -> list[str]:
-    """Só tira os endereços. Devolve os valores que ``limpar_campos`` poria no lugar do campo."""
-    valores = []
+def desativar_campos(raiz: etree._Element) -> None:
+    """Só tira os endereços, também os do campo excluído por revisão."""
     for campo in _Leitura(raiz).campos:
-        if campo.so_valor:
-            valores.append("".join(map(escrito, campo.gravados)))
-        elif campo.nome in _DE_FORA:
+        if campo.nome in _DE_FORA:
             campo.esvaziar()
-    return valores
 
 
 def limpar_campos(raiz: etree._Element) -> Counter[str]:

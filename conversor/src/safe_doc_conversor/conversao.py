@@ -144,28 +144,23 @@ def _de_pdf(caminho: str, reconhecedor: Reconhecedor | None = None) -> dict:
     }
 
 
-def _conferir_desenho(caminho: str, prontas: list[dict], originais: list[dict]) -> None:
+def _conferir_desenho(prontas: list[dict], originais: list[dict]) -> None:
     """Rejeita quando a página pronta mostra o que a do original não mostra.
 
     A camada de texto é exata, e não vê o que está coberto, na cor do fundo ou numa fonte que mente.
     A leitura da página vê, e erra uma letra ou outra.
     """
-    # Um valor no cabeçalho ou no título de uma tabela aparece em cada página
-    escritos = "\n".join(docx.so_desativar(pacote.abrir(caminho)) * len(prontas))
-    for lado in ("declarado", "visto"):
-        pronta, original = (
-            "\n".join(p[lado] if lado == "declarado" else "\n".join(p[lado]) for p in paginas)
-            for paginas in (prontas, originais)
-        )
-        if testemunha.mostra_a_mais(pronta, f"{original}\n{escritos}"):
-            raise Rejeitado("ARQUIVO_ILEGIVEL")
+    declarados = ("\n".join(p["declarado"] for p in paginas) for paginas in (prontas, originais))
+    vistos = ("\n".join(linha for p in ps for linha in p["visto"]) for ps in (prontas, originais))
+    if testemunha.mostra_a_mais(*declarados) or testemunha.mostra_a_mais(*vistos):
+        raise Rejeitado("PAGINA_DIVERGENTE")
 
 
 def _de_docx(caminho: str, pronto: str, original: str) -> dict:
     """O texto e o inventário vêm do XML. Do desenho só interessam as páginas."""
     reconhecedor = Reconhecedor()
     paginas, originais = (_de_pdf(d, reconhecedor)["paginas"] for d in (pronto, original))
-    _conferir_desenho(caminho, paginas, originais)
+    _conferir_desenho(paginas, originais)
     aberto = pacote.abrir(caminho)
     inventario = dict.fromkeys(ITENS, 0) | docx.preparar(aberto)
     texto, sem_uso = docx.texto(aberto, len(paginas))

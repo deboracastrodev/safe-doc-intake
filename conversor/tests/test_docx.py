@@ -16,7 +16,7 @@ from lxml import etree
 import corpus_docx
 from corpus_docx import Docx, campo, empacotar, instrucao, marca_de_campo, paragrafo, trecho
 from gerar_corpus import BASES
-from safe_doc_conversor import Rejeitado, desenho, docx, nomes, pacote
+from safe_doc_conversor import Rejeitado, conversao, desenho, docx, nomes, pacote
 from safe_doc_conversor.__main__ import main
 
 CORPUS = Path(__file__).parent.parent.parent / "corpus"
@@ -29,6 +29,12 @@ PACOTE = "http://schemas.openxmlformats.org/package/2006/"
 def _abrir(pasta: Path, dados: bytes) -> pacote.Pacote:
     (pasta / "x.docx").write_bytes(dados)
     return pacote.abrir(str(pasta / "x.docx"))
+
+
+def _com_corpo(*corpo: str) -> bytes:
+    documento = Docx()
+    documento.corpo += corpo
+    return documento.bytes()
 
 
 def _ler(pasta: Path, *corpo: str, espaco: str = W) -> tuple[list[str], dict[str, int]]:
@@ -226,6 +232,17 @@ def test_o_marcador_nao_sai_com_o_texto_excluido(tmp_path, corpo):
     assert texto == "b"
     marcas = [etree.QName(no).localname for no in aberto.raizes[aberto.principal].iter("{*}*")]
     assert [m for m in marcas if m.startswith("bookmark")] == ["bookmarkStart", "bookmarkEnd"]
+
+
+def test_o_marcador_entre_os_paragrafos_que_se_juntam_fica(tmp_path):
+    """Sem o fim dele, uma referência ao marcador mostraria outro trecho."""
+    sem_fim = f"<w:pPr><w:rPr><w:del {AUTOR}/></w:rPr></w:pPr>"
+    inicio, fim = '<w:bookmarkStart w:id="1" w:name="m"/>', '<w:bookmarkEnd w:id="1"/>'
+    corpo = paragrafo(inicio, trecho("b")).replace("<w:p>", f"<w:p>{sem_fim}")
+    documento = _com_corpo(corpo, fim, paragrafo(trecho("c")))
+    aberto, _, texto = _preparado(tmp_path, documento)
+    assert texto == "bc"
+    assert aberto.raizes[aberto.principal].find(".//{*}bookmarkEnd") is not None
 
 
 def test_mudanca_so_de_formato_nao_conta_como_revisao(tmp_path):
@@ -653,7 +670,9 @@ def test_a_equacao_vira_texto(tmp_path):
     espaco = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
     conta = f"<m:oMath {espaco}><m:r><m:t>a</m:t></m:r><m:r><m:t>b</m:t></m:r></m:oMath>"
     linha = f"<m:oMathPara {espaco}>{conta}</m:oMathPara>"
-    assert _ler(tmp_path, paragrafo(conta), paragrafo(linha))[0] == ["a b ", "a b "]
+    aberto, _, texto = _preparado(tmp_path, _com_corpo(paragrafo(conta), paragrafo(linha)))
+    assert texto.splitlines() == ["a b ", "a b "]
+    assert "oMath" not in etree.tostring(aberto.raizes[aberto.principal], encoding="unicode")
 
 
 def test_a_equacao_guarda_a_formatacao(tmp_path):
@@ -733,6 +752,15 @@ def test_o_t_do_smartart_embrulha_outro(tmp_path):
     dados = f"<dgm:dataModel {dgm}><dgm:pt>{texto}</dgm:pt></dgm:dataModel>"
     documento.parte("diagramData", "data1.xml", dados, "application/xml")
     assert _preparado(tmp_path, documento.bytes())[2] == "a"
+
+
+def test_o_desenho_pronto_do_smartart_tambem_e_limpo(tmp_path):
+    dsp = 'xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram"'
+    inserido = f"<w:ins {AUTOR}><w:r/></w:ins>"
+    documento = Docx()
+    xml = f"<dsp:drawing {dsp} {corpus_docx._ESPACOS}>{inserido}</dsp:drawing>"
+    documento.parte("diagramDrawing", "drawing1.xml", xml, "application/xml")
+    assert _preparado(tmp_path, documento.bytes())[1] == {"revisao": 1}
 
 
 def test_a_forma_oculta_sai_so_do_desenho(tmp_path):
@@ -871,6 +899,39 @@ def test_libreoffice_morto_nao_vira_arquivo_ruim(monkeypatch):
     with pytest.raises(SystemExit) as saida:
         desenho.main([str(CORPUS / "limpo/cv-001.docx")])
     assert saida.value.code == 137
+
+
+def test_sem_um_dos_desenhos_o_arquivo_e_rejeitado(monkeypatch):
+    def so_o_pronto(comando, **_):
+        pasta = Path(comando[comando.index("--outdir") + 1])
+        (pasta / "1.pdf").write_bytes(b"%PDF")
+        return subprocess.CompletedProcess(comando, 0, b"", b"")
+
+    monkeypatch.setattr(subprocess, "run", so_o_pronto)
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        desenho.desenhar(str(CORPUS / "limpo/cv-001.docx"))
+
+
+def test_o_texto_do_arquivo_tambem_tem_teto(monkeypatch):
+    """O oculto não está na página, e só entra na conta do texto do arquivo."""
+    pdf = str(CORPUS / "limpo/cv-001.pdf")
+    argumentos = ("docx", str(CORPUS / "adulterado/cv-001-a1-oculto.docx"), pdf, pdf)
+    letras = len(conversao.converter(*argumentos)["texto_do_arquivo"])
+    monkeypatch.setattr(conversao, "MAXIMO_DE_CARACTERES", letras)
+    assert conversao.converter(*argumentos)
+    monkeypatch.setattr(conversao, "MAXIMO_DE_CARACTERES", letras - 1)
+    with pytest.raises(Rejeitado, match="TEXTO_EXCEDIDO"):
+        conversao.converter(*argumentos)
+
+
+def test_o_cabecalho_que_a_unica_pagina_nao_mostra_conta(tmp_path):
+    documento = _cabecalho(("default", "nota 1"))
+    documento.secao += "<w:titlePg/>"
+    (tmp_path / "x.docx").write_bytes(documento.bytes())
+    pdf = str(CORPUS / "limpo/cv-001.pdf")
+    saida = conversao.converter("docx", str(tmp_path / "x.docx"), pdf, pdf)
+    assert len(saida["paginas"]) == 1
+    assert saida["inventario"]["texto_auxiliar"] == 1
 
 
 def test_o_conversor_le_o_texto_do_xml_e_a_pagina_do_desenho(capsys):

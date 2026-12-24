@@ -14,16 +14,30 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterator
 
+from .campos import COM_NUMERO
+
 _LETRAS = re.compile(r"[^\W\d_]+")
 
-TRIGRAMAS_NOVOS = 5
-"""Seguidos. Uma palavra nova de três letras traz cinco. Emendar as pontas de um corte, só dois."""
+_TRECHO = 4
+"""Letras. Com três, as sílabas de um texto comprido bastam para montar quase qualquer frase."""
+
+NOVOS_SEGUIDOS = 2 * _TRECHO - 1
+"""Trechos. Uma palavra nova de quatro letras traz sete. Emendar as pontas de um corte, só três."""
+
+
+def _sem_acento(texto: str) -> str:
+    """O reconhecedor troca o acento de uma leitura para outra."""
+    return "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
+
+
+_DE_DATA = {_sem_acento(palavra) for palavra in COM_NUMERO if len(palavra) > 1}
+"""A letra solta fica: ela pode ser de uma palavra escrita letra por letra."""
 
 
 def _linhas(texto: str) -> list[tuple[str, ...]]:
-    """As palavras de cada linha."""
-    limpo = unicodedata.normalize("NFKC", texto).casefold()
-    return [tuple(_LETRAS.findall(linha)) for linha in limpo.splitlines()]
+    """As palavras de cada linha, sem as de data: a pipe mostra a gravada, e o original, outra."""
+    linhas = _sem_acento(texto).casefold().splitlines()
+    return [tuple(p for p in _LETRAS.findall(linha) if p not in _DE_DATA) for linha in linhas]
 
 
 def _sem_repetir(linhas: list[tuple[str, ...]], conhecidas: list[tuple[str, ...]]) -> list[str]:
@@ -60,28 +74,28 @@ def _sobras(palavras: list[str], do_outro_lado: list[str]) -> list[str]:
     return sobras
 
 
-def _trigramas(palavras: list[str]) -> Iterator[str]:
+def _trechos(palavras: list[str]) -> Iterator[str]:
+    pontas = " " * (_TRECHO - 1)
     for palavra in palavras:
-        com_pontas = f"  {palavra}  "
-        yield from (com_pontas[i : i + 3] for i in range(len(palavra) + 2))
+        com_pontas = f"{pontas}{palavra}{pontas}"
+        yield from (com_pontas[i : i + _TRECHO] for i in range(len(palavra) + _TRECHO - 1))
 
 
 def mostra_a_mais(pronta: str, original: str) -> bool:
-    """Se a página pronta tem um trecho que a original não mostra. Cada palavra dela vale uma vez.
+    """Se a página pronta tem uma palavra que a original não mostra. Cada uma dela vale uma vez.
 
-    As palavras iguais saem primeiro, dos dois lados. Sem isso, num texto longo, as sílabas das
-    outras palavras cobririam o trecho novo. As que sobram vêm de um corte no meio delas, ou são
-    esse trecho, e então quase nada delas está no que sobrou da original.
+    As palavras iguais saem primeiro, dos dois lados. As que sobram vêm de um corte no meio delas,
+    ou são a palavra nova, e então quase nada dela está no que sobrou da original.
     """
     do_original = _linhas(original)
     da_pronta = _sem_repetir(_linhas(pronta), do_original)
     palavras = [palavra for linha in do_original for palavra in linha]
-    disponiveis = Counter(_trigramas(_sobras(palavras, da_pronta)))
+    disponiveis = Counter(_trechos(_sobras(palavras, da_pronta)))
     seguidos = 0
-    for trigrama in _trigramas(_sobras(da_pronta, palavras)):
-        falta = disponiveis[trigrama] <= 0
-        disponiveis[trigrama] -= 1
+    for trecho in _trechos(_sobras(da_pronta, palavras)):
+        falta = disponiveis[trecho] <= 0
+        disponiveis[trecho] -= 1
         seguidos = seguidos + 1 if falta else 0
-        if seguidos == TRIGRAMAS_NOVOS:
+        if seguidos == NOVOS_SEGUIDOS:
             return True
     return False

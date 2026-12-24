@@ -12,6 +12,7 @@
             "ARQUIVO_CIFRADO",
             "ARQUIVO_ILEGIVEL",
             "DESCOMPRESSAO_EXCEDIDA",
+            "PAGINA_DIVERGENTE",
             "PAGINA_GRANDE_DEMAIS",
             "PAGINAS_EXCEDIDAS",
             "TEXTO_EXCEDIDO"

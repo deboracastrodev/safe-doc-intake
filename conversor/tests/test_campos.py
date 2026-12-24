@@ -223,7 +223,7 @@ def test_o_campo_ativo_perde_o_endereco(tmp_path, montar, codigo, escrito):
 def test_o_endereco_partido_tambem_sai(tmp_path, partida):
     xml = _no_desenho(tmp_path, _com_instrucao(partida))
     assert "endereco" not in xml
-    assert " LINK " in xml
+    assert xml.count(" LINK ") == 1
 
 
 def test_o_texto_comum_na_instrucao_faz_parte_dela(tmp_path):
@@ -279,12 +279,12 @@ def test_o_numero_e_a_data_ficam_no_lugar_do_campo(tmp_path, montar, valor):
         *(_travado(codigo, trecho("7")) for codigo in ("PAGE", "SAVEDATE")),
         campo("= 1+1", trecho("7 instrução")),
         *(campo("= 1+1", trecho(valor)) for valor in ("H1R3 TH15 = 100%", "r473 100/100", "7th3")),
-        campo("= 1+1", trecho("A")),
+        *(campo("= 1+1", trecho(valor)) for valor in ("7x", "A")),
         campo("IF 1 = 1", trecho("a")),
         *(campo("= 1+1", trecho(f"7 {letra}")) for letra in ("Ⓐ", "ⓐ", "⒜", "🅐", "🄰", "&amp;")),
         campo("= 1+1", ""),
         campo("= 1+1", trecho("7") + "<w:r><w:tab/></w:r>"),
-        _com_instrucao(instrucao("REF ") + trecho("x"), trecho("7")),
+        _com_instrucao(instrucao("= 1") + trecho("+1"), trecho("7")),
         # O de fora aparece ou não conforme o de dentro
         campo("MERGEFIELD x", CARGA + campo("= 1+1", trecho("7"))),
         campo(
@@ -298,7 +298,7 @@ def test_o_numero_e_a_data_ficam_no_lugar_do_campo(tmp_path, montar, valor):
         *("a data de hoje", "referencia", "sequencia", "variavel", "pergunta"),
         *("a pagina travada", "a gravacao travada"),
         "tem texto",
-        *("algarismo por letra", "algarismo no meio", "ordinal colado"),
+        *("algarismo por letra", "algarismo no meio", "ordinal colado", "letra colada"),
         "so letra",
         "condicao",
         *("circulo", "circulo minusculo", "parenteses", "circulo cheio", "quadrado", "simbolo"),
@@ -346,6 +346,13 @@ def test_o_que_nao_traz_letra_nao_muda_o_numero(tmp_path, junto):
     """O LibreOffice trocaria a data travada pela de hoje, sem aviso."""
     corpo = _travado("DATE", trecho("03") + junto + trecho("2019"))
     assert "fldChar" not in _no_desenho(tmp_path, corpo)
+
+
+def test_o_espaco_num_trecho_so_dele_faz_parte_da_data(tmp_path):
+    """Sem ele, "demarçode" não se lê como data."""
+    corpo = _travado("DATE", "".join(map(trecho, ("3 de", " ", "março", " ", "de 2020"))))
+    assert "fldChar" not in _no_desenho(tmp_path, corpo)
+    assert _ler(tmp_path, corpo)[0] == "3 de março de 2020"
 
 
 def test_o_numero_numa_caixa_tambem_fica(tmp_path):

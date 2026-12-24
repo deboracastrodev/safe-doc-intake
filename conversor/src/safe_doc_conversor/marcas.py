@@ -126,10 +126,9 @@ def _escondidos(equacao: etree._Element) -> set[etree._Element]:
 
 
 def _escrever_equacoes(raiz: etree._Element) -> None:
-    """Escreve a equação como texto corrido, que o reconhecedor lê melhor do que uma fração.
+    """Escreve a equação como texto corrido, com a formatação de cada trecho.
 
-    Cada trecho leva a formatação dele, porque a letra pode ser branca, oculta ou de outra fonte, e
-    o LibreOffice a mostraria preta.
+    A letra pode ser branca ou oculta, e o LibreOffice desenharia a equação toda em preto.
     O que a equação manda não mostrar sai como texto oculto.
     """
     espaco = etree.QName(raiz).namespace
@@ -151,6 +150,7 @@ def _escrever_equacoes(raiz: etree._Element) -> None:
                 texto = etree.SubElement(trecho, f"{{{espaco}}}t", {COM_ESPACOS: "preserve"})
                 texto.text = f"{escrito.text or ''} "
             no.addprevious(trecho)
+        escondidos.clear()  # guardados até o fim, o lxml refaz a árvore solta a cada um que larga
         remover(no)
     for no in [n for n in raiz.iter() if da_equacao(n) == "oMathPara"]:
         desembrulhar(no)

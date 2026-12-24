@@ -389,21 +389,18 @@ def preparar(pacote: Pacote) -> dict[str, int]:
     return {item: n for item, n in contagem.items() if n}
 
 
-def so_desativar(pacote: Pacote) -> list[str]:
+def so_desativar(pacote: Pacote) -> None:
     """O documento que serve de testemunha: só perde o que é ativo e a nota sem chamada.
 
     O endereço de cada parte e o nome de cada fonte ficam como vieram: o LibreOffice pode não os
     entender como a pipe.
-
-    Devolve os valores que ``preparar`` escreve no lugar de um campo. A página deste documento
-    mostra outros, e a comparação precisa saber que foi a pipe que os pôs na outra.
     """
     embutidas, _ = fontes.preparar(pacote, renomear=False)
     for _ in _cortar_relacoes(pacote, embutidas):
         pass
-    escritos = [v for p in _com_campos(pacote) for v in desativar_campos(pacote.raizes[p])]
+    for parte in _com_campos(pacote):
+        desativar_campos(pacote.raizes[parte])
     _tirar_notas_sem_uso(pacote, _partes_na_pagina(pacote))
-    return escritos
 
 
 def tirar_formas_ocultas(pacote: Pacote) -> None:
