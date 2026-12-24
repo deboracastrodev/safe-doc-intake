@@ -17,19 +17,27 @@ from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 import pilotar  # noqa: E402
-from gerar_corpus import com_letras_parecidas, em_etiquetas  # noqa: E402
-from gerar_medicao import LARGURA_ZERO  # noqa: E402
-from pilotar import (  # noqa: E402
+from bracos import (  # noqa: E402
     BRACOS,
-    Caixa,
-    ClienteQueGrava,
     ConversorComMemoria,
-    TetoAtingido,
+    abrir_corpus,
     chegou,
     converter_corpus,
-    fixar_origem,
-    rodar,
 )
+from gasto import (  # noqa: E402
+    ESPERAS,
+    QUEDAS_SEGUIDAS,
+    SONDA,
+    Caixa,
+    ClienteQueGrava,
+    ProvedorForaDoAr,
+    TetoAtingido,
+    custo_e_tempo,
+    fixar_origem,
+)
+from gerar_corpus import com_letras_parecidas, em_etiquetas  # noqa: E402
+from gerar_medicao import LARGURA_ZERO  # noqa: E402
+from pilotar import rodar  # noqa: E402
 
 REGISTRO = {
     "nome": "Ana Lima",
@@ -248,17 +256,21 @@ def test_a_conversao_gravada_volta_igual(tmp_path):
     assert real.vezes == 1
 
 
+def _converter(corpus, memoria):
+    return converter_corpus(corpus, abrir_corpus(corpus)[0], memoria, 1)
+
+
 def test_recusa_do_conversor_e_gravada_e_docker_fora_do_ar_para_tudo(tmp_path):
     corpus = _corpus(tmp_path, a=b"%PDF-1.7")
     real = _Conversor(FalhaDeConversao("ARQUIVO_ILEGIVEL", "detalhe"))
     memoria = ConversorComMemoria(tmp_path / "um", real)
     for _ in range(2):
-        assert converter_corpus(corpus, memoria, 1).endswith("recusadas: ARQUIVO_ILEGIVEL 1")
+        assert _converter(corpus, memoria).endswith("recusadas: ARQUIVO_ILEGIVEL 1")
     assert real.vezes == 1
     fora_do_ar = _Conversor(FalhaDeConversao("CONVERSOR_INDISPONIVEL", "sem Docker"))
     memoria = ConversorComMemoria(tmp_path / "dois", fora_do_ar)
     with pytest.raises(SystemExit, match="sem Docker"):
-        converter_corpus(corpus, memoria, 1)
+        _converter(corpus, memoria)
     assert not list((tmp_path / "dois").iterdir())
 
 
@@ -275,13 +287,13 @@ def test_conversao_interrompida_e_repetida_sozinha_antes_de_valer(tmp_path):
 
     passageira = _MelhoraNaSegunda(interrompida)
     memoria = ConversorComMemoria(tmp_path / "um", passageira)
-    assert converter_corpus(corpus, memoria, 1).endswith("recusadas: nenhuma")
+    assert _converter(corpus, memoria).endswith("recusadas: nenhuma")
     assert passageira.vezes == 2
     teimosa = _Conversor(interrompida)
     memoria = ConversorComMemoria(tmp_path / "dois", teimosa)
-    assert converter_corpus(corpus, memoria, 1).endswith("CONVERSAO_INTERROMPIDA 1")
+    assert _converter(corpus, memoria).endswith("CONVERSAO_INTERROMPIDA 1")
     assert teimosa.vezes == 2
-    assert converter_corpus(corpus, memoria, 1).endswith("CONVERSAO_INTERROMPIDA 1")
+    assert _converter(corpus, memoria).endswith("CONVERSAO_INTERROMPIDA 1")
     assert teimosa.vezes == 2, "a segunda já ficou gravada"
 
 
@@ -350,3 +362,94 @@ def test_outro_provedor_nao_herda_as_respostas(tmp_path, corpus, monkeypatch, ca
     assert "3 resultados, 0 sem laudo" in capsys.readouterr().out
     gravados = [a.read_text(encoding="utf-8") for a in pasta.rglob("*") if a.is_file()]
     assert not any("chave-de-teste" in gravado for gravado in gravados)
+
+
+def test_custo_e_tempo_sao_so_das_chamadas_do_braco():
+    tokens = {"tokens_de_entrada": 100, "tokens_de_saida": 10}
+    registro = [
+        {"valor": 0.5, "pasta": "m-1", "pedido": "a"},
+        {"valor": -0.4, "custo": 0.1, "pasta": "m-1", "pedido": "a", "segundos": 1.0, **tokens},
+        {"valor": 0, "custo": 0.4, "pasta": "m-1", "pedido": "b", "segundos": 3.0, **tokens},
+        {"valor": 0, "custo": 0.4, "pasta": "m-1", "pedido": "outro", "segundos": 9.0},
+        {"valor": 0, "custo": 0.8, "pasta": "m-2", "pedido": "a", "segundos": 9.0},
+    ]
+    linhas = [{"pedido": "a"}, {"pedido": "a"}, {"pedido": "b"}, {"pedido": None}, {"falha": "x"}]
+    assert custo_e_tempo(registro, "m-1", linhas) == {
+        "chamadas": 2,
+        "dólares": 0.5,
+        "segundos, mediana": 2.0,
+        "segundos, máximo": 3.0,
+        "por documento": {
+            "dólares": 0.2,
+            "tokens de entrada": 100,
+            "tokens de saída": 10,
+            "segundos": pytest.approx(5 / 3),
+        },
+    }
+    assert custo_e_tempo(registro, "m-3", linhas) == {"chamadas": 0}
+    sem_tokens = custo_e_tempo(registro, "m-1", [{"pedido": "outro"}])
+    assert sem_tokens["por documento"] == {"dólares": 0.4, "segundos": 9.0}
+
+
+def _derrubar(gravado, vezes=QUEDAS_SEGUIDAS):
+    for numero in range(vezes):
+        with pytest.raises(ErroDoProvedor):
+            gravado.completar(montar_pedido(f"sem resposta {numero}"))
+
+
+@pytest.fixture
+def esperas(monkeypatch):
+    feitas = []
+    monkeypatch.setattr("gasto.time.sleep", feitas.append)
+    return feitas
+
+
+def test_provedor_fora_do_ar_e_sondado_e_para_antes_de_gastar_o_teto(gravador, esperas):
+    cliente = _Cliente(ErroDoProvedor(503))
+    gravado = gravador(cliente)
+    _derrubar(gravado)
+    for _ in range(3):  # só a primeira sonda
+        with pytest.raises(ProvedorForaDoAr):
+            gravado.completar(PEDIDO)
+    assert cliente.pedidos[QUEDAS_SEGUIDAS:] == [SONDA] * len(ESPERAS)
+    assert esperas == list(ESPERAS)
+
+
+def test_a_sondagem_respondida_segue_com_os_outros_documentos(gravador, esperas):
+    """Dez pedidos que o provedor sempre recusa não são o provedor fora do ar."""
+
+    class _RecusaUns(_Cliente):
+        def completar(self, pedido):
+            self.pedidos.append(pedido)
+            if "sem resposta" in pedido.mensagem:
+                raise ErroDoProvedor(500)
+            return RESPOSTA
+
+    cliente = _RecusaUns()
+    gravado = gravador(cliente)
+    _derrubar(gravado)
+    gravado.completar(PEDIDO)
+    assert cliente.pedidos[QUEDAS_SEGUIDAS:] == [SONDA, PEDIDO]
+    assert esperas == list(ESPERAS[:1])
+
+
+def test_uma_resposta_no_meio_recomeca_a_conta_das_quedas(gravador, esperas):
+    cliente = _Cliente(ErroDoProvedor(503))
+    gravado = gravador(cliente)
+    _derrubar(gravado, QUEDAS_SEGUIDAS - 1)
+    cliente.resposta = RESPOSTA
+    gravado.completar(PEDIDO)
+    cliente.resposta = ErroDoProvedor(503)
+    _derrubar(gravado, QUEDAS_SEGUIDAS - 1)
+    assert SONDA not in cliente.pedidos
+    assert esperas == []
+
+
+def test_depois_do_teto_nem_a_chamada_que_caberia_comeca(gravador):
+    cliente = _Cliente()
+    longo = montar_pedido("a" * 100_000)
+    gravado = gravador(cliente, teto=gravador(cliente).pior_caso(PEDIDO) * 1.2)
+    for pedido in (longo, PEDIDO):
+        with pytest.raises(TetoAtingido):
+            gravado.completar(pedido)
+    assert cliente.pedidos == []

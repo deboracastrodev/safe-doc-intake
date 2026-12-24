@@ -8,7 +8,7 @@ Um serviço hospedado, com endereço público, fica fora da primeira fase: ele p
 
 ## Os três fluxos
 
-Todos rodam no GitHub Actions. Os dois primeiros estão em `.github/workflows/`; o terceiro entra na fase de medição.
+Todos rodam no GitHub Actions e estão em `.github/workflows/`.
 
 ### 1. Verificação de cada mudança (`ci.yml`)
 
@@ -33,9 +33,22 @@ Nenhum passo chama modelo pago nem usa segredo. O extrator dos testes é o de re
 
 Roda quando uma etiqueta `v*` é criada. Constrói as três imagens, repete o isolamento e a ponta a ponta **nas imagens que vão ser publicadas**, e só então publica. Antes da primeira versão, falta conferir os avisos das bibliotecas LGPL ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)). Se a validação falha, nada é publicado.
 
-### 3. Medição (fase de medição, ainda não existe)
+### 3. Medição (`medir.yml`)
 
-Disparo manual, nunca automático. Recebe o braço, o corpus e o teto de gasto; lê a chave do provedor de um segredo do repositório; para ao atingir o teto; guarda o resultado bruto como artefato. Não roda em pull request de fora do repositório, para o segredo não ficar ao alcance de código de terceiro.
+Disparo manual, nunca automático. Sem `docs/congelamento.json`, ou com alguma coisa diferente dele, para antes da primeira conversão.
+
+| Trabalho | O que faz | Tem a chave |
+|---|---|---|
+| `preparar` | gera o corpus, confere o congelamento e constrói as imagens uma vez | não |
+| `converter` | converte o corpus em 12 partes ao mesmo tempo, com as mesmas imagens | não |
+| `juntar` | junta as partes e percorre a rodada com teto zero, que para na primeira chamada | não |
+| `rodar` | chama os modelos até o fim ou até o teto congelado, e faz a análise | sim |
+
+A chave fica no ambiente `medicao` do repositório, com aprovação manual, e só o passo que chama os modelos a recebe. Quem abre pull request de fora não alcança nem o disparo nem o ambiente.
+
+As respostas brutas ficam guardadas como artefato mesmo quando a rodada para no meio, e outra execução continua delas. Com elas, a conta se refaz sem gasto.
+
+O fluxo abre em **ensaio**: um currículo do piloto, congelado na hora, sem o trabalho `rodar`. Ele prova o caminho sem tocar no corpus da medição.
 
 ## Portões
 
@@ -50,7 +63,7 @@ Disparo manual, nunca automático. Recebe o braço, o corpus e o teto de gasto; 
 
 1. Proteger o ramo principal: exigir pull request e exigir os trabalhos `verificar` e `imagem`.
 2. Em Actions, permissões do fluxo: somente leitura por padrão. O `publicar.yml` pede a escrita de pacote só no trabalho que publica.
-3. Antes da fase de medição: criar o segredo com a chave do provedor do modelo e um ambiente com aprovação manual para o fluxo de medição.
+3. Antes da medição: criar o ambiente `medicao`, com aprovação manual e só para o ramo `main`, e nele o segredo `OPENROUTER_API_KEY`.
 
 ## Limites conhecidos desta estrutura
 

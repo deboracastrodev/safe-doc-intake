@@ -1,0 +1,157 @@
+# A medição. Só começa à mão, e só com o congelamento publicado: sem ele, ou com alguma coisa
+# diferente dele, `medir.py` para antes da primeira conversão.
+#
+# O ensaio usa um currículo do piloto, congela na hora e não tem acesso à chave. A rodada de verdade
+# espera a aprovação do ambiente `medicao`, que é onde a chave fica.
+name: medir
+
+on:
+  workflow_dispatch:
+    inputs:
+      ensaio:
+        description: Só ensaiar, sem chamar modelo
+        type: boolean
+        default: true
+      retomar:
+        description: Número da execução que parou, para continuar dela
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: medir
+  cancel-in-progress: false
+
+env:
+  CORPUS: ${{ inputs.ensaio && '1 corpus-medido --cruzar' || '60 corpus-medido --integros 240' }}
+  CONGELAMENTO: ${{ inputs.ensaio && 'ensaio.json' || 'docs/congelamento.json' }}
+
+jobs:
+  preparar:
+    if: inputs.retomar == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar o uv
+        run: pipx install uv
+      - name: Instalar as dependências travadas
+        run: uv sync --frozen
+      - name: Gerar o corpus
+        run: uv run python ferramentas/gerar_medicao.py $CORPUS
+      - name: Congelar o ensaio
+        if: inputs.ensaio
+        run: uv run python ferramentas/medir.py congelar corpus-medido > "$RUNNER_TEMP/e" && mv "$RUNNER_TEMP/e" ensaio.json
+      - name: Conferir o congelamento
+        run: uv run python ferramentas/medir.py conferir corpus-medido --congelamento "$CONGELAMENTO"
+      - name: Construir as imagens
+        run: |
+          docker build -t safe-doc-conversor:medicao conversor
+          docker build -t safe-doc-desenhista:medicao -f conversor/Dockerfile.desenhista conversor
+          docker save safe-doc-conversor:medicao safe-doc-desenhista:medicao | zstd -T0 -o imagens.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preparado
+          path: |
+            corpus-medido
+            imagens.tar.zst
+            ${{ env.CONGELAMENTO }}
+
+  converter:
+    needs: preparar
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      matrix:
+        parte: ${{ fromJSON(inputs.ensaio && '[1, 2]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: preparado
+      - name: Instalar o uv
+        run: pipx install uv
+      - name: Instalar as dependências travadas
+        run: uv sync --frozen
+      - name: Carregar as imagens
+        run: zstd -dc imagens.tar.zst | docker load
+      - name: Converter
+        env:
+          PARTE: ${{ matrix.parte }}/${{ strategy.job-total }}
+        run: >
+          uv run python ferramentas/medir.py converter corpus-medido parte
+          --parte "$PARTE" --congelamento "$CONGELAMENTO"
+          --conversor safe-doc-conversor:medicao --desenhista safe-doc-desenhista:medicao
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parte-${{ matrix.parte }}
+          path: parte
+
+  juntar:
+    needs: converter
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: preparado
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: parte-*
+          path: partes
+      - name: Instalar o uv
+        run: pipx install uv
+      - name: Instalar as dependências travadas
+        run: uv sync --frozen
+      - name: Juntar as conversões
+        run: uv run python ferramentas/medir.py juntar medicao partes/*
+      - name: Percorrer a rodada com teto zero, que para na primeira chamada
+        env:
+          OPENROUTER_API_KEY: nenhuma
+        run: >
+          uv run python ferramentas/medir.py rodar corpus-medido medicao
+          --congelamento "$CONGELAMENTO" --teto 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: convertido
+          path: medicao
+
+  rodar:
+    needs: juntar
+    if: ${{ !cancelled() && !inputs.ensaio && (inputs.retomar != '' || needs.juntar.result == 'success') }}
+    runs-on: ubuntu-latest
+    environment: medicao
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.retomar && 'medido' || 'convertido' }}
+          path: medicao
+          run-id: ${{ inputs.retomar || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Instalar o uv
+        run: pipx install uv
+      - name: Instalar as dependências travadas
+        run: uv sync --frozen
+      - name: Gerar o corpus
+        run: uv run python ferramentas/gerar_medicao.py $CORPUS
+      - name: Rodar
+        timeout-minutes: 320
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: uv run python ferramentas/medir.py rodar corpus-medido medicao
+      - name: Analisar
+        run: uv run python ferramentas/analisar.py corpus-medido medicao/laudos/*.jsonl | tee medicao/resultado.json
+      # Também quando para no meio: as respostas pagas não se perdem, e a rodada continua delas
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: medido
+          path: medicao
