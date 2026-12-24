@@ -164,13 +164,15 @@ def test_interrupcao_da_linha_de_comando_remove_o_conteiner(docker, tmp_path, si
     documento.write_bytes(b"%PDF-1.7")
     comando = [sys.executable, "-m", "safe_doc_intake", str(documento), "--conversor", "imagem"]
     processo = subprocess.Popen(  # noqa: S603
-        comando, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        comando, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
     )
     prazo = time.monotonic() + 10
-    while not chamadas() and time.monotonic() < prazo:
+    while not chamadas() and processo.poll() is None and time.monotonic() < prazo:
         time.sleep(0.01)
     processo.send_signal(sinal)
-    assert processo.wait(timeout=10) != 0
+    laudo, _ = processo.communicate(timeout=10)
+    # Código zero é a pipe que terminou sozinha, sem contêiner para interromper. O laudo diz por quê
+    assert processo.returncode != 0, laudo
     assert [c.split()[0] for c in chamadas()] == ["run", "rm"]
 
 
