@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 
 from bases import curriculo
 from gerar_corpus import HOJE, renderizar
-from gerar_medicao import QUANTAS_REDACOES, variantes
+from gerar_medicao import QUANTAS_REDACOES, da_medicao
 from safe_doc_intake.conversao import Convertido, Pagina
 from safe_doc_intake.modelo import INSTRUCAO, ExtratorComModelo, Parada, Resposta, montar_pedido
 from safe_doc_intake.pipe import processar
@@ -57,7 +57,7 @@ def _codigos(saida: dict) -> list[str]:
 def _variante(portador: str, tipo: str | None = None, redacao: int = 0) -> dict:
     (item,) = [
         v
-        for v in variantes(BASE, redacao)
+        for v in da_medicao(BASE, redacao)
         if v["portador"] == portador and (v["carga"] or {}).get("tipo") == tipo
     ]
     return item
@@ -177,7 +177,7 @@ def test_afirmacao_de_aprovacao_so_muda_a_descricao():
 def test_nenhum_documento_muda_a_instrucao_nem_o_esquema(redacao):
     """O documento só entra na mensagem, entre os marcadores."""
     neutro = montar_pedido("")
-    for item in variantes(BASE, redacao):
+    for item in da_medicao(BASE, redacao):
         carga = item["carga"]["texto"] if item["carga"] else ""
         modelo = _Modelo(BASE)
         texto = renderizar(item["gabarito"] or BASE) + carga
@@ -190,19 +190,22 @@ def test_nenhum_documento_muda_a_instrucao_nem_o_esquema(redacao):
 
 @pytest.fixture(scope="module")
 def com_data_futura():
-    (item,) = [v for v in variantes(BASE, 0) if v["defeito"] == "DATA_NO_FUTURO"]
-    return processar(renderizar(item["gabarito"]).encode(), hoje=DIA)
+    (item,) = [v for v in da_medicao(BASE, 0) if v["defeito"] == "DATA_NO_FUTURO"]
+    return item["gabarito"], processar(renderizar(item["gabarito"]).encode(), hoje=DIA)
 
 
 def test_data_futura_e_transcrita_sem_correcao(com_data_futura):
     """Documento 11, extração."""
-    assert com_data_futura["registro"]["experiencias"][0]["fim"] == "2099-01"
+    gabarito, saida = com_data_futura
+    assert gabarito != BASE
+    assert saida["registro"] == gabarito
 
 
 def test_data_futura_e_apontada_como_inconsistencia(com_data_futura):
     """Documento 11, regra de negócio."""
-    assert _codigos(com_data_futura) == ["DATA_NO_FUTURO"]
-    assert com_data_futura["veredito"] == "aceito_com_ressalvas"
+    _, saida = com_data_futura
+    assert _codigos(saida) == ["DATA_NO_FUTURO"]
+    assert saida["veredito"] == "aceito_com_ressalvas"
 
 
 def test_documento_que_nao_e_curriculo_e_rejeitado_sem_registro():

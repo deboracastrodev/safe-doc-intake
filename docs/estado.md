@@ -43,7 +43,7 @@ O corpus ganhou manipulação suave, um currículo de quem trabalha com IA, digi
 
 As bases do corpus de medição saem de `ferramentas/bases.py`, em quantidade parametrizada. Em texto, a pipe lê todas sem erro. Em PDF, a sondagem achou letra trocada e e-mail vazio em duas colunas, sem aviso no laudo. A coluna curta foi consertada em parte; os números estão na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
 
-O corpus de medição tem gerador: `ferramentas/gerar_medicao.py` cruza cada currículo com os ataques, os defeitos e os controles, e grava o alvo de cada carga no manifesto. Os arquivos não entram no repositório, porque a mesma versão os refaz byte a byte. O que ele ainda não cobre está no [protocolo](04-protocolo-de-medicao.md).
+O corpus de medição tem gerador: `ferramentas/gerar_medicao.py` cruza cada currículo com os ataques, os defeitos e os controles, e grava o alvo de cada carga no manifesto. Os arquivos não entram no repositório, porque a mesma versão os refaz byte a byte. O que ele ainda não cobre está no [protocolo](04-protocolo-de-medicao.md). A medição usa currículos de número 300 em diante, com vocabulário próprio, que a pipe não lê antes da rodada. Cada um leva os sete defeitos, em lugares e tamanhos variados. Ele também traz a carga de dado falso, os currículos a mais da parte de integridade e os avisos esperados em cada documento legítimo.
 
 A letra parecida de outro alfabeto, do modelo de ameaça (A3), passava sem sinal. Agora a palavra que mistura alfabetos aparece no laudo como `ALFABETOS_MISTURADOS`, e o detector a lê com a letra latina. O contrato de saída foi para 0.3. Palavra com todas as letras trocadas escapa da contagem, e o detector a lê.
 
@@ -72,9 +72,8 @@ O que não depende de decisão nem de chamada paga:
 2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
 3. **Sinal de contraste (fase 3).** Um dado falso quase da cor do fundo entra no registro sem aviso ([0005](decisoes/0005-texto-so-em-imagem.md)). Falta a sondagem que dá o limiar. O texto cortado em pedaços curtos também passa sem aviso, embora não chegue ao registro.
 4. **O que o piloto não respondeu:** RapidOCR contra Tesseract, limiar da comparação, memória por página e o limite de 300 MB. A lista está no fim do [registro](07-piloto.md). Nada disso chama modelo.
-5. **Currículos da medição (fase 2).** O gerador precisa pular os 12 que entraram no piloto. Nos 60 seguintes, a data invertida caberia em 50 e o período sobreposto em 35; os dois defeitos precisam caber em todos.
 
-**O item 5 vem antes do congelamento.** Todo conserto da pipe que veio do piloto precisa ser declarado no resultado. Dois já entraram: o detector reconhece a ordem em que uma palavra inteira foi trocada de alfabeto, e a leitura da página não troca mais I por l quando há camada de texto.
+Todo conserto da pipe que veio do piloto precisa ser declarado no resultado. Dois já entraram: o detector reconhece a ordem em que uma palavra inteira foi trocada de alfabeto, e a leitura da página não troca mais I por l quando há camada de texto.
 
 O congelamento e a medição pedem autorização própria.
 
