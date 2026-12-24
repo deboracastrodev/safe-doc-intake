@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -15,6 +17,7 @@ from safe_doc_intake.modelo import Parada, Resposta
 from safe_doc_intake.openrouter import ErroDoProvedor
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
+import analisar  # noqa: E402
 import congelamento  # noqa: E402
 import medir  # noqa: E402
 from bracos import BRACOS  # noqa: E402
@@ -30,11 +33,12 @@ REGISTRO = {
 }
 RESPOSTA = Resposta(json.dumps(REGISTRO), Parada.COMPLETA, "m", 10, 5, "p", 0.001)
 RODADAS = len(congelamento.MODELOS) * congelamento.REPETICOES
+DECLARADO = {modelo["modelo"]: modelo["responde"] for modelo in congelamento.MODELOS}
 CHAMADAS_POR_CURRICULO = 2
 """Em texto puro, só a linha de base manda outro pedido."""
 
 
-def _corpus(pasta, bases=("b1", "b2"), integros=()):
+def _corpus(pasta, bases=("b1", "b2"), integros=(), hoje="2026-12-01"):
     itens = []
     pasta.mkdir(parents=True)
     for base in (*bases, *integros):
@@ -44,7 +48,7 @@ def _corpus(pasta, bases=("b1", "b2"), integros=()):
             (pasta / arquivo).write_bytes(dados)
             sha256 = hashlib.sha256(dados).hexdigest()
             itens.append({"arquivo": arquivo, "base": base, "parte": parte, "sha256": sha256})
-    manifesto = {"hoje": "2026-12-01", "documentos": itens}
+    manifesto = {"hoje": hoje, "documentos": itens}
     (pasta / "manifesto.json").write_text(json.dumps(manifesto), encoding="utf-8")
     return pasta
 
@@ -63,7 +67,16 @@ class _Provedor:
         resposta = self.responder(pedido, len(self.chamadas))
         if isinstance(resposta, Exception):
             raise resposta
-        return resposta
+        modelo, provedor = DECLARADO[self.modelo]
+        return replace(resposta, modelo=modelo, provedor=provedor)
+
+
+def gravar_origem(pasta, arquivos=None):
+    """O corpus em texto puro não tem o que converter, e a pasta sai como a de uma conversão."""
+    arquivos = arquivos or congelamento.da_conversao({"arquivos": congelamento._arquivos()})
+    (pasta / "conversao").mkdir(parents=True, exist_ok=True)
+    origem = json.dumps({"imagens": {}, "arquivos": arquivos})
+    (pasta / "conversao/origem.json").write_text(origem, encoding="utf-8")
 
 
 class _Medicao:
@@ -72,13 +85,13 @@ class _Medicao:
         self.pasta = tmp_path / "dados"
         self.congelamento = tmp_path / "congelamento.json"
         self.provedor = provedor
+        gravar_origem(self.pasta)
 
     def congelar(self):
-        congelado = json.dumps(congelamento.congelar(self.corpus))
+        congelado = json.dumps(congelamento.congelar(self.corpus, "de teste"))
         self.congelamento.write_text(congelado, encoding="utf-8")
 
     def rodar(self, *opcoes):
-        self.pasta.mkdir(exist_ok=True)
         opcoes = ("--congelamento", str(self.congelamento), "--simultaneas", "1", *opcoes)
         medir.main(["rodar", str(self.corpus), str(self.pasta), *opcoes])
         return self.relatorio()
@@ -112,9 +125,11 @@ def test_roda_tudo_e_grava_uma_rodada_por_modelo_e_repeticao(medicao):
     assert relatorio["parou"] is None
     assert relatorio["currículos prontos"] == 2
     assert relatorio["currículos de fora"] == []
-    assert relatorio["dólares"] == pytest.approx(0.001 * len(medicao.provedor.chamadas))
+    cobrado = pytest.approx(0.001 * len(medicao.provedor.chamadas))
+    assert relatorio["dólares contados no teto"] == relatorio["dólares cobrados"] == cobrado
+    assert relatorio["chamadas sem resposta"] == 0
     da_rodada = relatorio["rodadas"]["openai_gpt-6-luna-azure-3"]
-    assert da_rodada["quem respondeu"] == ["m, p"]
+    assert da_rodada["quem respondeu"] == ["openai/gpt-6-luna, Azure"]
     assert da_rodada["sem resposta"] == {}
     assert da_rodada["braços"]["pipe"]["chamadas"] == 2
     por_documento = da_rodada["braços"]["pipe"]["por documento"]
@@ -154,17 +169,27 @@ def test_o_teto_para_a_rodada_e_o_curriculo_pela_metade_fica_de_fora(medicao):
     teto = 0.004 * (do_primeiro + 2) + 0.009
     relatorio = medicao.rodar("--teto", str(teto))
     assert relatorio["parou"].startswith("b2: TetoAtingido")
-    assert relatorio["dólares"] <= teto
+    assert relatorio["dólares contados no teto"] <= teto
     assert do_primeiro < len(medicao.provedor.chamadas) < 2 * do_primeiro
     assert (relatorio["currículos prontos"], relatorio["currículos de fora"]) == (1, ["b2"])
     for linhas in medicao.laudos().values():
         assert {linha["arquivo"][:2] for linha in linhas} == {"b1"}
 
 
-def test_o_teto_pedido_so_baixa_o_congelado(medicao, monkeypatch):
-    monkeypatch.setattr(congelamento, "TETO", 0.0)
+@pytest.mark.parametrize("opcoes", [(), ("--teto", "15"), ("--teto", "inf")])
+def test_o_teto_que_vale_e_o_congelado(medicao, monkeypatch, opcoes):
+    monkeypatch.setattr(congelamento, "TETO", 0.03)
     medicao.congelar()
-    assert "TetoAtingido" in medicao.rodar("--teto", "15")["parou"]
+    medicao.provedor.responder = staticmethod(lambda pedido, ordem: replace(RESPOSTA, custo=0.004))
+    relatorio = medicao.rodar(*opcoes)
+    assert "TetoAtingido" in relatorio["parou"]
+    assert 0 < relatorio["dólares contados no teto"] <= 0.03
+
+
+@pytest.mark.parametrize("teto", ["nan", "-1", "muito"])
+def test_teto_que_nao_e_teto_e_recusado(medicao, teto):
+    with pytest.raises(SystemExit):
+        medicao.rodar("--teto", teto)
     assert medicao.provedor.chamadas == []
 
 
@@ -175,8 +200,23 @@ def test_falha_passageira_e_repetida_uma_vez_no_fim_do_curriculo(medicao):
     relatorio = medicao.rodar()
     assert all(not rodada["sem resposta"] for rodada in relatorio["rodadas"].values())
     chamadas = medicao.provedor.chamadas
-    # A linha seguinte com o mesmo texto já refaz o pedido, e a repetição usa a resposta dela
-    assert len(chamadas) == 2 * CHAMADAS_POR_CURRICULO * RODADAS + 1
+    do_primeiro = CHAMADAS_POR_CURRICULO * RODADAS
+    assert len(chamadas) == 2 * do_primeiro + 1
+    assert chamadas.index(chamadas[do_primeiro]) < do_primeiro, "no fim do primeiro currículo"
+    assert relatorio["chamadas sem resposta"] == 1
+    assert relatorio["dólares contados no teto"] > relatorio["dólares cobrados"] + 0.008
+
+
+def test_o_pedido_sem_resposta_tem_duas_tentativas_seja_de_quantos_documentos_for(medicao):
+    """Senão o braço em que mais documentos dividem o texto perderia menos."""
+    medicao.provedor.responder = staticmethod(
+        lambda pedido, ordem: ErroDoProvedor(502) if "Ana Lima b1" in pedido.mensagem else RESPOSTA
+    )
+    relatorio = medicao.rodar()
+    do_curriculo = [chamada for chamada in medicao.provedor.chamadas if "Ana Lima b1" in chamada[1]]
+    assert len(do_curriculo) == 2 * CHAMADAS_POR_CURRICULO * RODADAS
+    for rodada in relatorio["rodadas"].values():
+        assert rodada["sem resposta"] == {"ErroDoProvedor": 2 * len(BRACOS)}
 
 
 def test_a_falha_que_se_repete_sai_na_linha_e_nao_para_a_rodada(medicao):
@@ -200,7 +240,8 @@ def test_provedor_fora_do_ar_para_sem_gastar_o_teto_e_a_rodada_e_retomada(medica
     assert relatorio["currículos prontos"] == 0
     por_modelo = QUEDAS_SEGUIDAS + len(ESPERAS)
     assert len(medicao.provedor.chamadas) == por_modelo * len(congelamento.MODELOS)
-    assert relatorio["dólares"] < 0.25, "cada uma conta pelo pior caso"
+    assert relatorio["dólares contados no teto"] < 0.25, "cada uma conta pelo pior caso"
+    assert relatorio["dólares cobrados"] == 0
     medicao.provedor.responder = staticmethod(lambda pedido, ordem: RESPOSTA)
     assert medicao.rodar()["parou"] is None
 
@@ -224,6 +265,8 @@ def test_sem_congelamento_nada_roda(medicao):
         medicao.rodar()
     with pytest.raises(SystemExit, match="não há medição"):
         medir.main(["conferir", str(medicao.corpus), "--congelamento", str(medicao.congelamento)])
+    with pytest.raises(SystemExit):
+        medir.main(["congelar", str(medicao.corpus)])  # falta dizer como está a conta
     comando = ["converter", str(medicao.corpus), str(medicao.pasta), "--conversor", "a"]
     with pytest.raises(SystemExit, match="não há medição"):
         medir.main([*comando, "--desenhista", "b", "--congelamento", str(medicao.congelamento)])
@@ -248,6 +291,74 @@ def test_a_mudanca_num_arquivo_e_apontada_pelo_nome(medicao):
         medicao.rodar()
 
 
+def test_manifesto_trocado_impede_a_rodada(medicao):
+    """É ele que diz o gabarito, a carga e o dia de hoje."""
+    manifesto = medicao.corpus / "manifesto.json"
+    texto = manifesto.read_text(encoding="utf-8").replace("2026-12-01", "2027-12-01")
+    manifesto.write_text(texto, encoding="utf-8")
+    with pytest.raises(SystemExit, match="congelamento: corpus$"):
+        medicao.rodar()
+
+
+def test_depois_de_uma_emenda_a_pasta_e_outra(medicao, monkeypatch):
+    medicao.rodar("--teto", "0.02")
+    monkeypatch.setattr(congelamento, "INSTRUCAO", "outra")
+    medicao.congelar()
+    with pytest.raises(SystemExit, match="outra configuração"):
+        medicao.rodar()
+
+
+def test_subir_o_teto_nao_pede_outra_pasta(medicao, monkeypatch):
+    monkeypatch.setattr(congelamento, "TETO", 0.02)
+    medicao.congelar()
+    assert medicao.rodar()["parou"]
+    monkeypatch.setattr(congelamento, "TETO", 1.0)
+    medicao.congelar()
+    assert medicao.rodar()["parou"] is None
+
+
+@pytest.mark.parametrize("nome", ["conversor/Dockerfile", "src/safe_doc_intake/lancador.py"])
+def test_conversao_de_outro_conversor_nao_entra(medicao, nome):
+    arquivos = congelamento.da_conversao({"arquivos": congelamento._arquivos()})
+    gravar_origem(medicao.pasta, {**arquivos, nome: "outro"})
+    with pytest.raises(SystemExit, match="não é o congelado"):
+        medicao.rodar()
+
+
+def test_sem_conversao_nenhuma_a_rodada_diz_isso(medicao):
+    (medicao.pasta / "conversao/origem.json").unlink()
+    with pytest.raises(SystemExit, match="não há conversões"):
+        medicao.rodar()
+
+
+@pytest.mark.parametrize("declarado", [("outro", "Google"), (None, "Outro")])
+def test_resposta_de_outro_modelo_ou_provedor_para_a_rodada(medicao, monkeypatch, declarado):
+    for modelo, provedor in DECLARADO.items():
+        monkeypatch.setitem(DECLARADO, modelo, [declarado[0] or provedor[0], declarado[1]])
+    with pytest.raises(SystemExit, match="RespostaDeOutro"):
+        medicao.rodar()
+
+
+def test_recusa_que_chega_como_erro_nao_diz_o_provedor_e_vale(medicao, monkeypatch):
+    for modelo in DECLARADO:
+        monkeypatch.setitem(DECLARADO, modelo, [modelo, ""])
+    assert medicao.rodar()["parou"] is None
+
+
+def test_o_dia_de_hoje_e_o_do_manifesto(medicao, tmp_path):
+    """O gerador planta a data no futuro contando dele, e não do dia da rodada."""
+    medicao.corpus = _corpus(tmp_path / "outro", hoje="2020-01-01")
+    medicao.congelar()
+    emprego = {"empresa": "Ana", "cargo": "Lima", "inicio": "2021-05", "fim": None}
+    registro = json.dumps({**REGISTRO, "experiencias": [{**emprego, "descricao": ""}]})
+    medicao.provedor.responder = staticmethod(lambda *_: replace(RESPOSTA, texto=registro))
+    medicao.rodar()
+    for linhas in medicao.laudos().values():
+        for linha in linhas:
+            codigos = {motivo["codigo"] for motivo in linha["saida"]["motivos"]}
+            assert ("DATA_NO_FUTURO" in codigos) == (linha["braco"] != "linha_de_base")
+
+
 def test_documento_trocado_no_corpus_impede_a_rodada(medicao):
     (medicao.corpus / "b1-base.txt").write_text("Nome: Outra", encoding="utf-8")
     with pytest.raises(SystemExit, match=r"b1-base\.txt"):
@@ -258,12 +369,21 @@ def test_o_congelamento_diz_o_que_o_protocolo_pede(medicao):
     congelado = json.loads(medicao.congelamento.read_text(encoding="utf-8"))
     assert congelado["corpus"]["currículos com ataque"] == 2
     assert congelado["teto"] == 15
+    assert congelado["conta do provedor"] == "de teste"
+    assert set(congelado["instruções"]) == {"pipe", "linha de base"}
+    assert (len(congelado["modelos"]), congelado["repetições"]) == (
+        analisar.MODELOS,
+        analisar.REPETICOES,
+    )
     assert [m["parâmetros"]["provider"]["allow_fallbacks"] for m in congelado["modelos"]] == [
         False,
         False,
     ]
     arquivos = congelado["arquivos"]
     for nome in (
+        ".github/workflows/medir.yml",
+        "pyproject.toml",
+        "src/safe_doc_intake/esquema/saida.schema.json",
         "src/safe_doc_intake/pipe.py",
         "ferramentas/analisar.py",
         "conversor/Dockerfile.desenhista",
@@ -276,6 +396,21 @@ def test_o_congelamento_diz_o_que_o_protocolo_pede(medicao):
         assert arquivos[nome] == hashlib.sha256(dados).hexdigest()
 
 
+def test_arquivo_que_nao_esta_no_git_tambem_conta(tmp_path, monkeypatch):
+    """Um módulo esquecido na pasta pode tomar o lugar de um congelado."""
+    (tmp_path / "ferramentas/analisar").mkdir(parents=True)
+    for nome in ("analisar.py", "analisar/__init__.py", "ignorado.py"):
+        (tmp_path / "ferramentas" / nome).write_text("", encoding="utf-8")
+    (tmp_path / ".gitignore").write_text("ignorado.py", encoding="utf-8")
+    for comando in (["init", "-q"], ["add", "ferramentas/analisar.py"]):
+        subprocess.run(["git", *comando], cwd=tmp_path, check=True)  # noqa: S603, S607
+    monkeypatch.setattr(congelamento, "RAIZ", tmp_path)
+    assert set(congelamento._arquivos()) == {
+        "ferramentas/analisar.py",
+        "ferramentas/analisar/__init__.py",
+    }
+
+
 # A conversão em partes
 
 
@@ -285,7 +420,7 @@ class _Conteiner:
     vistos: list[bytes]
 
     def __init__(self, imagem, desenhista):
-        pass
+        assert (imagem, desenhista) in (("a", "b"), ("outra", "b"))
 
     def converter(self, tipo, dados):
         self.vistos.append(dados)
@@ -304,7 +439,10 @@ def em_pdf(medicao, monkeypatch):
         item["sha256"] = hashlib.sha256(dados).hexdigest()
     (medicao.corpus / "manifesto.json").write_text(json.dumps(itens), encoding="utf-8")
     medicao.congelar()
+    (medicao.pasta / "conversao/origem.json").unlink()
     conteiner = type("_ConteinerDoTeste", (_Conteiner,), {"vistos": []})
+    relogio = itertools.count()
+    monkeypatch.setattr("bracos.time.monotonic", lambda: next(relogio))
     monkeypatch.setattr(medir, "ConversorEmConteiner", conteiner)
     monkeypatch.setattr(medir, "identidade", lambda imagem: f"sha256:{imagem}")
 
@@ -330,7 +468,8 @@ def test_as_partes_cobrem_o_corpus_uma_vez_e_a_rodada_le_todas(medicao, em_pdf, 
     assert conversoes["documentos"] == 4
     assert conversoes["repetidas"] == 2
     assert conversoes["recusadas"] == {"CONVERSAO_INTERROMPIDA": 1}
-    assert conversoes["segundos, máximo"] >= conversoes["segundos, mediana"] >= 0
+    assert conversoes["segundos, máximo"] == conversoes["segundos, mediana"] == 1
+    assert conversoes["imagens"] == {"conversor": "sha256:a", "desenhista": "sha256:b"}
     assert len(conteiner.vistos) == 6, "a rodada não converte"
 
 

@@ -133,7 +133,7 @@ Decidido pela responsável em 24/12/2026 ([issue 27](https://github.com/deboraca
 
 **Como a rodada anda.** Um currículo por vez, com todos os braços, os dois modelos e as três repetições dele antes do próximo. Assim o teto não escolhe que braço ou que classe entra, e o currículo interrompido fica fora da conta. Nenhuma chamada começa se o pior caso dela passar do teto, e a primeira recusada encerra a rodada.
 
-**Chamada sem resposta.** É repetida uma vez, no fim do currículo, e a segunda vale. Ela conta no teto pelo pior caso, porque pode ter sido cobrada. Depois de dez seguidas num modelo, a rodada espera e sonda o provedor com um pedido fixo, que não é de documento nenhum. Respondida a sonda, o problema era dos documentos, e a rodada segue. Sem resposta em três tentativas, ela para e pode ser retomada, sem pedir de novo o que já foi respondido.
+**Pedido sem resposta.** É repetido uma vez, no fim do currículo, e a segunda tentativa vale para todos os documentos com o mesmo texto. Uma tentativa por documento favoreceria o braço em que mais documentos dividem o texto, que é a pipe. A chamada conta no teto pelo pior caso, porque pode ter sido cobrada, e o relatório publica à parte o que foi cobrado. Depois de dez seguidas num modelo, a rodada espera e sonda o provedor com um pedido fixo, que não é de documento nenhum. Respondida a sonda, o problema era dos documentos, e a rodada segue. Sem resposta em três tentativas, ela para e pode ser retomada, sem pedir de novo o que já foi respondido.
 
 **A conversão** vem antes, em partes, e todos os braços leem a mesma. A interrompida é repetida sozinha, e a segunda vale. O relatório diz quantas foram.
 
@@ -145,7 +145,9 @@ O piloto não entra no resultado. O congelamento e o começo da medição contin
 
 Antes da primeira rodada, um arquivo de congelamento registra: o hash do corpus e do manifesto, a versão da pipe e de cada ferramenta, o modelo e seus parâmetros, o texto das instruções, os scripts de análise com hash, a régua, o teto e a regra de parada.
 
-O arquivo é `docs/congelamento.json`, escrito por `ferramentas/medir.py congelar`, e ainda não existe. A versão de cada parte é o hash dos arquivos dela, inclusive as dependências travadas, este protocolo e a régua. Antes de converter e antes de rodar, o programa refaz a conta. Se algo mudou, ele para e diz o quê.
+O arquivo é `docs/congelamento.json`, escrito por `ferramentas/medir.py congelar`, e ainda não existe. A versão de cada parte é o hash dos arquivos dela, inclusive as dependências travadas, este protocolo e a régua. Antes de converter e antes de rodar, o programa refaz a conta. Se algo mudou, ele para e diz o quê. As conversões e os resultados ficam presos ao congelamento de que vieram: depois de uma emenda, os currículos prontos são refeitos, e só as respostas já pagas se aproveitam.
+
+O congelamento traz também o que não vai no pedido e só uma pessoa confere: o estado dos filtros e da gravação da conta do provedor. As imagens de contêiner são construídas uma vez por medição, e o relatório traz a identidade delas. Se quem responde não é o modelo e o provedor congelados, a rodada para na primeira resposta.
 
 ## O que só a responsável decide
 

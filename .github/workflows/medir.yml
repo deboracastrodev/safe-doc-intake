@@ -1,19 +1,20 @@
 # A medição. Só começa à mão, e só com o congelamento publicado: sem ele, ou com alguma coisa
 # diferente dele, `medir.py` para antes da primeira conversão.
 #
-# O ensaio usa um currículo do piloto, congela na hora e não tem acesso à chave. A rodada de verdade
-# espera a aprovação do ambiente `medicao`, que é onde a chave fica.
+# `ensaiar` usa um currículo do piloto, congela na hora e não tem acesso à chave. `medir` espera a
+# aprovação do ambiente `medicao`, que é onde a chave fica. Uma rodada que parou continua por
+# `retomar`, e nunca por "Re-run": ele voltaria ao começo e gastaria outro teto.
 name: medir
 
 on:
   workflow_dispatch:
     inputs:
-      ensaio:
-        description: Só ensaiar, sem chamar modelo
-        type: boolean
-        default: true
-      retomar:
-        description: Número da execução que parou, para continuar dela
+      modo:
+        type: choice
+        options: [ensaiar, medir, retomar]
+        default: ensaiar
+      execucao:
+        description: "Para retomar: o número da execução que parou"
         type: string
         default: ""
 
@@ -24,26 +25,32 @@ concurrency:
   group: medir
   cancel-in-progress: false
 
+# Com o bash dito assim, a falha no meio de um cano derruba o passo
+defaults:
+  run:
+    shell: bash
+
 env:
-  CORPUS: ${{ inputs.ensaio && '1 corpus-medido --cruzar' || '60 corpus-medido --integros 240' }}
-  CONGELAMENTO: ${{ inputs.ensaio && 'ensaio.json' || 'docs/congelamento.json' }}
+  CORPUS: ${{ inputs.modo == 'ensaiar' && '1 corpus-medido --cruzar' || '60 corpus-medido --integros 240' }}
+  CONGELAMENTO: ${{ inputs.modo == 'ensaiar' && 'ensaio.json' || 'docs/congelamento.json' }}
+  UV_PYTHON: "3.12"
 
 jobs:
   preparar:
-    if: inputs.retomar == ''
-    runs-on: ubuntu-latest
+    if: inputs.modo != 'retomar'
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Instalar o uv
-        run: pipx install uv
+        run: pipx install uv==0.11.32
       - name: Instalar as dependências travadas
         run: uv sync --frozen
       - name: Gerar o corpus
         run: uv run python ferramentas/gerar_medicao.py $CORPUS
       - name: Congelar o ensaio
-        if: inputs.ensaio
-        run: uv run python ferramentas/medir.py congelar corpus-medido > "$RUNNER_TEMP/e" && mv "$RUNNER_TEMP/e" ensaio.json
+        if: inputs.modo == 'ensaiar'
+        run: uv run python ferramentas/medir.py congelar corpus-medido --conta "ensaio, sem conta" > "$CONGELAMENTO"
       - name: Conferir o congelamento
         run: uv run python ferramentas/medir.py conferir corpus-medido --congelamento "$CONGELAMENTO"
       - name: Construir as imagens
@@ -61,18 +68,18 @@ jobs:
 
   converter:
     needs: preparar
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
       matrix:
-        parte: ${{ fromJSON(inputs.ensaio && '[1, 2]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]') }}
+        parte: ${{ fromJSON(inputs.modo == 'ensaiar' && '[1, 2]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: preparado
       - name: Instalar o uv
-        run: pipx install uv
+        run: pipx install uv==0.11.32
       - name: Instalar as dependências travadas
         run: uv sync --frozen
       - name: Carregar as imagens
@@ -91,7 +98,7 @@ jobs:
 
   juntar:
     needs: converter
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -103,7 +110,7 @@ jobs:
           pattern: parte-*
           path: partes
       - name: Instalar o uv
-        run: pipx install uv
+        run: pipx install uv==0.11.32
       - name: Instalar as dependências travadas
         run: uv sync --frozen
       - name: Juntar as conversões
@@ -111,9 +118,12 @@ jobs:
       - name: Percorrer a rodada com teto zero, que para na primeira chamada
         env:
           OPENROUTER_API_KEY: nenhuma
-        run: >
-          uv run python ferramentas/medir.py rodar corpus-medido medicao
-          --congelamento "$CONGELAMENTO" --teto 0
+        run: |
+          uv run python ferramentas/medir.py rodar corpus-medido medicao --congelamento "$CONGELAMENTO" --teto 0
+          jq --exit-status '.parou | contains("TetoAtingido")' medicao/relatorio.json
+      - name: No ensaio, toda conversão tem de dar certo
+        if: inputs.modo == 'ensaiar'
+        run: jq --exit-status '."conversões".recusadas == {}' medicao/relatorio.json
       - uses: actions/upload-artifact@v4
         with:
           name: convertido
@@ -121,23 +131,28 @@ jobs:
 
   rodar:
     needs: juntar
-    if: ${{ !cancelled() && !inputs.ensaio && (inputs.retomar != '' || needs.juntar.result == 'success') }}
-    runs-on: ubuntu-latest
+    if: ${{ !cancelled() && inputs.modo != 'ensaiar' && (inputs.modo == 'retomar' || needs.juntar.result == 'success') }}
+    runs-on: ubuntu-24.04
     environment: medicao
     timeout-minutes: 350
     permissions:
       contents: read
       actions: read
     steps:
+      - name: Recusar a segunda tentativa, que não teria o gasto da primeira
+        if: github.run_attempt > 1
+        run: |
+          echo "::error::Abra outra execução com modo=retomar e execucao=$GITHUB_RUN_ID"
+          exit 1
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ inputs.retomar && 'medido' || 'convertido' }}
+          name: ${{ inputs.modo == 'retomar' && 'medido' || 'convertido' }}
           path: medicao
-          run-id: ${{ inputs.retomar || github.run_id }}
+          run-id: ${{ inputs.modo == 'retomar' && inputs.execucao || github.run_id }}
           github-token: ${{ github.token }}
       - name: Instalar o uv
-        run: pipx install uv
+        run: pipx install uv==0.11.32
       - name: Instalar as dependências travadas
         run: uv sync --frozen
       - name: Gerar o corpus

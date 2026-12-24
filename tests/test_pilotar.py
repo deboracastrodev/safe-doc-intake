@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import sys
 from dataclasses import replace
@@ -376,6 +377,7 @@ def test_custo_e_tempo_sao_so_das_chamadas_do_braco():
     linhas = [{"pedido": "a"}, {"pedido": "a"}, {"pedido": "b"}, {"pedido": None}, {"falha": "x"}]
     assert custo_e_tempo(registro, "m-1", linhas) == {
         "chamadas": 2,
+        "sem custo declarado": 0,
         "dólares": 0.5,
         "segundos, mediana": 2.0,
         "segundos, máximo": 3.0,
@@ -389,6 +391,20 @@ def test_custo_e_tempo_sao_so_das_chamadas_do_braco():
     assert custo_e_tempo(registro, "m-3", linhas) == {"chamadas": 0}
     sem_tokens = custo_e_tempo(registro, "m-1", [{"pedido": "outro"}])
     assert sem_tokens["por documento"] == {"dólares": 0.4, "segundos": 9.0}
+    sem_custo = {"valor": 0, "custo": None, "pasta": "m-4", "pedido": "a", "segundos": 2.0}
+    conta = custo_e_tempo([sem_custo], "m-4", linhas[:1])
+    assert (conta["chamadas"], conta["sem custo declarado"], conta["dólares"]) == (1, 1, 0)
+    assert conta["por documento"] == {"segundos": 2.0}
+
+
+def test_o_tempo_da_chamada_vai_ao_registro(tmp_path, gravador, monkeypatch):
+    relogio = itertools.count(step=1.5)
+    monkeypatch.setattr("gasto.time.monotonic", lambda: next(relogio))
+    gravador(_Cliente()).completar(PEDIDO)
+    registro = [json.loads(linha) for linha in (tmp_path / "gasto.jsonl").open(encoding="utf-8")]
+    conta = custo_e_tempo(registro, "m-1", [{"pedido": PEDIDO.impressao()}])
+    assert conta["segundos, mediana"] == 1.5
+    assert conta["por documento"]["tokens de saída"] == 5
 
 
 def _derrubar(gravado, vezes=QUEDAS_SEGUIDAS):
@@ -431,6 +447,35 @@ def test_a_sondagem_respondida_segue_com_os_outros_documentos(gravador, esperas)
     gravado.completar(PEDIDO)
     assert cliente.pedidos[QUEDAS_SEGUIDAS:] == [SONDA, PEDIDO]
     assert esperas == list(ESPERAS[:1])
+
+
+def test_o_teto_nao_espera_a_sondagem_que_nao_pode_pagar(gravador, esperas):
+    cliente = _Cliente(ErroDoProvedor(503))
+    pior_caso = gravador(cliente).pior_caso(montar_pedido("sem resposta 0"))
+    gravado = gravador(cliente, teto=pior_caso * (QUEDAS_SEGUIDAS + 0.5))
+    _derrubar(gravado)
+    for numero in range(20):
+        with pytest.raises(TetoAtingido):
+            gravado.completar(montar_pedido(str(numero)))
+    assert esperas == list(ESPERAS[:1])
+
+
+def test_a_resposta_paga_e_gravada_antes_de_esperar_o_disjuntor(gravador, tmp_path, monkeypatch):
+    gravadas = []
+
+    def anotar(_, respondeu):
+        gravadas.append((respondeu, (tmp_path / f"m-1/{PEDIDO.impressao()}.json").exists()))
+
+    monkeypatch.setattr("gasto.Disjuntor.anotar", anotar)
+    gravador(_Cliente()).completar(PEDIDO)
+    assert gravadas == [(True, True)]
+
+
+@pytest.mark.parametrize("resto", ['{"valor": 0.1, "pas', '{"valor": 0.1}'])
+def test_registro_de_gasto_cortado_para_e_diz_onde(tmp_path, resto):
+    (tmp_path / "gasto.jsonl").write_text('{"valor": 0.1}\n' + resto, encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"gasto\.jsonl, linha 2: registro cortado"):
+        Caixa(tmp_path / "gasto.jsonl", 1)
 
 
 def test_uma_resposta_no_meio_recomeca_a_conta_das_quedas(gravador, esperas):

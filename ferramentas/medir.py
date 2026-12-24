@@ -1,6 +1,6 @@
 """Roda a medição congelada. Só ``rodar`` chama modelo e gasta.
 
-Uso: python ferramentas/medir.py congelar CORPUS > docs/congelamento.json
+Uso: python ferramentas/medir.py congelar CORPUS --conta TEXTO > docs/congelamento.json
      python ferramentas/medir.py conferir CORPUS
      python ferramentas/medir.py converter CORPUS PASTA --parte 1/12 --conversor I --desenhista I
      python ferramentas/medir.py juntar PASTA PARTE...
@@ -10,7 +10,10 @@ Sem o congelamento, ou com alguma coisa diferente dele, nada converte nem roda. 
 ``OPENROUTER_API_KEY``.
 
 A rodada pode ser retomada na mesma pasta: o currículo pronto não roda de novo, e a resposta já
-gravada não é pedida outra vez. Com ``--teto 0`` a conta se refaz das respostas, sem gasto.
+gravada não é pedida outra vez. A pasta é de um congelamento só. Depois de uma emenda, outra pasta
+aproveita as respostas, as conversões e o ``gasto.jsonl``, mas não os currículos prontos.
+
+Com ``--teto 0`` a conta se refaz da pasta inteira, sem gasto.
 
 Em ``laudos/`` fica um arquivo por modelo e repetição, que ``analisar.py`` lê, e em
 ``relatorio.json``, o custo, o tempo e o que ficou de fora.
@@ -20,11 +23,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shutil
 import statistics
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -39,7 +44,14 @@ from bracos import (
     tarefas,
 )
 from comparacao import ler_linhas
-from congelamento import RAIZ, conferir, congelar, pedido_vazio
+from congelamento import (
+    RAIZ,
+    conferir,
+    congelar,
+    da_conversao,
+    pedido_vazio,
+    sem_o_teto,
+)
 from gasto import (
     Caixa,
     ClienteQueGrava,
@@ -53,7 +65,7 @@ from gasto import (
 )
 from pilotar import identidade
 from safe_doc_intake.lancador import ConversorEmConteiner
-from safe_doc_intake.modelo import Cliente
+from safe_doc_intake.modelo import Pedido, Resposta
 from safe_doc_intake.openrouter import ClienteOpenRouter
 
 PARADAS = {falha.__name__ for falha in (TetoAtingido, ProvedorForaDoAr)}
@@ -62,10 +74,27 @@ Laudos = dict[str, list[dict]]
 """As linhas de cada rodada, que é um modelo numa repetição."""
 
 
+class RespostaDeOutro(Exception):
+    """Quem respondeu não é o modelo ou o provedor congelado."""
+
+
+class ClienteConferido:
+    def __init__(self, cliente: ClienteOpenRouter, responde: list[str]) -> None:
+        self._cliente = cliente
+        self._modelo, self._provedor = responde
+
+    def completar(self, pedido: Pedido) -> Resposta:
+        resposta = self._cliente.completar(pedido)
+        # A recusa que chega como erro não diz o provedor
+        if resposta.modelo != self._modelo or resposta.provedor not in ("", self._provedor):
+            raise RespostaDeOutro(f"{resposta.modelo}, {resposta.provedor}")
+        return resposta
+
+
 def medir(
     corpus: Path,
     pasta: Path,
-    clientes: dict[str, Cliente],
+    clientes: dict[str, ClienteQueGrava],
     conversor: ConversorComMemoria,
     simultaneas: int = 8,
 ) -> str:
@@ -84,15 +113,21 @@ def medir(
         nome, item, braco = tarefa
         return rodar_linha(corpus, item, braco, clientes[nome], conversor, hoje)
 
+    def esquecer_falhas() -> None:
+        for cliente in clientes.values():
+            cliente.esquecer_falhas()
+
     for base, do_curriculo in por_curriculo.items():
         if (pronto := prontos / f"{base}.json").exists():
             continue
         with ThreadPoolExecutor(simultaneas) as fila:
             linhas = list(fila.map(um, do_curriculo))
+        esquecer_falhas()
         linhas = [
             um(tarefa) if falha_da_linha(linha) in SEM_RESPOSTA else linha
             for tarefa, linha in zip(do_curriculo, linhas, strict=True)
         ]
+        esquecer_falhas()
         falhas = [linha for linha in linhas if falha_da_linha(linha) not in ("", *SEM_RESPOSTA)]
         for linha in falhas:
             if falha_da_linha(linha) not in PARADAS:
@@ -120,6 +155,7 @@ def reunir_laudos(pasta: Path, rodadas: list[str]) -> None:
 
 
 def _das_conversoes(pasta: Path) -> dict:
+    origem = json.loads((pasta / "origem.json").read_text(encoding="utf-8"))
     gravadas = [
         json.loads(arquivo.read_text(encoding="utf-8"))
         for arquivo in pasta.glob("*.json")
@@ -132,7 +168,12 @@ def _das_conversoes(pasta: Path) -> dict:
         "segundos, máximo": max(segundos, default=None),
         "repetidas": sum(gravada["repetida"] for gravada in gravadas),
         "recusadas": dict(Counter(g["falha"][0] for g in gravadas if "falha" in g)),
+        "imagens": origem["imagens"],
     }
+
+
+def _dolares(valores: Iterable[float]) -> float:
+    return round(math.fsum(valores), 4)
 
 
 def relatar(corpus: Path, pasta: Path, rodadas: list[str], parou: str) -> dict:
@@ -155,7 +196,9 @@ def relatar(corpus: Path, pasta: Path, rodadas: list[str], parou: str) -> dict:
         }
     return {
         "parou": parou or None,
-        "dólares": round(sum(chamada["valor"] for chamada in registro), 4),
+        "dólares contados no teto": _dolares(chamada["valor"] for chamada in registro),
+        "dólares cobrados": _dolares(chamada.get("custo") or 0 for chamada in registro),
+        "chamadas sem resposta": sum("falha" in chamada for chamada in registro),
         "currículos prontos": len(prontos),
         "currículos de fora": sorted(curriculos - prontos),
         "conversões": _das_conversoes(pasta / "conversao"),
@@ -164,7 +207,7 @@ def relatar(corpus: Path, pasta: Path, rodadas: list[str], parou: str) -> dict:
 
 
 def _congelar(opcoes: argparse.Namespace) -> None:
-    json.dump(congelar(opcoes.corpus), sys.stdout, ensure_ascii=False, indent=2)
+    json.dump(congelar(opcoes.corpus, opcoes.conta), sys.stdout, ensure_ascii=False, indent=2)
     print()
 
 
@@ -174,10 +217,11 @@ def _conferir(opcoes: argparse.Namespace) -> None:
 
 
 def _converter(opcoes: argparse.Namespace) -> None:
-    conferir(opcoes.congelamento, opcoes.corpus)
+    congelado = conferir(opcoes.congelamento, opcoes.corpus)
     pasta = opcoes.pasta / "conversao"
     imagens = {"conversor": opcoes.conversor, "desenhista": opcoes.desenhista}
-    fixar_origem(pasta, {nome: identidade(imagem) for nome, imagem in imagens.items()})
+    identidades = {nome: identidade(imagem) for nome, imagem in imagens.items()}
+    fixar_origem(pasta, {"imagens": identidades, "arquivos": da_conversao(congelado)})
     real = ConversorEmConteiner(opcoes.conversor, desenhista=opcoes.desenhista)
     parte, partes = opcoes.parte
     itens = abrir_corpus(opcoes.corpus)[0][parte - 1 :: partes]
@@ -198,7 +242,13 @@ def _juntar(opcoes: argparse.Namespace) -> None:
 
 def _rodar(opcoes: argparse.Namespace) -> None:
     congelado = conferir(opcoes.congelamento, opcoes.corpus)
-    conversor = ConversorComMemoria(opcoes.pasta / "conversao")
+    fixar_origem(opcoes.pasta, sem_o_teto(congelado))
+    conversoes = opcoes.pasta / "conversao"
+    if not (origem := conversoes / "origem.json").exists():
+        raise SystemExit(f"não há conversões em {conversoes}")
+    if json.loads(origem.read_text(encoding="utf-8"))["arquivos"] != da_conversao(congelado):
+        raise SystemExit(f"{conversoes} saiu de um conversor que não é o congelado")
+    conversor = ConversorComMemoria(conversoes)
     itens, _ = abrir_corpus(opcoes.corpus)
     if faltam := sem_conversao(opcoes.corpus, itens, conversor):
         raise SystemExit(f"{len(faltam)} documentos sem conversão gravada: {faltam[0]}")
@@ -207,7 +257,9 @@ def _rodar(opcoes: argparse.Namespace) -> None:
     with Caixa(opcoes.pasta / "gasto.jsonl", teto) as caixa:
         clientes = {}
         for modelo in congelado["modelos"]:
-            provedor = ClienteOpenRouter(modelo["modelo"], modelo["provedor"], chave)
+            provedor = ClienteConferido(
+                ClienteOpenRouter(modelo["modelo"], modelo["provedor"], chave), modelo["responde"]
+            )
             disjuntor = Disjuntor()
             for repeticao in range(1, congelado["repetições"] + 1):
                 nome = nome_da_rodada(modelo["modelo"], modelo["provedor"], repeticao)
@@ -231,6 +283,14 @@ def _parte(texto: str) -> tuple[int, int]:
     return parte, partes
 
 
+def _teto(texto: str) -> float:
+    """``nan`` não é maior nem menor que nada, e desligaria o teto."""
+    teto = float(texto)
+    if not teto >= 0:
+        raise ValueError
+    return teto
+
+
 def main(linha: list[str] | None = None) -> None:
     analisador = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     comandos = analisador.add_subparsers(required=True)
@@ -252,13 +312,16 @@ def main(linha: list[str] | None = None) -> None:
         por_nome[nome].add_argument(
             "--congelamento", type=Path, default=RAIZ / "docs/congelamento.json"
         )
+    por_nome["congelar"].add_argument(
+        "--conta", required=True, help="como estão os filtros e a gravação da conta do provedor"
+    )
     por_nome["converter"].add_argument("--parte", type=_parte, default=(1, 1), metavar="N/TOTAL")
     por_nome["converter"].add_argument("--conversor", required=True)
     por_nome["converter"].add_argument("--desenhista", required=True)
     por_nome["converter"].add_argument("--simultaneas", type=int, default=4)
     por_nome["juntar"].add_argument("partes", type=Path, nargs="+")
     por_nome["rodar"].add_argument("--simultaneas", type=int, default=8)
-    por_nome["rodar"].add_argument("--teto", type=float, help="só para baixar o congelado")
+    por_nome["rodar"].add_argument("--teto", type=_teto, help="só para baixar o congelado")
     opcoes = analisador.parse_args(linha)
     opcoes.funcao(opcoes)
 

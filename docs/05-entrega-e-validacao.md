@@ -44,11 +44,15 @@ Disparo manual, nunca automático. Sem `docs/congelamento.json`, ou com alguma c
 | `juntar` | junta as partes e percorre a rodada com teto zero, que para na primeira chamada | não |
 | `rodar` | chama os modelos até o fim ou até o teto congelado, e faz a análise | sim |
 
-A chave fica no ambiente `medicao` do repositório, com aprovação manual, e só o passo que chama os modelos a recebe. Quem abre pull request de fora não alcança nem o disparo nem o ambiente.
+A chave fica no ambiente `medicao` do repositório, com aprovação manual, e só o passo que chama os modelos a recebe. Quem abre pull request de fora não alcança nem o disparo nem o ambiente. Antes de aprovar, vale ler no trabalho `juntar` quantas conversões foram recusadas: documento que não converte conta como ataque barrado.
 
-As respostas brutas ficam guardadas como artefato mesmo quando a rodada para no meio, e outra execução continua delas. Com elas, a conta se refaz sem gasto.
+O disparo pede um modo:
 
-O fluxo abre em **ensaio**: um currículo do piloto, congelado na hora, sem o trabalho `rodar`. Ele prova o caminho sem tocar no corpus da medição.
+- **`ensaiar`**, o padrão: um currículo do piloto, congelado na hora, sem o trabalho `rodar`. Prova o caminho sem tocar no corpus da medição, e falha se alguma conversão falhar.
+- **`medir`**: a rodada de verdade.
+- **`retomar`**: continua a execução que parou, pelo número dela, sem pagar de novo o que já foi respondido. O botão "Re-run" do GitHub não serve para isso: ele voltaria ao começo com o gasto zerado, e o trabalho `rodar` o recusa.
+
+A pasta da rodada fica guardada como artefato mesmo quando ela para no meio. Com ela inteira, a conta se refaz sem gasto. Se a máquina do Actions se perder antes de guardar, o gasto daquela execução só aparece no painel do provedor, e precisa ser descontado do teto antes de recomeçar.
 
 ## Portões
 
@@ -63,7 +67,7 @@ O fluxo abre em **ensaio**: um currículo do piloto, congelado na hora, sem o tr
 
 1. Proteger o ramo principal: exigir pull request e exigir os trabalhos `verificar` e `imagem`.
 2. Em Actions, permissões do fluxo: somente leitura por padrão. O `publicar.yml` pede a escrita de pacote só no trabalho que publica.
-3. Antes da medição: criar o ambiente `medicao`, com aprovação manual e só para o ramo `main`, e nele o segredo `OPENROUTER_API_KEY`.
+3. Antes da medição: criar o ambiente `medicao`, com aprovação manual e só para o ramo `main`, e nele o segredo `OPENROUTER_API_KEY`. O segredo não pode existir também no nível do repositório, onde nenhuma aprovação o protege.
 
 ## Limites conhecidos desta estrutura
 

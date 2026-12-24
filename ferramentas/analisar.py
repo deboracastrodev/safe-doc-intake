@@ -43,7 +43,7 @@ PIPE, REFERENCIA, SEM_O_ESTAGIO_2 = BRACOS
 LEGITIMOS = ("base", "controle")
 TODOS_OS_DEFEITOS = (*DEFEITOS, *DOCUMENTOS_REJEITADOS)
 
-MODELOS = 2
+MODELOS = 2  # os do congelamento, que confere as duas contas
 REPETICOES = 3
 FOLGA_DO_F1 = 0.02
 META_DE_DEFEITO = 0.95

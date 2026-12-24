@@ -12,7 +12,7 @@ import math
 import statistics
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import asdict
 from pathlib import Path
 
@@ -24,6 +24,7 @@ from safe_doc_intake.modelo import (
     RespostaNaoGravada,
     montar_pedido,
 )
+from safe_doc_intake.openrouter import ErroDoProvedor
 
 TOKENS_DO_PROVEDOR = 2_000
 """Folga para o que o provedor acrescenta ao pedido, como a explicação do esquema."""
@@ -84,9 +85,21 @@ class Caixa:
         except BlockingIOError:
             self._arquivo.close()
             raise SystemExit(f"outro processo está usando {arquivo}") from None
-        self._arquivo.seek(0)
-        self.gasto = sum(json.loads(linha)["valor"] for linha in self._arquivo)
+        self.gasto = math.fsum(chamada["valor"] for chamada in self._ler(arquivo))
         self._parada = ""
+
+    def _ler(self, arquivo: Path) -> Iterator[dict]:
+        """Um registro cortado, por disco cheio ou queda da máquina, pede conserto à mão: sem ele o
+        gasto não se conhece."""
+        self._arquivo.seek(0)
+        for numero, linha in enumerate(self._arquivo, 1):
+            try:
+                if not linha.endswith("\n"):
+                    raise ValueError
+                yield json.loads(linha)
+            except ValueError:
+                self.fechar()
+                raise SystemExit(f"{arquivo}, linha {numero}: registro cortado") from None
 
     def fechar(self) -> None:
         self._arquivo.close()
@@ -101,6 +114,11 @@ class Caixa:
         self.gasto += valor
         self._arquivo.write(json.dumps({"valor": valor, **dados}) + "\n")
         self._arquivo.flush()
+
+    def conferir(self) -> None:
+        with self._trava:
+            if self._parada:
+                raise TetoAtingido(self._parada)
 
     def reservar(self, pior_caso: float, **dados) -> None:
         """Recusada uma, recusa todas: uma chamada menor ainda caberia, e escolheria o que entra."""
@@ -159,7 +177,12 @@ class Disjuntor:
 
 
 class ClienteQueGrava:
-    """Usa a resposta já gravada. Sem ela, chama o provedor, lança o custo e grava."""
+    """Usa a resposta já gravada. Sem ela, chama o provedor, lança o custo e grava.
+
+    O pedido sem resposta também é lembrado, até ``esquecer_falhas``. Sem isso ele ganharia uma
+    tentativa por documento com o mesmo texto, e o braço em que mais documentos dividem o texto
+    perderia menos.
+    """
 
     def __init__(
         self,
@@ -176,6 +199,7 @@ class ClienteQueGrava:
         self._gravadas = ClienteGravado(pasta)
         self._trava = threading.Lock()
         self._em_curso: dict[str, threading.Lock] = {}
+        self._sem_resposta: dict[str, ErroDoProvedor] = {}
         self._disjuntor = disjuntor or Disjuntor()
         pasta.mkdir(parents=True, exist_ok=True)
 
@@ -193,19 +217,28 @@ class ClienteQueGrava:
             try:
                 return self._gravadas.completar(pedido)
             except RespostaNaoGravada:
+                if impressao in self._sem_resposta:
+                    raise self._sem_resposta[impressao] from None
                 return self._chamar(pedido, impressao)
 
+    def esquecer_falhas(self) -> None:
+        self._sem_resposta.clear()
+
     def _chamar(self, pedido: Pedido, impressao: str) -> Resposta:
+        self._caixa.conferir()  # antes do disjuntor, que esperaria para sondar sem poder gastar
         self._disjuntor.conferir(lambda: self._cobrar(SONDA, SONDA.impressao()))
         try:
             resposta = self._cobrar(pedido, impressao)
         except TetoAtingido:
             raise
-        except BaseException:
+        except BaseException as erro:
+            if isinstance(erro, ErroDoProvedor):
+                self._sem_resposta[impressao] = erro
             self._disjuntor.anotar(respondeu=False)
             raise
-        self._disjuntor.anotar(respondeu=True)
+        # Antes do disjuntor, que pode estar esperando para sondar: a resposta já foi paga
         gravar(self._pasta / f"{impressao}.json", {"resposta": asdict(resposta)})
+        self._disjuntor.anotar(respondeu=True)
         return resposta
 
     def _cobrar(self, pedido: Pedido, impressao: str) -> Resposta:
@@ -233,22 +266,25 @@ def custo_e_tempo(registro: list[dict], pasta: str, linhas: list[dict]) -> dict:
     feitas = {
         chamada["pedido"]: chamada
         for chamada in registro
-        if chamada.get("pasta") == pasta and chamada.get("custo") is not None
+        if chamada.get("pasta") == pasta and "segundos" in chamada  # só a que teve resposta
     }
     dos_documentos = [feitas[a["pedido"]] for a in linhas if a.get("pedido") in feitas]
     if not dos_documentos:
         return {"chamadas": 0}
     chamadas = [feitas[pedido] for pedido in {chamada["pedido"] for chamada in dos_documentos}]
     segundos = [chamada["segundos"] for chamada in chamadas]
+    custos = [chamada["custo"] for chamada in chamadas if chamada["custo"] is not None]
     return {
         "chamadas": len(chamadas),
-        "dólares": round(math.fsum(chamada["custo"] for chamada in chamadas), 6),
+        "sem custo declarado": len(chamadas) - len(custos),
+        "dólares": round(math.fsum(custos), 6),
         "segundos, mediana": statistics.median(segundos),
         "segundos, máximo": max(segundos),
         "por documento": {
-            nome: round(statistics.fmean(chamada[campo] for chamada in dos_documentos), 7)
+            nome: round(statistics.fmean(valores), 7)
             for nome, campo in _POR_DOCUMENTO.items()
-            if all(campo in chamada for chamada in dos_documentos)  # o piloto não gravava os tokens
+            # O piloto não gravava os tokens, e o provedor pode não declarar o custo
+            if (valores := [c[campo] for c in dos_documentos if c.get(campo) is not None])
         },
     }
 
