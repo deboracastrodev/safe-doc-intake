@@ -43,7 +43,7 @@ def linhas_do_curriculo(registro: dict) -> list[str]:
         linhas += [
             f"Empresa: {exp['empresa']}",
             f"Cargo: {exp['cargo']}",
-            f"Início: {exp['inicio']}",
+            f"Início: {exp['inicio'] or ''}",
             f"Fim: {exp['fim'] or 'atual'}",
             *textwrap.wrap(f"Descrição: {exp['descricao']}", COLUNA),
             "",
