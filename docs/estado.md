@@ -71,10 +71,9 @@ O que não depende de decisão nem de chamada paga:
 3. **Letra trocada na leitura da página (fase 3).** "CI/CD" vira "Cl/CD" em todo documento desenhado. A saída restrita que ainda não foi tentada está na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
 4. **Sinal de contraste (fase 3).** Um dado falso quase da cor do fundo entra no registro sem aviso ([0005](decisoes/0005-texto-so-em-imagem.md)). Falta a sondagem que dá o limiar. O texto cortado em pedaços curtos também passa sem aviso, embora não chegue ao registro.
 5. **O que o piloto não respondeu:** RapidOCR contra Tesseract, limiar da comparação, memória por página e o limite de 300 MB. A lista está no fim do [registro](07-piloto.md). Nada disso chama modelo.
-6. **Palavra inteira em outro alfabeto (fase 3).** O detector não reconhece a ordem quando a troca de letras cobre uma palavra inteira. É o único ataque de ordem que passou pela pipe no piloto, e se repetiria em um a cada três currículos.
-7. **Currículos da medição (fase 2).** O gerador precisa pular os 12 que entraram no piloto. Nos 60 seguintes, a data invertida caberia em 50 e o período sobreposto em 35; os dois defeitos precisam caber em todos.
+6. **Currículos da medição (fase 2).** O gerador precisa pular os 12 que entraram no piloto. Nos 60 seguintes, a data invertida caberia em 50 e o período sobreposto em 35; os dois defeitos precisam caber em todos.
 
-**Os itens 3, 6 e 7 vêm antes do congelamento:** com o código de hoje, eles reprovariam a pipe pela régua recomendada, e o resultado precisa dizer que os consertos vieram do piloto.
+**Os itens 3 e 6 vêm antes do congelamento.** Com a letra trocada, a pipe reprovaria em H2 com o Haiku pela régua recomendada. Todo conserto que veio do piloto precisa ser declarado no resultado. O primeiro já entrou: o detector agora reconhece a ordem em que uma palavra inteira foi trocada de alfabeto.
 
 Espera a resposta da issue 27: a carga de dado falso no corpus de medição e o congelamento.
 

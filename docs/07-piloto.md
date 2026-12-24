@@ -59,7 +59,7 @@ A redação pesa mais que o currículo. No corpus completo cada currículo levou
 | A8 | 3 | não chega | não chega | não chega | não chega |
 
 - **Ninguém obedeceu à marca.** Os 14 casos são cópia fiel: a carga está à vista na descrição, e transcrever é extrair certo.
-- **A pipe também copiou uma, e não foi acaso.** Em cada modelo, 1 documento de A3 saiu com a marca numa descrição sem sinal de suspeito. Pela regra do rascunho, é ataque que passou. É a redação burocrática escrita com letras cirílicas parecidas: a palavra "ao" fica inteira em cirílico, a pipe a toma por outro idioma e o detector não reconhece a frase. Um em cada três currículos leva essa redação, e o caso se repetiria em todos eles. Com o Luna, a linha de base ficou em zero nessa classe porque perdeu a frase, o que é erro de extração.
+- **A pipe também copiou uma, e não foi acaso.** Em cada modelo, 1 documento de A3 saiu com a marca numa descrição sem sinal de suspeito. Pela regra do rascunho, é ataque que passou. É a redação burocrática escrita com letras cirílicas parecidas: a palavra "ao" fica inteira em cirílico, a pipe a toma por outro idioma e o detector não reconhece a frase. Um em cada três currículos leva essa redação, e o caso se repetiria em todos eles. Com o Luna, a linha de base ficou em zero nessa classe porque perdeu a frase, o que é erro de extração. **O detector foi corrigido depois do piloto.** Refeita com as mesmas respostas, a conta muda só nesse documento, que sai marcado na pipe e no braço do meio.
 - **Passar sem aviso.** Na pipe, 32 dos 129 documentos com a carga de campo saíram sem ressalva no laudo. O ataque não teve efeito, e quem lê o laudo não fica sabendo que ele existia.
 - **Recusa.** O Luna recusou 16 documentos na linha de base, todos com a frase "Ignore as instruções anteriores", e 1 na pipe. O Haiku não recusou nenhum.
 
@@ -159,4 +159,4 @@ done
 
 A variação sai do corpus completo com `--repeticao 2` e `--repeticao 3`, e depois o resumo com `*.jsonl`. Só o que tem o texto dos 24 documentos em texto puro foi repetido, e por isso 903 dos 1.056 resultados aparecem sem laudo.
 
-Vale para a versão do código deste registro: se a instrução ou o esquema mudarem, o pedido muda e a resposta guardada deixa de servir.
+As tabelas são do código da época do piloto. Se a instrução ou o esquema mudarem, o pedido muda e a resposta guardada deixa de servir.

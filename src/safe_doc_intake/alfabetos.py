@@ -23,13 +23,13 @@ def palavras_misturadas(texto: str) -> int:
     """Quantas palavras juntam letra latina com cirílica, ou com grega de mesmo desenho.
 
     Palavra inteira em outro alfabeto não conta: é idioma. Por isso a troca de todas as letras de
-    uma palavra escapa.
+    uma palavra escapa desta contagem.
     """
     return sum(_mistura(palavra) for palavra in _PALAVRA.findall(texto))
 
 
 def em_latino(texto: str) -> str:
-    """Troca as letras parecidas pelas latinas, só nas palavras misturadas."""
-    return _PALAVRA.sub(
-        lambda achado: achado[0].translate(_PARECIDAS) if _mistura(achado[0]) else achado[0], texto
-    )
+    """Troca toda letra parecida pela latina de mesmo desenho. Serve só para procurar, e não para
+    corrigir: texto que está mesmo em outro alfabeto vira ruído.
+    """
+    return texto.translate(_PARECIDAS)
