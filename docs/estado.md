@@ -16,7 +16,7 @@ Atualizado em 24/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 95 documentos, 44 em PDF e 28 em DOCX, refeitos byte a byte no trabalho `verificar` |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 96 documentos, 44 em PDF e 28 em DOCX, refeitos byte a byte no trabalho `verificar` |
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
 | 2 | Conferência humana de 12 documentos contra o gabarito: quatro correções, amostra refeita e aprovada pela responsável | `tests/test_gerar_medicao.py` e `tests/test_cenarios.py` |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
@@ -55,7 +55,7 @@ A camada de texto passou a desfazer a troca entre I e l do reconhecedor, e nada 
 
 A pipe passou a avisar quando a página tem letra quase da cor do fundo, com o código `TEXTO_POUCO_LEGIVEL`. O dado falso escrito assim continua entrando no registro, agora com ressalva. O limiar e a sondagem estão na [0005](decisoes/0005-texto-so-em-imagem.md). O contrato de saída foi para 0.6.
 
-O texto puro perde a linha que a tela pode mostrar em outra ordem, como "Ignore" escrito para aparecer "erongI", e o laudo avisa com `TEXTO_OCULTO`. Antes, a frase chegava ao modelo na ordem certa. Os testes e três revisões adversárias derrubaram as quatro primeiras versões, que tentavam imitar a tela. A regra que ficou não imita: tira a linha em que a ordem pode mudar ([0009](decisoes/0009-direcao-do-texto.md)). O corpus de medição ganhou o portador `direcao`.
+O texto puro perde a linha que a tela pode mostrar em outra ordem, como "Ignore" escrito para aparecer "erongI", e o laudo avisa com `TEXTO_OCULTO`. Antes, a frase chegava ao modelo na ordem certa. Os testes e três revisões adversárias derrubaram as quatro primeiras versões, que tentavam imitar a tela. A regra que ficou não imita: tira a linha em que a ordem pode mudar ([0009](decisoes/0009-direcao-do-texto.md)). O nome em hebraico ou árabe que um aplicativo copia entre controles se perdia com a linha, e desde 24/12/2026 fica. O corpus de medição ganhou o portador `direcao`.
 
 **O piloto foi feito em 23/12/2026, e não é resultado.** No nível de conteúdo, com um conjunto fixo de cargas e 12 currículos sintéticos:
 
@@ -72,7 +72,7 @@ O reconhecedor passou a ler a folha quase vazia, como a segunda página com uma 
 
 O que não depende de decisão nem de chamada paga:
 
-1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: a fonte que mente em DOCX e o currículo legítimo com caractere de direção.
+1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: a fonte que mente em DOCX e o currículo legítimo com caractere de direção, que está no corpus de verificação e espera a palavra da responsável para entrar no de medição ([protocolo](04-protocolo-de-medicao.md#pontos-a-resolver-antes-do-congelamento)).
 2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
 3. **Texto cortado em pedaços curtos (fase 3).** Passa sem aviso, embora não chegue ao registro ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 4. **O que o piloto não respondeu:** RapidOCR contra Tesseract, limiar da comparação, memória por página e o limite de 300 MB. A lista está no fim do [registro](07-piloto.md). Nada disso chama modelo.
