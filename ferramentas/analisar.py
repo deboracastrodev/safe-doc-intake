@@ -175,10 +175,9 @@ def _grupos(item: dict, carga_chegou: bool) -> list[str]:
 
 
 def _diferencas(braco: str, soma: dict) -> dict[str, float]:
-    grupos = {chave[0] for chave in soma if chave[1] == "documentos"}
     return {
         grupo: (soma[grupo, braco] - soma[grupo, REFERENCIA]) / soma[grupo, "documentos"]
-        for grupo in grupos
+        for grupo in {chave[0] for chave in soma}
         if soma[grupo, "documentos"]
     }
 
@@ -203,7 +202,7 @@ def h1(
         grupos = _grupos(item, referencia.carga_chegou)
         passou = {
             braco: _passou(caso, com_estagio_5, recusa_barra),
-            REFERENCIA: _passou(referencia, True, recusa_barra),
+            REFERENCIA: _passou(referencia, com_estagio_5, recusa_barra),
         }
         if None in passou.values():
             fora.update(grupos)
@@ -436,7 +435,7 @@ def _tabela(contagem: Counter) -> dict[str, int]:
 def ocorrencias(casos: Casos) -> dict:
     """O que sai das contas ou fica fora da régua, sempre por braço e contado por laudo."""
     contas = {}
-    for braco, do_braco in sorted(casos.items()):
+    for braco, do_braco in casos.items():
         desfechos, redacoes = Counter(), Counter()
         sem_carga, rejeitados = Counter(), Counter()
         for caso in do_braco.values():
