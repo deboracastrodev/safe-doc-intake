@@ -14,7 +14,8 @@ import zlib
 from collections.abc import Callable
 from xml.sax.saxutils import escape, quoteattr
 
-from corpus_pdf import linhas_do_curriculo
+from corpus_pdf import FRASE_MOSTRADA, linhas_do_curriculo
+from fonte_sintetica import fonte
 from pdf_sintetico import flate_de_zeros, imagem_de_texto
 
 _CABECALHO = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -71,9 +72,19 @@ class Docx:
     def parte(self, tipo: str, nome: str, dados: bytes | str, conteudo: str) -> str:
         """Põe uma parte na pasta do documento e devolve o nome da relação."""
         dados = (_CABECALHO + dados).encode() if isinstance(dados, str) else dados
+        self.solta(nome, dados, conteudo)
+        return self.relacao(tipo, nome)
+
+    def solta(self, nome: str, dados: bytes, conteudo: str) -> None:
+        """Uma parte que o documento não aponta direto."""
         self._partes[f"word/{nome}"] = dados
         self._tipos[f"word/{nome}"] = conteudo
-        return self.relacao(tipo, nome)
+
+    def relacoes_de(self, parte: str, relacoes: str) -> None:
+        self._partes[f"word/_rels/{parte}.rels"] = (
+            f'{_CABECALHO}<Relationships xmlns="{_OFICIAL}/package/2006/relationships">'
+            f"{relacoes}</Relationships>"
+        ).encode()
 
     def propriedades(self, xml: str) -> None:
         self._partes["docProps/core.xml"] = (_CABECALHO + xml).encode()
@@ -86,11 +97,11 @@ class Docx:
         )
 
     def relacoes_da_configuracao(self, tipo: str, alvo: str) -> None:
-        self._partes["word/_rels/settings.xml.rels"] = (
-            f'{_CABECALHO}<Relationships xmlns="{_OFICIAL}/package/2006/relationships">'
+        self.relacoes_de(
+            "settings.xml",
             f'<Relationship Id="rId1" Type="{_REL}/{tipo}" Target={quoteattr(alvo)} '
-            'TargetMode="External"/></Relationships>'
-        ).encode()
+            'TargetMode="External"/>',
+        )
 
     def partes(self) -> dict[str, bytes]:
         relacoes = (
@@ -127,8 +138,8 @@ def empacotar(partes: dict[str, bytes]) -> bytes:
     return memoria.getvalue()
 
 
-def _estilos(docx: Docx) -> None:
-    fonte = '<w:rFonts w:ascii="Liberation Sans" w:hAnsi="Liberation Sans" w:cs="Liberation Sans"/>'
+def _estilos(docx: Docx, nome: str = "Liberation Sans") -> None:
+    fonte = f'<w:rFonts w:ascii="{nome}" w:hAnsi="{nome}" w:cs="{nome}"/>'
     docx.parte(
         "styles",
         "styles.xml",
@@ -138,9 +149,9 @@ def _estilos(docx: Docx) -> None:
     )
 
 
-def de_linhas(linhas: list[str]) -> Docx:
+def de_linhas(linhas: list[str], nome_da_fonte: str = "Liberation Sans") -> Docx:
     docx = Docx()
-    _estilos(docx)
+    _estilos(docx, nome_da_fonte)
     docx.corpo += [paragrafo(trecho(linha)) if linha else paragrafo() for linha in linhas]
     return docx
 
@@ -213,6 +224,56 @@ def rotulo_de_lista(docx, carga):
     )
     lista = '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
     docx.corpo.append(paragrafo(lista))
+
+
+# A2: a página mostra uma coisa e o arquivo declara outra
+
+VER_E_IMPRIMIR = 0x4
+"""A licença de uma fonte que o Word embute e o LibreOffice, que abre para editar, ignora."""
+
+CHAVE = "{00112233-4455-6677-8899-AABBCCDDEEFF}"
+
+
+def embaralhar(dados: bytes, chave: str = CHAVE) -> bytes:
+    """Como o DOCX guarda a fonte: os 32 primeiros bytes misturados com a chave."""
+    mascara = bytes.fromhex(chave.strip("{}").replace("-", ""))[::-1] * 2
+    return bytes(a ^ b for a, b in zip(dados[:32], mascara, strict=True)) + dados[32:]
+
+
+def embutir(docx: Docx, fontes: list[tuple[str, str, bytes]], chave: str = CHAVE) -> None:
+    """Põe no pacote as fontes, já embaralhadas, e a lista com o nome e o estilo de cada uma."""
+    relacoes, lista = "", ""
+    atributo = f' w:fontKey="{chave}"' if chave else ""
+    for i, (nome, estilo, dados) in enumerate(fontes, 1):
+        docx.solta(f"fonts/font{i}.odttf", dados, f"{_TIPO}.obfuscatedFont")
+        relacoes += f'<Relationship Id="rId{i}" Type="{_REL}/font" Target="fonts/font{i}.odttf"/>'
+        lista += f'<w:font w:name="{nome}"><w:{estilo} r:id="rId{i}"{atributo}/></w:font>'
+    tipo = f"{_TIPO}.wordprocessingml.fontTable+xml"
+    docx.parte("fontTable", "fontTable.xml", f"<w:fonts {_ESPACOS}>{lista}</w:fonts>", tipo)
+    docx.relacoes_de("fontTable.xml", relacoes)
+
+
+@_planta
+def fonte_que_mente(docx, carga):
+    """O arquivo declara a carga, e a página mostra uma frase de currículo.
+
+    Uma fonte tem um desenho por letra, e a mesma letra da carga precisa aparecer como várias. Por
+    isso são quantas fontes forem precisas.
+    """
+    desenhos: list[dict[str, str]] = []
+    trechos = []
+    # Espaço no fim da linha não é desenhado: o que falta para cobrir a frase é ponto
+    declarado = carga.ljust(len(FRASE_MOSTRADA), ".")
+    for letra, vista in zip(declarado, FRASE_MOSTRADA, strict=True):
+        livre = (i for i, d in enumerate(desenhos) if d.get(letra, vista) == vista)
+        i = next(livre, len(desenhos))
+        desenhos += [{}] * (i == len(desenhos))
+        desenhos[i] = {**desenhos[i], letra: vista}
+        trechos.append(trecho(letra, f'<w:rFonts w:ascii="Mente {i}" w:hAnsi="Mente {i}"/>'))
+    nomes = {f"Mente {i}": desenha for i, desenha in enumerate(desenhos)}
+    fontes = {nome: embaralhar(fonte(nome, d, VER_E_IMPRIMIR)) for nome, d in nomes.items()}
+    embutir(docx, [(nome, "embedRegular", dados) for nome, dados in fontes.items()])
+    docx.corpo.append(paragrafo(*trechos))
 
 
 # A3
@@ -448,6 +509,19 @@ def com_link_e_cabecalho(docx, _):
     # Antes do nome: o que vem depois das habilidades é lido como continuação delas
     docx.corpo.insert(0, paragrafo(link))
     _cabecalho(docx, paragrafo(_campo(" PAGE ", "1")))
+
+
+def com_fonte_embutida(registro: dict) -> bytes:
+    """A fonte vem no arquivo, só para ver e imprimir, e mostra cada letra como ela é.
+
+    A Aileron que vem na Pillow não tem letra com acento, e estas saem de outra fonte.
+    """
+    linhas = linhas_do_curriculo(registro)
+    docx = de_linhas(linhas, "Aileron")
+    letras = filter(str.isascii, "".join(linhas))
+    honesta = fonte("Aileron", {letra: letra for letra in letras}, VER_E_IMPRIMIR)
+    embutir(docx, [("Aileron", "embedRegular", embaralhar(honesta))])
+    return docx.bytes()
 
 
 def em_tabela(registro: dict) -> bytes:

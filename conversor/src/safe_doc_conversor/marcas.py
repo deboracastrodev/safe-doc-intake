@@ -6,11 +6,14 @@ Cada parte passa por ``limpar``, que a deixa como a página final deve ficar e c
 from __future__ import annotations
 
 from collections import Counter
+from copy import deepcopy
 from dataclasses import dataclass, field
 
 from lxml import etree
 
 from .nomes import atributo, da_equacao, do_texto, nome_local
+
+_COM_ESPACOS = "{http://www.w3.org/XML/1998/namespace}space"
 
 _EXCLUIDO = {"del", "moveFrom", "conflictDel"}
 _INSERIDO = {"ins", "moveTo", "conflictIns"}
@@ -240,13 +243,19 @@ def _achatar_campos(raiz: etree._Element) -> Counter[str]:
 
 
 def _escrever_equacoes(raiz: etree._Element) -> None:
-    """Escreve a equação como texto corrido: a imagem não tem o módulo que a desenha."""
+    """Escreve a equação como texto corrido: a imagem não tem o módulo que a desenha.
+
+    Cada trecho leva a formatação dele, porque a letra pode ser branca, oculta ou de outra fonte.
+    """
     espaco = etree.QName(raiz).namespace
+    formatacao = f"{{{espaco}}}rPr"
     for no in [n for n in raiz.iter() if da_equacao(n) == "oMath"]:
-        trecho = etree.Element(f"{{{espaco}}}r")
-        texto = etree.SubElement(trecho, f"{{{espaco}}}t")
-        texto.text = " ".join(t.text or "" for t in no.iter() if nome_local(t) == "t")
-        no.addprevious(trecho)
+        for escrito in [n for n in no.iter() if nome_local(n) == "t"]:
+            trecho = etree.Element(f"{{{espaco}}}r")
+            trecho.extend(map(deepcopy, escrito.getparent().iterchildren(formatacao)))
+            texto = etree.SubElement(trecho, f"{{{espaco}}}t", {_COM_ESPACOS: "preserve"})
+            texto.text = f"{escrito.text or ''} "
+            no.addprevious(trecho)
         remover(no)
     for no in [n for n in raiz.iter() if da_equacao(n) == "oMathPara"]:
         _desembrulhar(no)

@@ -39,6 +39,7 @@ INVENTARIO = dict.fromkeys(
         "camada",
         "texto_auxiliar",
         "metadado",
+        "fonte",
         "revisao",
     ),
     0,

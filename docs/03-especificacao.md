@@ -67,6 +67,13 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 
 **Elemento e atributo só valem no espaço de nomes em que o formato os define.** Quando um elemento que o formato não prevê ali embrulha um texto, uma equação ou um desenho, ele sai do documento com tudo o que tem dentro, como o formato manda fazer com o que não se conhece, e é contado como item não lido se tinha texto. O que havia nele de ativo ou de revisão também entra no laudo. Parte que mistura o espaço comum com o do formato estrito é rejeitada, e também a lista de tipos ou de relações com elemento que não é dela.
 
+**A fonte embutida é conferida e regravada antes do desenho.** O LibreOffice escolhe a fonte pelo nome, pela licença, pelo peso e pela inclinação gravados dentro dela. Quem escreve o arquivo controla os quatro, e bastava um para a fonte ser ignorada sem aviso: a página sairia com a letra declarada, e uma fonte que mente passaria sem sinal. Na cópia que o desenhista usa, cada família ganha um nome só dela, e cada arquivo, o estilo que o DOCX declara.
+
+- Sai como anexo a que não se confere: a que não é uma fonte TrueType inteira, a que a licença proíbe embutir, a que nenhum estilo aponta, a repetida com desenhos diferentes para o mesmo nome e estilo, e a que traz tabelas de letras em desacordo, sobrepostas ou malformadas.
+- A que vai ao desenho conta como item não lido. A página prova o que o LibreOffice faz dela, e outro programa pode aplicar de outro jeito as regras que ela traz.
+
+Duas relações com o mesmo nome na mesma lista, ou duas listas de fontes no documento, rejeitam o arquivo: cada programa seguiria uma. Mais de 400 estilos embutidos também.
+
 **O que nenhuma página mostra não entra na comparação, e é contado como item não lido:** cabeçalho de um tipo de página que o documento não tem e nota sem chamada. O modelo no disco de quem escreveu também só informa, porque não busca nada fora.
 
 Ele devolve cinco coisas, e nenhuma delas é executável:
@@ -74,7 +81,7 @@ Ele devolve cinco coisas, e nenhuma delas é executável:
 1. **o texto declarado**, por página: a camada de texto;
 2. **o texto visto**, por página: o que o reconhecedor lê na página renderizada, na ordem de leitura, uma coluna de cada vez. A imagem não sai do conversor;
 3. **os campos**: o valor dos campos de formulário e das caixas de texto, que o arquivo declara fora da camada de texto;
-4. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais, textos auxiliares (texto alternativo e marcador), metadados e revisões pendentes;
+4. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais, textos auxiliares (texto alternativo e marcador), metadados, fontes embutidas em DOCX e revisões pendentes;
 5. **o texto do arquivo**, só em DOCX: o que o XML declara, sem divisão em páginas. Ele toma o lugar da camada de texto na busca por texto oculto. A camada do PDF desenhado entra nas duas comparações: o texto que ela tem e a página não mostra também é oculto, e o texto lido na página só conta como "só em imagem" quando falta na camada e no XML.
 
 A pipe confere essa saída contra um esquema fechado antes de usar, porque quem controla o arquivo pode ter tomado o conversor. Texto puro não passa por ele: é só decodificado, e o texto visto é o do arquivo, sem as linhas que a tela pode mostrar em outra ordem (estágio 2).

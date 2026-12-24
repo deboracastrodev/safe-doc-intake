@@ -81,18 +81,24 @@ def da_equacao(no: etree._Element) -> str:
     return _nome_em(no, _EQUACAO)
 
 
-def _atributo_em(no: etree._Element, nome: str, espacos: tuple[str, ...]) -> str:
-    return next((v for e in espacos if (v := no.get(f"{{{e}}}{nome}")) is not None), "")
+def _chave_em(no: etree._Element, nome: str, espacos: tuple[str, ...]) -> str:
+    chaves = [f"{{{espaco}}}{nome}" for espaco in espacos]
+    return next((chave for chave in chaves if chave in no.attrib), chaves[0])
 
 
-def atributo(no: etree._Element, nome: str) -> str:
+def atributo(no: etree._Element, nome: str, ausente: str = "") -> str:
     """O atributo do WordprocessingML."""
-    return _atributo_em(no, nome, _TEXTO)
+    return no.get(_chave_em(no, nome, _TEXTO), ausente)
+
+
+def nome_da_ligacao(no: etree._Element) -> str:
+    """O atributo que diz a relação, com o espaço que a parte usa."""
+    return _chave_em(no, "id", _LIGACAO)
 
 
 def ligacao(no: etree._Element) -> str:
     """O nome da relação que o elemento usa."""
-    return _atributo_em(no, "id", _LIGACAO)
+    return no.get(nome_da_ligacao(no), "")
 
 
 def escrito(no: etree._Element) -> str:

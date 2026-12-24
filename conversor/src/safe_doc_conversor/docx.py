@@ -18,6 +18,7 @@ from urllib.parse import unquote
 
 from lxml import etree
 
+from . import fontes
 from .marcas import filho, ligado, limpar, remover, somar
 from .nomes import atributo, do_texto, escrito, ligacao, nome_local, tirar_estranhos
 from .pacote import Pacote, Relacao
@@ -107,7 +108,7 @@ def _tirar_elementos(pacote: Pacote, parte: str) -> dict[str, str]:
 
 
 def _classe_da_relacao(pacote: Pacote, parte: str, relacao: Relacao) -> str | None:
-    """A classe do que precisa sair, ou nada quando a relação fica."""
+    """A classe do que precisa sair, ou nada quando a relação fica. A fonte se decide antes."""
     if classe := _RELACOES_PROIBIDAS.get(relacao.tipo):
         return classe
     if relacao.externa:
@@ -121,17 +122,18 @@ def _classe_da_relacao(pacote: Pacote, parte: str, relacao: Relacao) -> str | No
         return "texto_auxiliar"
     if relacao.alvo in pacote.raizes or pacote.e_imagem(relacao.alvo):
         return None
-    # A fonte embutida fica: é por ela que a página pode mostrar outra letra
-    if relacao.tipo.startswith("font") and _raiz(pacote, parte) == "fonts":
-        return None
     return "metadado" if relacao.tipo == "printerSettings" else "anexo"
 
 
 def _cortar_relacoes(pacote: Pacote) -> Iterator[str]:
-    """Tira o que é ativo ou busca fora. O link clicável fica, porque só age se a pessoa pedir."""
+    """Tira o que é ativo ou busca fora. O link clicável e a fonte ficam, e contam."""
+    embutidas, contagem = fontes.preparar(pacote)
+    yield from contagem.elements()
     for parte in ["", *pacote.alcancadas()]:
         por_elemento = _tirar_elementos(pacote, parte)
         for relacao in pacote.relacoes(parte):
+            if relacao.alvo in embutidas and not relacao.externa:
+                continue
             classe = _classe_da_relacao(pacote, parte, relacao)
             if classe in (None, "acao") and relacao.nome in por_elemento:
                 classe = por_elemento[relacao.nome]

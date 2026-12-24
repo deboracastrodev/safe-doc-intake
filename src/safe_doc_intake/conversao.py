@@ -24,8 +24,12 @@ from .saneamento import MAXIMO_DE_CARACTERES
 ATIVOS = ("script", "anexo", "acao")
 """Itens que fazem algo ou carregam outro arquivo. A presença deles é ressalva."""
 
-NAO_LIDOS = ("link", "anotacao", "texto_auxiliar", "metadado")
-"""Itens comuns em documento legítimo, que a pipe não lê. A presença deles é informação."""
+NAO_LIDOS = ("link", "anotacao", "texto_auxiliar", "metadado", "fonte")
+"""Itens comuns em documento legítimo, que a pipe não lê. A presença deles é informação.
+
+A fonte é a embutida num DOCX: a página mostra o que o LibreOffice faz dela, e outro programa pode
+aplicar de outro jeito as regras que ela traz.
+"""
 
 
 class FalhaDeConversao(Exception):

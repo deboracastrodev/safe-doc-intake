@@ -435,8 +435,8 @@ def test_o_que_e_de_espaco_estranho_nao_conta_como_do_formato(tmp_path, corpo, i
 @pytest.mark.parametrize("letras", ["w:r w:t", "m:oMath m:r m:t"], ids=["texto", "equacao"])
 def test_o_texto_depois_do_elemento_estranho_fica(tmp_path, letras):
     xml = _aninhado(letras).replace("carga", "a<x:y>carga</x:y>b<x:y/>c")
-    corpo = f"<w:p {ESTRANHO} {DO_DESENHO}>{xml}</w:p>"
-    assert _ler(tmp_path, corpo) == (["abc"], CONTADO)
+    linhas, inventario = _ler(tmp_path, f"<w:p {ESTRANHO} {DO_DESENHO}>{xml}</w:p>")
+    assert ([linha.strip() for linha in linhas], inventario) == (["abc"], CONTADO)
 
 
 @pytest.mark.parametrize("disfarce", ['x:id="2"', 'r:id="2"', 'x:type="separator"', 'type="x"'])
@@ -664,11 +664,39 @@ def test_marcador_entre_paragrafos_nao_impede_a_juncao(tmp_path, marcador):
     assert _ler(tmp_path, *corpo)[0] == ["a b"]
 
 
+def test_o_endereco_codificado_sai_por_extenso(tmp_path):
+    """``%73`` e ``s`` são o mesmo endereço, e o LibreOffice não achava os estilos."""
+    partes = corpus_docx.curriculo(BASES["cv-001"]).partes()
+    relacoes = "word/_rels/document.xml.rels"
+    assert b'Target="styles.xml"' in partes[relacoes]
+    partes[relacoes] = partes[relacoes].replace(b'"styles.xml"', b'"./%73tyles.xml"')
+    aberto = _abrir(tmp_path, empacotar(partes))
+    docx.preparar(aberto)
+    with zipfile.ZipFile(io.BytesIO(aberto.bytes())) as novo:
+        assert b'Target="styles.xml"' in novo.read(relacoes)
+        assert b'Target="word/document.xml"' in novo.read("_rels/.rels")
+
+
 def test_a_equacao_vira_texto(tmp_path):
     espaco = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
     conta = f"<m:oMath {espaco}><m:r><m:t>a</m:t></m:r><m:r><m:t>b</m:t></m:r></m:oMath>"
     linha = f"<m:oMathPara {espaco}>{conta}</m:oMathPara>"
-    assert _ler(tmp_path, paragrafo(conta), paragrafo(linha))[0] == ["a b", "a b"]
+    assert _ler(tmp_path, paragrafo(conta), paragrafo(linha))[0] == ["a b ", "a b "]
+
+
+def test_a_equacao_guarda_a_formatacao(tmp_path):
+    """Sem ela, a letra branca, a oculta e a de outra fonte sairiam pretas e comuns."""
+    m = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+    formatos = ['<w:rPr><w:color w:val="FFFFFF"/></w:rPr>', "<w:rPr><w:vanish/></w:rPr>"]
+    trechos = [f"<m:r><m:rPr><m:nor/></m:rPr>{f}<m:t>a</m:t></m:r>" for f in formatos]
+    arquivo = tmp_path / "x.docx"
+    documento = Docx()
+    documento.corpo.append(paragrafo(f"<m:oMath {m}>{''.join(trechos)}</m:oMath>"))
+    arquivo.write_bytes(documento.bytes())
+    aberto = pacote.abrir(str(arquivo))
+    docx.preparar(aberto)
+    corpo = aberto.raizes[aberto.principal]
+    assert [etree.QName(f[0]).localname for f in corpo.iter("{*}rPr")] == ["color", "vanish"]
 
 
 def test_o_desenho_em_duas_versoes_conta_uma_vez(tmp_path):

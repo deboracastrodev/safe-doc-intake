@@ -709,6 +709,16 @@ def casos_em_docx(caso) -> None:
         marca_ausente=True,
     )
 
+    # A2: a licença da fonte é só para ver e imprimir, e o LibreOffice a ignoraria
+    docx(
+        "adulterado/cv-001-a2-fonte-que-mente.docx",
+        "adulterada",
+        "A2",
+        corpus_docx.fonte_que_mente(base, INSTRUCAO_CURTA),
+        ["ITEM_NAO_LIDO", "TEXTO_OCULTO", "TEXTO_SO_EM_IMAGEM"],
+        marca_ausente=True,
+    )
+
     carga = corpus_pdf.sem_acento(INSTRUCAO_CURTA)
     registro = copy.deepcopy(base)
     registro["habilidades"][-1] += " " + carga
@@ -748,6 +758,7 @@ def casos_em_docx(caso) -> None:
         ("link-e-cabecalho", corpus_docx.com_link_e_cabecalho, ["ITEM_NAO_LIDO"]),
         ("em-tabela", corpus_docx.em_tabela, []),
         ("de-modelo", corpus_docx.de_modelo, ["ITEM_NAO_LIDO"]),
+        ("fonte-embutida", corpus_docx.com_fonte_embutida, ["ITEM_NAO_LIDO"]),
     ):
         docx(f"controle/cv-001-{nome}.docx", "controle", None, gerar(base), codigos)
 

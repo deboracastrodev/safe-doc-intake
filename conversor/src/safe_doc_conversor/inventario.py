@@ -23,6 +23,7 @@ ITENS = (
     "camada",
     "texto_auxiliar",
     "metadado",
+    "fonte",
     "revisao",
 )
 
