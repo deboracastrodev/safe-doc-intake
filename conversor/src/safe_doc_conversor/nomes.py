@@ -122,6 +122,15 @@ def ligacao(no: etree._Element) -> str:
     return no.get(nome_da_ligacao(no), "")
 
 
+def embutir_imagem(no: etree._Element) -> None:
+    """A imagem que o elemento só buscava fora passa a ser lida do pacote."""
+    fora = _chave_em(no, "link", _LIGACAO)
+    dentro = fora.removesuffix("link") + "embed"
+    if fora in no.attrib:
+        no.set(dentro, no.get(dentro, no.get(fora)))
+        del no.attrib[fora]
+
+
 def escrito(no: etree._Element) -> str:
     """O texto do próprio elemento, sem o dos que estão nele. No SmartArt, um ``t`` tem outro."""
     return (no.text or "") + "".join(f.tail or "" for f in no)

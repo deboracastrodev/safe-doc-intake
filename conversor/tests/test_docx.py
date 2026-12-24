@@ -854,27 +854,40 @@ def test_nome_codificado_no_pacote(tmp_path):
     assert _preparado(tmp_path, documento.bytes())[1] == {}
 
 
-def _com_svg(dtd: str) -> bytes:
+def _com_svg(svg: str, codificacao: str = "utf-8") -> tuple[bytes, bytes]:
     documento = Docx()
-    svg = f'<!DOCTYPE svg {dtd}><svg xmlns="http://www.w3.org/2000/svg"/>'
-    documento.parte("image", "figura.svg", svg, "image/svg+xml")
-    return documento.bytes()
+    imagem = f'<?xml version="1.0" encoding="{codificacao}"?>{svg}'.encode(codificacao)
+    documento.parte("image", "figura.svg", imagem, "image/svg+xml")
+    return documento.bytes(), imagem
 
 
-def test_svg_que_so_cita_a_dtd_a_perde(tmp_path):
-    w3c = 'PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"'
-    aberto = _preparado(tmp_path, _com_svg(w3c))[0]
-    regravado = zipfile.ZipFile(io.BytesIO(aberto.bytes())).read("word/figura.svg")
-    assert b"DOCTYPE" not in regravado
+SVG = '<svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
+W3C = 'PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"'
 
 
 @pytest.mark.parametrize(
-    "regra", ['<!ATTLIST text display CDATA "none">', '<!ENTITY n "">', '<!ENTITY % n "">']
+    ("svg", "codificacao"),
+    [
+        (f"<!DOCTYPE svg {W3C}>{SVG.format('')}", "utf-8"),
+        (f"<!DOCTYPE svg {W3C}>{SVG.format('<desc>a &b; c</desc>')}", "utf-8"),
+        (f"<!DOCTYPE s:svg {W3C}><s:svg xmlns:s='http://www.w3.org/2000/svg'/>", "utf-8"),
+        (f"<!DOCTYPE svg [<!ATTLIST text x CDATA 'none'>]>{SVG.format('')}", "utf-8"),
+        (SVG.format("<!-- a --><?b c?>"), "utf-16"),
+    ],
+    ids=["cita a DTD", "entidade sem definição", "prefixo", "atributo na DTD", "utf-16"],
 )
-def test_svg_com_regra_na_dtd_rejeita(tmp_path, regra):
-    """A regra muda o que a imagem mostra, e a regravação a perde."""
+def test_svg_vai_ao_desenho_como_veio(tmp_path, svg, codificacao):
+    """Reescrita, a imagem pode mostrar outra coisa, e nas duas páginas ao mesmo tempo."""
+    dados, imagem = _com_svg(svg, codificacao)
+    regravado = _preparado(tmp_path, dados)[0].bytes()
+    assert zipfile.ZipFile(io.BytesIO(regravado)).read("word/figura.svg") == imagem
+
+
+@pytest.mark.parametrize("entidade", ['n ""', '% n ""', 'n SYSTEM "a"'])
+def test_svg_que_define_entidade_rejeita(tmp_path, entidade):
+    svg = f"<!DOCTYPE svg [<!ENTITY {entidade}>]>{SVG.format('')}"
     with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
-        _preparado(tmp_path, _com_svg(f"[{regra}]"))
+        _preparado(tmp_path, _com_svg(svg)[0])
 
 
 def test_o_custo_acompanha_o_tamanho(tmp_path):

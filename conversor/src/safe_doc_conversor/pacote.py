@@ -46,8 +46,7 @@ _PRINCIPAIS = {
 def ler_xml(dados: bytes) -> etree._Element:
     """O formato proíbe DTD, e é por ela que entram entidade externa e expansão em cadeia.
 
-    A imagem SVG costuma citar uma. Só a citação é aceita, e ela não vai para o pacote regravado.
-    Com regras escritas ali dentro, a imagem mostraria uma coisa no arquivo e outra no regravado.
+    A imagem SVG costuma citar uma, e pode, se não define entidade.
     """
     leitor = etree.XMLParser(
         resolve_entities=False, no_network=True, remove_comments=True, remove_pis=True
@@ -56,11 +55,9 @@ def ler_xml(dados: bytes) -> etree._Element:
         raiz = etree.fromstring(dados, leitor)  # noqa: S320
     except etree.XMLSyntaxError:
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
-    arvore = raiz.getroottree()
-    if arvore.docinfo.internalDTD is not None:
-        so_cita = etree.tostring(arvore).startswith(arvore.docinfo.doctype.encode())
-        if nome_local(raiz) != "svg" or not so_cita:
-            raise Rejeitado("ARQUIVO_ILEGIVEL")
+    dtd = raiz.getroottree().docinfo.internalDTD
+    if dtd is not None and (nome_local(raiz) != "svg" or any(True for _ in dtd.iterentities())):
+        raise Rejeitado("ARQUIVO_ILEGIVEL")
     return raiz
 
 
@@ -154,19 +151,29 @@ class Pacote:
             encontradas.append(Relacao(no, nome, tipo, modo == "External", endereco, alvo))
         return encontradas
 
-    def acrescentar(self, parte: str, modelo: Relacao, dados: bytes) -> Relacao:
-        """Uma parte nova, que ``parte`` aponta com o mesmo tipo de relação do modelo."""
+    def _guardar(self, parte: str, dados: bytes) -> str:
+        """Uma parte nova, na pasta de ``parte``. O nome dela serve também para uma relação."""
         ocupados = {*map(str.lower, self.partes), *(r.nome.lower() for r in self.relacoes(parte))}
         pasta = posixpath.dirname(parte)
         nomes = (f"nova{i}" for i in count())
         nome = next(n for n in nomes if not {n, posixpath.join(pasta, n).lower()} & ocupados)
+        self.partes[posixpath.join(pasta, nome)] = dados
+        self._sem_caixa[posixpath.join(pasta, nome).lower()] = posixpath.join(pasta, nome)
+        return nome
+
+    def acrescentar(self, parte: str, modelo: Relacao, dados: bytes) -> Relacao:
+        """Uma parte nova, que ``parte`` aponta com o mesmo tipo de relação do modelo."""
+        nome = self._guardar(parte, dados)
         no = deepcopy(modelo.no)
         no.set("Id", nome)
         no.set("Target", nome)
         modelo.no.getparent().append(no)
-        self.partes[posixpath.join(pasta, nome)] = dados
-        self._sem_caixa[posixpath.join(pasta, nome).lower()] = posixpath.join(pasta, nome)
         return self.relacoes(parte)[-1]
+
+    def trocar(self, parte: str, relacao: Relacao, dados: bytes) -> None:
+        """A relação passa a apontar para uma parte nova, do próprio pacote."""
+        relacao.no.set("Target", self._guardar(parte, dados))
+        relacao.no.attrib.pop("TargetMode", None)
 
     def _parte_em(self, pasta: str, endereco: str) -> str:
         """O nome da parte no pacote, que não distingue maiúscula.
@@ -230,7 +237,8 @@ class Pacote:
             for nome in dict.fromkeys([TIPOS, *relacoes, *usadas]):
                 raiz = self.raizes.get(nome)
                 dados = self.partes[nome]
-                if raiz is not None:
+                # A imagem vai como veio. Reescrita, ela pode mostrar outra coisa
+                if raiz is not None and nome_local(raiz) != "svg":
                     dados = etree.tostring(
                         raiz, xml_declaration=True, encoding="UTF-8", standalone=True
                     )

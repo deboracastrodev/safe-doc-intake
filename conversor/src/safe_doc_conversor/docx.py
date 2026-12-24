@@ -10,6 +10,7 @@ nome da relação: o LibreOffice ignora os dois, e um rótulo falso esconderia a
 
 from __future__ import annotations
 
+import base64
 import io
 import re
 import zipfile
@@ -35,6 +36,7 @@ from .nomes import (
     do_desenho,
     do_texto,
     do_vml,
+    embutir_imagem,
     escrito,
     ligacao,
     nome_local,
@@ -94,6 +96,12 @@ _ELEMENTOS_PROIBIDOS = {
 }
 _OPCOES = {"", "altChunkPr", "matchSrc"}
 """O que do formato pode estar dentro deles. O vazio é o que não é do texto."""
+
+_COM_IMAGEM = {"blip", "fill", "imagedata", "stroke", "svgBlip"}
+_BRANCO = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mP4DwABAQEAHLCMmQAAAABJRU5ErkJggg=="
+)
+"""Uma imagem PNG de um ponto."""
 
 _MODELO_LOCAL = re.compile(r"(?:file:///)?[A-Za-z]:[\\/]")
 """O modelo no disco de quem escreveu. Com servidor no endereço, é busca de fora."""
@@ -163,6 +171,18 @@ def _classe_da_relacao(pacote: Pacote, parte: str, relacao: Relacao) -> str | No
     return "metadado" if relacao.tipo == "printerSettings" else "anexo"
 
 
+def _tapar(pacote: Pacote, parte: str, relacao: Relacao) -> bool:
+    """Põe branco no lugar da imagem que sai. Sem isso, a página mostraria o que ela cobria."""
+    raiz = pacote.raizes.get(parte)
+    desenhos = [] if raiz is None else [n for n in raiz.iter("*") if nome_local(n) in _COM_IMAGEM]
+    quem_usa = [no for no in desenhos if relacao.nome in no.values()]
+    if quem_usa:
+        pacote.trocar(parte, relacao, _BRANCO)
+    for no in quem_usa:
+        embutir_imagem(no)
+    return bool(quem_usa)
+
+
 def _cortar_relacoes(pacote: Pacote, embutidas: set[str]) -> Iterator[str]:
     """Tira o que é ativo ou busca fora. O link clicável fica, e conta. A fonte só fica."""
     for parte in ["", *pacote.alcancadas()]:
@@ -175,7 +195,8 @@ def _cortar_relacoes(pacote: Pacote, embutidas: set[str]) -> Iterator[str]:
                 classe = por_elemento[relacao.nome]
             if classe:
                 yield classe
-                remover(relacao.no)
+                if not _tapar(pacote, parte, relacao):
+                    remover(relacao.no)
             elif relacao.externa:
                 yield "link"
 

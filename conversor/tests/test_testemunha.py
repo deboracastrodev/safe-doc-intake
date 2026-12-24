@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import gzip
 import io
 import itertools
 import shutil
@@ -507,6 +508,58 @@ def test_o_que_so_a_leitura_da_pagina_ve_rejeita(tmp_path, bloco):
     assert "carga escondida" in _texto(pdfs["original"])
     with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
         conversao.converter("docx", str(arquivo), *pdfs.values())
+
+
+SVG_BRANCO = (
+    '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd">'
+    '<svg xmlns="http://www.w3.org/2000/svg" width="460" height="15"><desc>&sem;</desc>'
+    '<rect width="460" height="15" fill="white"/></svg>'
+)
+MEDIDAS = f'cx="{460 * 12700}" cy="{15 * 12700}"'
+FORA_DA_LINHA = (
+    f'<w:r><w:drawing><wp:anchor behindDoc="0" relativeHeight="251659264">'
+    '<wp:positionH relativeFrom="column"><wp:posOffset>-50800</wp:posOffset></wp:positionH>'
+    '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>'
+    f'<wp:extent {MEDIDAS}/><wp:wrapNone/><wp:docPr id="7" name="Capa"/><a:graphic>'
+    f'<a:graphicData uri="{corpus_docx._OFICIAL}/drawingml/2006/picture"><pic:pic><pic:nvPicPr>'
+    '<pic:cNvPr id="7" name="Capa"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>'
+    "<a:blip r:{}/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm>"
+    f'<a:off x="0" y="0"/><a:ext {MEDIDAS}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/>'
+    "</a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"
+)
+
+
+def _capa(documento: Docx, qual: str) -> str:
+    if qual == "fora do pacote":
+        return f'link="{documento.relacao("image", "https://exemplo.test/a.png", externa=True)}"'
+    comprimido = gzip.compress(SVG_BRANCO.encode())
+    partes = {
+        "svg com entidade sem definicao": ("image", SVG_BRANCO.encode(), "image/svg+xml"),
+        "svg comprimido": ("image", comprimido, "image/png"),
+        "png com rotulo de objeto": ("oleObject", docx._BRANCO, "image/png"),
+    }
+    tipo, dados, conteudo = partes[qual]
+    return f'embed="{documento.parte(tipo, "capa", dados, conteudo)}"'
+
+
+@com_libreoffice
+@pytest.mark.parametrize(
+    "qual",
+    [
+        "svg com entidade sem definicao",
+        "svg comprimido",
+        "png com rotulo de objeto",
+        "fora do pacote",
+    ],
+)
+def test_o_que_a_imagem_cobria_continua_coberto(tmp_path, qual):
+    """A imagem que a pipe não aceita sai das duas páginas, e a testemunha não o perceberia."""
+    documento = _documento(paragrafo(trecho("antes")))
+    documento.corpo.append(paragrafo(FORA_DA_LINHA.format(_capa(documento, qual)), CARGA))
+    arquivo, pdfs = _desenhado(tmp_path, documento)
+    pagina = conversao.converter("docx", str(arquivo), *pdfs.values())["paginas"][0]
+    assert "carga escondida" in pagina["declarado"]
+    assert pagina["visto"] == ["antes"]
 
 
 @com_libreoffice
