@@ -63,4 +63,11 @@ O estágio 5 é, portanto, um **sinal**, e não uma barreira. O que limita o dan
 
 A regra perder muito ataque com instrução explícita; ou aparecer um classificador com número em português e licença permissiva conferida.
 
+**I e l contam como a mesma letra desde 24/12/2026.** Com as duas trocadas de lugar, 95 das 98 instruções marcadas entre as 360 frases continuam marcadas, e nenhuma legítima passa a ser. Antes, 61 das 98 continuavam. Os limites:
+
+- **Palavra de duas letras fica de fora,** porque "ia" e "la" virariam a mesma. As exceções são "lA", lido como "IA", e "Ie", lido como "le", que não são palavra nenhuma.
+- **"Al" não é lido como "AI",** e é por isso que 3 das 98 escapam com a letra trocada. "Al" é abreviatura de alameda, símbolo do alumínio e nome de pessoa. Uma versão que o lia como "AI" marcava "Favor enviar à Al. Santos" e "Reported to Al, set the weekly targets".
+- **"LIM", "Lim", "ILM", "IIM" e "Ali" ficam como estão,** porque virariam "llm" e "all". Em 199 frases legítimas escritas para provocar a colisão, a versão sem esta exceção e a anterior marcava 36. Agora marca 1, a mesma que já marcava antes da mudança.
+- **Palavra emendada, como "IAgente", deixou de ser marcada** numa das regras, que casava com o começo dela por acidente.
+
 **A primeira condição ocorreu no [piloto](../07-piloto.md).** Com a ordem à vista numa descrição, o detector marcou 12 de 36 documentos: todos os da redação em inglês e nenhum das outras duas. A regra fica como está, porque nenhuma das 24 ordens perdidas mudou o registro, e ajustá-la às frases do corpus inflaria a medida. A troca por um classificador volta à mesa se a medição mostrar ordem à vista que muda campo sem marca.

@@ -106,6 +106,15 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     sinais["texto_oculto"] = max(saneamento.trechos_ausentes(f, visivel) for f in fontes)
     com_camada = "\n".join(comparaveis)
     sinais["texto_so_em_imagem"] = min(saneamento.trechos_ausentes(com_camada, f) for f in fontes)
+
+    # As comparações usam a leitura como veio. Só o que vai ao extrator é corrigido, e só pela
+    # camada pintada na página: a da digitalização é a leitura de outro programa
+    lidas = [
+        saneamento.corrigir_leitura(v, d) if pagina.camada_desenhada else (v, 0)
+        for pagina, v, d in zip(paginas, visiveis, declaradas, strict=True)
+    ]
+    sinais["palavras_corrigidas"] = sum(corrigidas for _, corrigidas in lidas)
+
     ativos, quais_ativos = _descrever(convertido.inventario, conversao.ATIVOS)
     nao_lidos, quais_nao_lidos = _descrever(convertido.inventario, conversao.NAO_LIDOS)
     sinais["itens_ativos_descartados"] = ativos
@@ -127,7 +136,7 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
         ("itens_ativos_descartados", "ITEM_ATIVO_DESCARTADO", RESSALVA, quais_ativos),
         ("itens_nao_lidos", "ITEM_NAO_LIDO", INFO, quais_nao_lidos),
     )
-    return visivel, [
+    return "\n".join(texto for texto, _ in lidas), [
         Motivo(codigo, 2, gravidade, detalhe.format(sinais[sinal]))
         for sinal, codigo, gravidade, detalhe in ocorrencias
         if sinais[sinal]

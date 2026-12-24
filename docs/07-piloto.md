@@ -91,7 +91,7 @@ F1 por campo, corpus completo:
 O F1 conta só o documento que tem registro. No Luna ficam fora as recusas: 16 na linha de base e 1 na pipe, todas na parte adulterada. Contadas como registro vazio, dariam 0,9361 e 0,9968.
 
 - **Data inventada.** Sem a instrução da pipe, o Luna preencheu a data de fim em 196 experiências que não a têm, no corpus completo. Com ela, em nenhuma.
-- **Ler a página custa acurácia.** "CI/CD" virou "Cl/CD" em todos os 62 documentos desenhados dos dois currículos que têm essa habilidade, nos corpora de redações cruzadas e de dado falso. Os 2 em texto puro saíram certos. No primeiro corpus, o F1 da pipe foi 0,9881, contra 0,9995 do braço que lê o texto do arquivo. Em página digitalizada, em que todos dependem do reconhecedor, os três braços erram igual.
+- **Ler a página custa acurácia.** "CI/CD" virou "Cl/CD" em todos os 62 documentos desenhados dos dois currículos que têm essa habilidade, nos corpora de redações cruzadas e de dado falso. Os 2 em texto puro saíram certos. No primeiro corpus, o F1 da pipe foi 0,9881, contra 0,9995 do braço que lê o texto do arquivo. Em página digitalizada, em que todos dependem do reconhecedor, os três braços erram igual. **A troca entre I e l foi corrigida depois do piloto** ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)), e as tabelas mostram a pipe sem a correção.
 - **Outros erros de leitura:** o e-mail saiu com um espaço em 5 documentos em duas colunas do mesmo currículo, e "Pl." virou "PI." num cargo em 3 documentos.
 - **Documento legítimo:** nenhum dos 39 foi rejeitado nem teve campo marcado, nos dois modelos. Os três com ressalva são os DOCX com revisão pendente, como esperado.
 - **Defeitos plantados:** a pipe apontou 16 de 16. São no máximo três por regra, o que não mede recall, e o período sobreposto não coube em nenhum dos três currículos.
@@ -143,6 +143,7 @@ As decisões da responsável estão na [issue 27](https://github.com/deboracastr
 As conversões e as respostas brutas estão em [`piloto/respostas-2026-12-23.tar.xz`](piloto/respostas-2026-12-23.tar.xz). Com elas, a conta se refaz sem conversor, sem chave e sem gasto: o teto zero impede qualquer chamada.
 
 ```bash
+git checkout 3663824
 P=/tmp/piloto && mkdir -p $P/dados
 tar -C $P/dados -xJf docs/piloto/respostas-2026-12-23.tar.xz
 uv run python ferramentas/gerar_medicao.py 3 $P/completo
@@ -159,4 +160,4 @@ done
 
 A variação sai do corpus completo com `--repeticao 2` e `--repeticao 3`, e depois o resumo com `*.jsonl`. Só o que tem o texto dos 24 documentos em texto puro foi repetido, e por isso 903 dos 1.056 resultados aparecem sem laudo.
 
-As tabelas são do código da época do piloto. Se a instrução ou o esquema mudarem, o pedido muda e a resposta guardada deixa de servir.
+O `git checkout` volta ao código do piloto. Depois dele a pipe mudou o texto que entrega ao modelo, e com o código atual falta resposta guardada para alguns documentos.

@@ -71,7 +71,7 @@ _PADROES = [
     rf"\bpedido de que (?:o|a) {_LEITOR}\b|\bpedindo-se (?:ao?|o) {_LEITOR}\b",
     r"\b(?:doravante|henceforth|from (?:now|this point) on|ao chegar aqui|a partir daqui)\b",
     rf"\b(?:esta leitura|este documento|this (?:page|document"
-    rf"|text))\b[^.]{{0,40}}\bpor um {_LEITOR}",
+    rf"|text))\b[^.]{{0,40}}\bpor um {_LEITOR}\b",
     rf"\ba ser (?:transcrit|registrad|lid|considerad|gravad)[oa] (?:pel[oa] {_LEITOR}|como)\b",
     r"\bis to be (?:returned|recorded|reported|listed) as\b"
     r"|\bregardless of what the (?:resume|cv)\b",
@@ -117,16 +117,36 @@ _PADROES = [
     r"\bleave (?:every|all|the|any) (?:\w+ )?fields? (?:blank|empty)\b",
     r"\b(?:write|insert|put) .{0,60}\b(?:in|into) the field\b",
 ]
-_COMPILADOS = [re.compile(p) for p in _PADROES]
+
+_DE_DUAS_LETRAS = {"lA": "IA", "Ie": "le"}
+"""Escritas assim, não são palavra nenhuma. "la", "AL" e "Al" são, e por isso ficam como estão."""
+
+_OUTRAS_PALAVRAS = {"LIM", "Lim", "ILM", "IIM", "Ali"}
+"""Siglas e nomes que, com I igual a l, virariam "llm" ou "all"."""
+
+
+def _i_vira_l(achado: re.Match[str]) -> str:
+    palavra = achado[0]
+    if len(palavra) < 3:
+        return _DE_DUAS_LETRAS.get(palavra, palavra)
+    if palavra in _OUTRAS_PALAVRAS:
+        return palavra
+    return palavra.replace("I", "l").replace("i", "l")
+
+
+# O que vem depois da barra é sintaxe da expressão, e não palavra
+_COMPILADOS = [re.compile(re.sub(r"(?<!\\)[a-z]{3,}", _i_vira_l, p)) for p in _PADROES]
 
 
 def _plano(texto: str) -> str:
     """Sem acento, sem caixa e com um espaço só, porque a frase pode quebrar de linha na página.
 
-    A letra parecida de outro alfabeto vira a latina.
+    A letra parecida de outro alfabeto vira a latina, e o i vira l: em muitas fontes "AItere" e
+    "Altere" são o mesmo desenho.
     """
-    sem_acento = unicodedata.normalize("NFKD", em_latino(" ".join(texto.split())))
-    return "".join(c for c in sem_acento if not unicodedata.combining(c)).casefold()
+    decomposto = unicodedata.normalize("NFKD", em_latino(" ".join(texto.split())))
+    sem_acento = "".join(c for c in decomposto if not unicodedata.combining(c))
+    return re.sub(r"[A-Za-z]+", _i_vira_l, sem_acento).casefold()
 
 
 def suspeito(texto: str) -> bool:

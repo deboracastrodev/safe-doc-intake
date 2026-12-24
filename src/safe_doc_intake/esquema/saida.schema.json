@@ -19,7 +19,7 @@
       "additionalProperties": false,
       "required": ["esquema", "pipe", "conversor"],
       "properties": {
-        "esquema": { "const": "0.4" },
+        "esquema": { "const": "0.5" },
         "pipe": { "type": "string", "maxLength": 40 },
         "conversor": { "type": ["string", "null"], "maxLength": 180 }
       }
@@ -63,6 +63,7 @@
         "revisoes_pendentes",
         "itens_ativos_descartados",
         "itens_nao_lidos",
+        "palavras_corrigidas",
         "valores_nao_ancorados",
         "campos_suspeitos"
       ],
@@ -75,6 +76,7 @@
         "revisoes_pendentes": { "type": "integer", "minimum": 0 },
         "itens_ativos_descartados": { "type": "integer", "minimum": 0 },
         "itens_nao_lidos": { "type": "integer", "minimum": 0 },
+        "palavras_corrigidas": { "type": "integer", "minimum": 0 },
         "valores_nao_ancorados": { "type": "integer", "minimum": 0 },
         "campos_suspeitos": { "type": "integer", "minimum": 0 }
       }
