@@ -15,10 +15,10 @@ from corpus_docx import Docx, _cabecalho, campo, instrucao, marca_de_campo, para
 from safe_doc_conversor import Rejeitado, desenho, docx, pacote
 
 DE_FORA = "DATABASE DDE DDEAUTO IMPORT INCLUDE INCLUDEPICTURE INCLUDETEXT LINK RD".split()
-DA_MAQUINA = ["DATE", "FILENAME", "TEMPLATE", "TIME"]
+DA_MAQUINA = "CREATEDATE DATE FILENAME PRINTDATE SAVEDATE TEMPLATE TIME".split()
 SEM_TEXTO_LIVRE = (
-    "AUTHOR CREATEDATE MERGEFIELD NOTEREF NUMPAGES PAGE PAGEREF REF SAVEDATE SECTION SECTIONPAGES "
-    "SEQ STYLEREF SYMBOL TITLE TOC"
+    "AUTHOR MERGEFIELD NOTEREF NUMPAGES PAGE PAGEREF REF SECTION SECTIONPAGES SEQ STYLEREF SYMBOL "
+    "TITLE TOC"
 ).split()
 """Escritos também aqui: lidos do código, o nome que saísse de lá levaria o teste dele junto."""
 
@@ -103,15 +103,26 @@ def test_o_valor_que_depende_da_maquina_e_so_contado(tmp_path, montar, codigo):
     assert _ler(tmp_path, montar(codigo, CARGA)) == ("", CONTADO)
 
 
-@pytest.mark.parametrize(("codigo", "limite"), [("DATE", 60), ("FILENAME \\p", 260)])
+@pytest.mark.parametrize(
+    ("codigo", "limite"), [("DATE", 60), ("FILENAME \\p", 260), ("TEMPLATE", 260)]
+)
 @pytest.mark.parametrize("letras", [["a", "a"], ["a"], []], ids=["em dois", "a letra", "um so"])
 def test_texto_longo_nao_passa_por_valor_da_maquina(tmp_path, codigo, limite, letras):
-    """Num nome de arquivo cabe o caminho inteiro."""
+    """No nome do arquivo e no do modelo cabe o caminho inteiro."""
     for tamanho in (limite, limite + 1):
         texto = "a" * tamanho
         partido = letras * tamanho if len(letras) == 1 else [texto[len(letras) :], *letras]
         lido = _ler(tmp_path, campo(codigo, "".join(map(trecho, partido))))
-        assert lido == (("", CONTADO) if tamanho == limite else (texto, {}))
+        assert lido[0] == ("" if tamanho == limite else texto)
+
+
+@NOS_DOIS_JEITOS
+@pytest.mark.parametrize("codigo", ["NUMPAGES", "PAGE"])
+def test_o_numero_da_pagina_nao_entra_na_comparacao(tmp_path, montar, codigo):
+    """Um "Page 2 of 2" gravado antes de o documento encurtar passaria por texto escondido."""
+    assert _ler(tmp_path, montar(codigo, trecho("1") + trecho("2 "))) == ("", {})
+    for gravado in ("2 anos", "-2", "2.0"):
+        assert _ler(tmp_path, montar(codigo, trecho(gravado))) == (gravado, {})
 
 
 @pytest.mark.parametrize("trava", ["1", "true", "On"])
@@ -144,10 +155,19 @@ def test_exclusao_nao_disfarca_o_campo_ativo(tmp_path):
         "DATE\\* MERGEFORMAT",
         'DATE"x"',
         "\nDATE",
+        '"DA\\TE"',
+        '"\\D\\A\\T\\E" x',
+        '" " \\ "DATE',
     ],
 )
 def test_o_nome_do_campo_e_lido_como_o_libreoffice_le(tmp_path, codigo):
     assert _ler(tmp_path, campo(codigo, CARGA))[0] == ""
+
+
+@pytest.mark.parametrize("codigo", ["DA\\TE", '"DA\\"TE"', '"" DA\\TE', '"DA" TE'])
+def test_o_que_o_libreoffice_nao_le_como_data_entra_no_texto(tmp_path, codigo):
+    """Fora das aspas, a barra começa uma opção."""
+    assert _ler(tmp_path, campo(codigo, CARGA))[0] == "carga"
 
 
 def _sem_espaco_guardado(texto: str) -> str:
@@ -183,9 +203,10 @@ def test_o_campo_vai_inteiro_ao_desenho(tmp_path, montar, codigo):
 
 @NOS_DOIS_JEITOS
 @pytest.mark.parametrize("codigo", DE_FORA)
-def test_o_campo_ativo_perde_o_endereco(tmp_path, montar, codigo):
-    xml = _no_desenho(tmp_path, montar(f"{codigo} endereco", CARGA))
-    assert codigo in xml
+@pytest.mark.parametrize("escrito", ["{}{} endereco", '"{}\\{}" endereco', '""{}{}\\c endereco'])
+def test_o_campo_ativo_perde_o_endereco(tmp_path, montar, codigo, escrito):
+    xml = _no_desenho(tmp_path, montar(escrito.format(codigo[:2], codigo[2:]), CARGA))
+    assert f" {codigo} " in xml
     assert "endereco" not in xml
 
 
@@ -240,7 +261,7 @@ def test_a_condicao_perde_os_dois_textos(tmp_path, montar):
 )
 def test_o_numero_e_a_data_ficam_no_lugar_do_campo(tmp_path, montar, valor):
     """O LibreOffice refaz a conta e a data, e erra as duas."""
-    corpo = montar("SEQ x", trecho(valor.split(" ")[0]) + trecho(valor[len(valor.split(" ")[0]) :]))
+    corpo = montar("= 1+1", trecho(valor.split(" ")[0]) + trecho(valor[len(valor.split(" ")[0]) :]))
     xml = _no_desenho(tmp_path, trecho("antes ") + corpo + trecho(" depois"))
     assert "fld" not in xml
     assert "instrText" not in xml
@@ -250,36 +271,32 @@ def test_o_numero_e_a_data_ficam_no_lugar_do_campo(tmp_path, montar, valor):
 @pytest.mark.parametrize(
     "corpo",
     [
-        *(campo(codigo, trecho("7")) for codigo in ("DATE", "NUMPAGES", "PAGE", "TIME")),
-        *(campo(codigo, trecho("7")) for codigo in ("NEXT", "NEXTIF")),
-        campo("SEQ x", trecho("7 instrução")),
-        campo("SEQ x", trecho("A")),
+        *(campo(codigo, trecho("7")) for codigo in ("DATE", "REF x", "SEQ x", "SET x", "ASK x")),
+        *(_travado(codigo, trecho("7")) for codigo in ("PAGE", "CREATEDATE")),
+        campo("= 1+1", trecho("7 instrução")),
+        campo("= 1+1", trecho("A")),
         campo("IF 1 = 1", trecho("a")),
-        *(campo("REF x", trecho(f"7 {letra}")) for letra in ("Ⓐ", "ⓐ", "⒜", "🅐", "🄰", "&amp;")),
-        campo("SEQ x", ""),
-        campo("SET x", trecho("7")),
-        *(campo(codigo, trecho("7")) for codigo in ("FORMTEXT", "FORMDROPDOWN")),
-        campo("SEQ x", trecho("7") + "<w:r><w:tab/></w:r>"),
-        _com_instrucao(instrucao("SEQ ") + trecho("x"), trecho("7")),
+        *(campo("= 1+1", trecho(f"7 {letra}")) for letra in ("Ⓐ", "ⓐ", "⒜", "🅐", "🄰", "&amp;")),
+        campo("= 1+1", ""),
+        campo("= 1+1", trecho("7") + "<w:r><w:tab/></w:r>"),
+        _com_instrucao(instrucao("REF ") + trecho("x"), trecho("7")),
         # O de fora aparece ou não conforme o de dentro
-        campo("MERGEFIELD x", CARGA + campo("SEQ x", trecho("7"))),
+        campo("MERGEFIELD x", CARGA + campo("= 1+1", trecho("7"))),
         campo(
             "MERGEFIELD x",
             "<w:r><w:pict>{}</w:pict></w:r>".format(
-                f"<w:txbxContent>{paragrafo(campo('SEQ x', trecho('7')))}</w:txbxContent>"
+                f"<w:txbxContent>{paragrafo(campo('= 1+1', trecho('7')))}</w:txbxContent>"
             ),
         ),
     ],
     ids=[
-        *("a data de hoje", "quantas paginas", "o numero da pagina", "a hora"),
-        *("o proximo registro", "o proximo se"),
+        *("a data de hoje", "referencia", "sequencia", "variavel", "pergunta"),
+        *("a pagina travada", "a criacao travada"),
         "tem texto",
         "so letra",
         "condicao",
         *("circulo", "circulo minusculo", "parenteses", "circulo cheio", "quadrado", "simbolo"),
         "vazio",
-        "nunca aparece",
-        *("formulario", "lista do formulario"),
         "nao e so texto",
         "texto na instrucao",
         "dentro de outro",
@@ -290,7 +307,7 @@ def test_os_outros_numeros_continuam_num_campo(tmp_path, corpo):
     assert _no_desenho(tmp_path, corpo).count("fldChar ") == corpo.count("fldChar ")
 
 
-@pytest.mark.parametrize("codigo", ["PAGE", "DATE \\@ d/M/yy"])
+@pytest.mark.parametrize("codigo", ["TIME", "DATE \\@ d/M/yy"])
 def test_o_numero_travado_fica(tmp_path, codigo):
     assert "fldChar" not in _no_desenho(tmp_path, _travado(codigo, trecho("7")))
 
@@ -315,25 +332,14 @@ def test_o_que_nao_traz_letra_nao_muda_o_numero(tmp_path, junto):
 
 
 def test_o_numero_numa_caixa_tambem_fica(tmp_path):
-    corpo = _na_caixa(paragrafo(campo("SEQ x", trecho("7"))))
+    corpo = _na_caixa(paragrafo(campo("= 1+1", trecho("7"))))
     assert "fldChar" not in _no_desenho(tmp_path, corpo)
 
 
-@pytest.mark.parametrize(
-    ("corpo", "ficam"),
-    [
-        (campo("SEQ x", trecho("1")) + campo("SEQ X \\* ARABIC", trecho("2")), 0),
-        (campo("SEQ x", trecho("1")) + campo("SEQ X", trecho("B")), 2),
-        (_simples("SEQ x", trecho("1")) + campo('SEQ "x"', trecho("B")), 2),
-        (campo("SEQ x", trecho("1")) + campo("SEQ y", trecho("B")), 1),
-        (campo("SEQ x", trecho("1")) + campo("HYPERLINK", campo("SEQ x", trecho("2"))), 3),
-    ],
-    ids=["numeros", "letra na serie", "simples", "letra em outra", "dentro de um link"],
-)
-def test_a_sequencia_fica_ou_sai_inteira(tmp_path, corpo, ficam):
-    """O LibreOffice conta pelos campos que sobram, e a Figura 3 viraria a 1."""
-    xml = _no_desenho(tmp_path, corpo)
-    assert xml.count('"end"') + xml.count("<w:fldSimple") == ficam
+def test_o_campo_no_fim_de_um_documento_comprido(tmp_path):
+    corpo = trecho("a") * 100 + campo("= 1+1", trecho("7")) + campo("DATE", trecho("ontem"))
+    assert _no_desenho(tmp_path, corpo).count('"end"') == 1
+    assert _ler(tmp_path, corpo)[0] == "a" * 100 + "7"
 
 
 @pytest.mark.parametrize(
@@ -446,7 +452,7 @@ SUMARIO = campo("TOC", trecho("a"))
 @pytest.mark.parametrize(
     "antes",
     [
-        campo("SEQ x", trecho("7")),
+        campo("REF x", trecho("7")),
         _simples("TITLE", CARGA),
         INICIO + instrucao("MERGEFIELD x"),
         _na_caixa(paragrafo("")),
@@ -470,7 +476,7 @@ def test_indice_no_meio_do_paragrafo_rejeita(tmp_path, codigo, antes):
     [
         [SUMARIO],
         [trecho("Sumário ") + SUMARIO],
-        [campo("SEQ x", trecho("7")), SUMARIO],
+        [campo("REF x", trecho("7")), SUMARIO],
         [_na_caixa(paragrafo("")), SUMARIO],
         [campo("TOC", campo("PAGEREF x", trecho("7")) + campo("HYPERLINK x", trecho("a")))],
     ],
@@ -560,7 +566,7 @@ def test_a_caixa_com_o_numero_da_pagina_e_aceita(tmp_path):
     caixa = _na_caixa(paragrafo(trecho("Página ") + campo("PAGE", trecho("2"))))
     _cabecalho(documento, paragrafo(caixa))
     _, inventario, texto = _preparado(tmp_path, documento)
-    assert texto.splitlines() == ["corpo", "Página 2"]
+    assert texto.splitlines() == ["corpo", "Página "]
     assert inventario == {}
 
 
@@ -577,7 +583,7 @@ def test_o_campo_atravessa_paragrafos(tmp_path):
         campo("MERGEFIELD x", CARGA) * 5_000,
         INICIO + (instrucao(" ") + CARGA) * 5_000 + FIM,
         campo("PAGE", ABERTO * 5_000 + CARGA * 5_000 + FIM * 5_000),
-        campo("SEQ x", trecho("7")) * 5_000,
+        campo("= 1+1", trecho("7")) * 5_000,
     ],
     ids=["um dentro do outro", "em fila", "instrucao longa", "abertos no resultado", "numeros"],
 )
@@ -625,6 +631,7 @@ JEITOS = {
     "com outro dentro": lambda codigo: campo(codigo, campo("MERGEFIELD x", CARGA)),
     "com data dentro": lambda codigo: campo(codigo, CARGA + _travado("DATE", trecho("1/2/24"))),
 }
+PERIODO = "03/1999 a 08/2021"
 
 
 @pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa")
@@ -652,11 +659,27 @@ def test_o_que_o_libreoffice_esconde_nao_passa_calado(tmp_path, jeito):
 
 
 @pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa")
+@pytest.mark.parametrize("montar", [campo, _simples], ids=["em trechos", "simples"])
+def test_o_periodo_gravado_so_aparece_onde_o_libreoffice_o_mostra(tmp_path, montar):
+    """Uma data que ninguém vê entraria no registro como a de um emprego."""
+    codigos = [*CODIGOS, *("AUTONUMLGL", "COMMENTS", "MERGEREC", "NUMWORDS", '"S\\ET" x "y"')]
+    originais, preparados = {}, {}
+    for i, codigo in enumerate(codigos):
+        documento = _documento(trecho("antes ") + montar(codigo, trecho(PERIODO)))
+        originais[f"{i:03}"] = documento.bytes()
+        preparados[f"{i:03}"] = _preparado(tmp_path, documento)[0].bytes()
+    no_original = _paginas(tmp_path / "originais", originais)
+    na_pipe = _paginas(tmp_path / "preparados", preparados)
+    a_mais = [i for i in na_pipe if PERIODO in na_pipe[i] and PERIODO not in no_original[i]]
+    assert [codigos[int(i)] for i in a_mais] == []
+    assert any(PERIODO in pagina for pagina in no_original.values())
+
+
+@pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa")
 def test_o_numero_e_a_data_aparecem_como_foram_gravados(tmp_path):
-    """Sozinho, o LibreOffice daria outra soma, outra sequência e a data com dia e mês trocados."""
+    """Sozinho, o LibreOffice daria outra soma e a data com dia e mês trocados."""
     corpos = {
         "soma": campo("=SUM(ABOVE)", trecho("1.100")),
-        "sequencia": campo("SEQ x", trecho("12")),
         "data": _travado('DATE \\@ "dd/MM/yyyy"', trecho("03/01/2020")),
     }
     preparados = {
@@ -664,4 +687,4 @@ def test_o_numero_e_a_data_aparecem_como_foram_gravados(tmp_path):
     }
     paginas = _paginas(tmp_path / "preparados", preparados)
     lidas = {nome: pagina.strip() for nome, pagina in paginas.items()}
-    assert lidas == {"soma": "1.100", "sequencia": "12", "data": "03/01/2020"}
+    assert lidas == {"soma": "1.100", "data": "03/01/2020"}

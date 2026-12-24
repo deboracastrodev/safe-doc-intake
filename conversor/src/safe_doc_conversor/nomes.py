@@ -76,8 +76,9 @@ def _nome_em(no: etree._Element, espacos: tuple[str, ...]) -> str:
 
 def do_texto(no: etree._Element) -> str:
     """O nome de um elemento do WordprocessingML, ou nada."""
-    nome = _nome_em(no, (*_TEXTO, _TEXTO_DE_2010))
-    return nome if nome in _REVISAO_DE_2010 or _espaco(no.tag) in _TEXTO else ""
+    return _nome_em(no, _TEXTO) or (
+        nome if (nome := _nome_em(no, (_TEXTO_DE_2010,))) in _REVISAO_DE_2010 else ""
+    )
 
 
 def da_equacao(no: etree._Element) -> str:

@@ -7,9 +7,11 @@ from __future__ import annotations
 
 from collections import Counter
 from copy import deepcopy
+from itertools import groupby
 
 from lxml import etree
 
+from . import Rejeitado
 from .arvore import desembrulhar, filho, ligado, mais_de_fora, remover, somar
 from .campos import limpar_campos
 from .nomes import COM_ESPACOS, atributo_da_equacao, da_equacao, do_texto, nome_local
@@ -54,7 +56,7 @@ def _juntar_ao_seguinte(paragrafo: etree._Element) -> None:
         seguinte = seguinte.getnext()
     if seguinte is None or do_texto(seguinte) != "p":
         return
-    inicio = int(filho(seguinte, "pPr") is not None)
+    inicio = int(len(seguinte) > 0 and do_texto(seguinte[0]) == "pPr")
     seguinte[inicio:inicio] = [f for f in paragrafo if do_texto(f) != "pPr"] + entre
     remover(paragrafo)
 
@@ -133,13 +135,20 @@ def _escrever_equacoes(raiz: etree._Element) -> None:
     formatacao = f"{{{espaco}}}rPr"
     for no in mais_de_fora(raiz, {n for n in raiz.iter() if da_equacao(n) == "oMath"}):
         escondidos = _escondidos(no)
-        for escrito in [n for n in no.iter() if nome_local(n) == "t"]:
+        vistos = set()
+        letras = [n for n in no.iter() if nome_local(n) == "t"]
+        for dono, escritos in groupby(letras, etree._Element.getparent):
+            if dono in vistos:
+                # Um trecho no meio de outro, que o formato não prevê
+                raise Rejeitado("ARQUIVO_ILEGIVEL")
+            vistos.add(dono)
             trecho = etree.Element(f"{{{espaco}}}r")
-            trecho.extend(map(deepcopy, escrito.getparent().iterchildren(formatacao)))
-            if escrito in escondidos:
+            trecho.extend(map(deepcopy, dono.iterchildren(formatacao)))
+            if dono in escondidos:
                 etree.SubElement(etree.SubElement(trecho, formatacao), f"{{{espaco}}}vanish")
-            texto = etree.SubElement(trecho, f"{{{espaco}}}t", {COM_ESPACOS: "preserve"})
-            texto.text = f"{escrito.text or ''} "
+            for escrito in escritos:
+                texto = etree.SubElement(trecho, f"{{{espaco}}}t", {COM_ESPACOS: "preserve"})
+                texto.text = f"{escrito.text or ''} "
             no.addprevious(trecho)
         remover(no)
     for no in [n for n in raiz.iter() if da_equacao(n) == "oMathPara"]:

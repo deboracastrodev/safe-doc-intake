@@ -72,6 +72,7 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 | O que busca outro arquivo ou chama outro programa | perde o endereço | é o "descarta o que é ativo", e conta como ação |
 | Condição (`IF`) | perde os dois textos da instrução | o LibreOffice poria um deles na página, no lugar do gravado |
 | Data e hora, até 60 letras, e nome do arquivo ou do modelo, até 260 | o gravado sai do texto declarado e conta como item não lido | depende de quando e onde o arquivo é aberto, e daria `TEXTO_OCULTO` em documento honesto |
+| Número da página e total de páginas, se o gravado é só número | o gravado sai do texto declarado | o LibreOffice conta as páginas dele, e "Page 2 of 2" num documento que encurtou daria `TEXTO_OCULTO` |
 
 **Só sai do documento coisa inteira.** O que a pipe tira antes do desenho pode levar junto a marca que escondia o texto seguinte, e ele apareceria na página. Por isso rejeita o arquivo:
 

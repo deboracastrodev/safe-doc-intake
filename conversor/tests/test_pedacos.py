@@ -220,21 +220,17 @@ def test_a_caixa_num_elemento_desconhecido_rejeita(tmp_path):
     _rejeita(tmp_path, _documento(f"<x:a>{_caixa(trecho('a'), '')}</x:a>", CARGA))
 
 
-def test_o_ativo_sai_ainda_que_a_raiz_da_parte_seja_outro(tmp_path):
+@pytest.mark.parametrize("raiz", ["ins", "rt", "fldSimple", "document"])
+def test_cabecalho_com_outra_raiz_rejeita(tmp_path, raiz):
     documento = Docx()
     documento.corpo.append(paragrafo(CARGA))
     corpus_docx._cabecalho(documento, "")
     partes = documento.partes()
     cabecalho = next(nome for nome in partes if "header" in nome)
-    raiz = f"<w:control {W}>{trecho('fica')}<w:altChunk>{trecho('fora')}</w:altChunk></w:control>"
-    partes[cabecalho] = raiz.encode()
+    partes[cabecalho] = f"<w:{raiz} {W}>{paragrafo(CARGA)}</w:{raiz}>".encode()
     (tmp_path / "x.docx").write_bytes(corpus_docx.empacotar(partes))
-    aberto = pacote.abrir(str(tmp_path / "x.docx"))
-    docx.preparar(aberto)
-    with zipfile.ZipFile(io.BytesIO(aberto.bytes())) as novo:
-        regravado = novo.read(cabecalho)
-    assert b"fica" in regravado
-    assert b"altChunk" not in regravado
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        docx.preparar(pacote.abrir(str(tmp_path / "x.docx")))
 
 
 # O cabeçalho que nenhuma página usa e a nota sem chamada
@@ -327,6 +323,13 @@ REPETIDOS = {
     + CARGA
     + marca_de_campo("end")
     + "</w:smartTag>" * 200,
+    "formato e letras no mesmo trecho": "<m:oMath><m:r>"
+    + "<w:rPr/>" * 2_000
+    + "<m:t>a</m:t>" * 2_000
+    + "</m:r></m:oMath>",
+    "descricao sem desenho em volta": "<w:r><w:drawing><wp:inline>"
+    + '<pic:cNvPr descr="a"/>' * 8_000
+    + "</wp:inline></w:drawing></w:r>",
     "marca dentro de marca": "<w:r>"
     + '<w:fldChar w:fldCharType="x">' * 200
     + "<w:t>a</w:t>" * 5_000

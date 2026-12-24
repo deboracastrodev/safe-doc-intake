@@ -18,9 +18,9 @@ from urllib.parse import unquote
 
 from lxml import etree
 
-from . import fontes
+from . import Rejeitado, fontes
 from .arvore import filho, ligado, remover, somar
-from .campos import exigir_campos_inteiros, valores_da_maquina
+from .campos import exigir_campos_inteiros, valores_que_mudam
 from .marcas import limpar
 from .nomes import (
     atributo,
@@ -98,6 +98,8 @@ _METADADOS = {
     "title",
 }
 _NOTAS = {"footnote": "footnoteReference", "endnote": "endnoteReference"}
+_CABECALHOS = {"headerReference", "footerReference"}
+_TIPOS_DE_PAGINA = {"default", "even", "first"}
 
 
 def _raiz(pacote: Pacote, parte: str) -> str:
@@ -176,8 +178,10 @@ def _secoes(pacote: Pacote) -> list[_Secao]:
         proprias = {
             (do_texto(f), atributo(f, "type") or "default"): alvos.get(ligacao(f), "")
             for f in no
-            if do_texto(f) in ("headerReference", "footerReference")
+            if do_texto(f) in _CABECALHOS
         }
+        if not _TIPOS_DE_PAGINA.issuperset(tipo for _, tipo in proprias):
+            raise Rejeitado("ARQUIVO_ILEGIVEL")
         herdadas = herdadas | proprias
         secoes.append(_Secao(ligado(filho(no, "titlePg")), herdadas))
     return secoes
@@ -220,7 +224,7 @@ def _tirar_cabecalhos_sem_uso(pacote: Pacote) -> int:
     relacoes = pacote.relacoes(pacote.principal)
     nomes = {r.nome for r in relacoes if r.alvo in saem and not r.externa}
     for no in list(pacote.raizes[pacote.principal].iter()):
-        if do_texto(no) in ("headerReference", "footerReference") and ligacao(no) in nomes:
+        if do_texto(no) in _CABECALHOS and ligacao(no) in nomes:
             remover(no)
     for relacao in relacoes:
         if relacao.nome in nomes:
@@ -270,7 +274,12 @@ def _descricao(no: etree._Element) -> str:
     return (no.get("descr", "") + no.get("title", "")).strip()
 
 
-def _classes(no: etree._Element) -> list[str]:
+def _descricoes(raiz: etree._Element) -> set[tuple[etree._Element | None, str]]:
+    """O que cada desenho já diz de si, para a imagem dentro dele não contar outra vez."""
+    return {(no.getparent(), _descricao(no)) for no in raiz.iter("*") if nome_local(no) == "docPr"}
+
+
+def _classes(no: etree._Element, dos_desenhos: set[tuple[etree._Element | None, str]]) -> list[str]:
     nome = nome_local(no)
     if nome == "comment":
         return ["anotacao"]
@@ -282,12 +291,8 @@ def _classes(no: etree._Element) -> list[str]:
         return ["texto_auxiliar"] if atributo(no, "val").strip() else []
     classes = [] if _forma_oculta(no) is None else ["texto_auxiliar"]
     if nome in ("docPr", "cNvPr") and (descricao := _descricao(no)):
-        # A imagem repete a descrição do desenho em volta dela
-        desenho = next((p for p in no.iterancestors() if nome_local(p) in ("inline", "anchor")), ())
-        do_desenho = next((f for f in desenho if nome_local(f) == "docPr"), None)
-        repetida = (
-            nome == "cNvPr" and do_desenho is not None and _descricao(do_desenho) == descricao
-        )
+        em_volta = (p for p in no.iterancestors() if nome_local(p) in ("inline", "anchor"))
+        repetida = nome == "cNvPr" and (next(em_volta, None), descricao) in dos_desenhos
         classes += [] if repetida else ["texto_auxiliar"]
     elif no.get("style") is not None and (no.get("alt", "") + no.get("title", "")).strip():
         classes.append("texto_auxiliar")
@@ -302,7 +307,8 @@ def _contar(pacote: Pacote, parte: str) -> Counter[str]:
         return Counter(metadado=sum(map(_tem_texto, conhecidos)))
     if nome_local(raiz) not in _DO_FORMATO:
         return Counter(metadado=1)
-    return somar(raiz, {no: classes for no in raiz.iter("*") if (classes := _classes(no))})
+    ditas = _descricoes(raiz)
+    return somar(raiz, {no: classes for no in raiz.iter("*") if (classes := _classes(no, ditas))})
 
 
 # O que os dois lados chamam
@@ -333,6 +339,8 @@ def preparar(pacote: Pacote) -> dict[str, int]:
     # Antes dos cabeçalhos: as seções que valem são as da versão final
     contagem += limpar(pacote.raizes[pacote.principal])
     contagem["texto_auxiliar"] += _tirar_cabecalhos_sem_uso(pacote)
+    if not {_raiz(pacote, p) for p in _cabecalhos_em_uso(pacote)} <= {"", "hdr", "ftr"}:
+        raise Rejeitado("ARQUIVO_ILEGIVEL")
     na_pagina = _partes_na_pagina(pacote)
     # O desenho pronto do SmartArt repete o texto do modelo de dados, e por isso só é limpo
     prontos = [p for p in pacote.alcancadas() if _raiz(pacote, p) == "drawing"]
@@ -358,7 +366,7 @@ _ESPACO = {"tab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "-"}
 def _texto(raiz: etree._Element) -> str:
     """Uma linha por parágrafo. A alternativa de um desenho só entra se disser outra coisa."""
     pedacos = []
-    da_maquina = valores_da_maquina(raiz)
+    mudam = valores_que_mudam(raiz)
     caminhada = etree.iterwalk(raiz, events=("start", "end"))
     ditos: dict[etree._Element, set[str]] = {}
     for evento, no in caminhada:
@@ -368,7 +376,7 @@ def _texto(raiz: etree._Element) -> str:
         elif evento == "end":
             continue
         elif nome == "t":
-            pedacos.append("" if no in da_maquina else escrito(no))
+            pedacos.append("" if no in mudam else escrito(no))
         elif nome in _ESPACO and nome_local(no.getparent()) == "r":
             pedacos.append(_ESPACO[nome])
         elif nome in ("Choice", "Fallback"):

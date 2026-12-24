@@ -4,8 +4,8 @@ O arquivo grava a instrução do campo e o último resultado, e o editor refaz a
 não adivinha quais: o campo vai inteiro ao desenho, e o resultado gravado entra no texto declarado.
 O que o LibreOffice esconde não chega ao modelo, e a comparação das visões aponta.
 
-A exceção é o resultado que só tem número ou data. O gravado fica, porque o LibreOffice erra a conta
-e troca a data sem avisar, e um número não leva instrução.
+A exceção é a conta e a data travada, quando o resultado só tem número ou data. O gravado fica: o
+LibreOffice erra as duas sem avisar, e um número não leva instrução.
 
 O campo mal montado que faz o LibreOffice esconder o resto do documento rejeita o arquivo.
 """
@@ -51,14 +51,13 @@ _VAZIOS = {nome: f" {nome} " for nome in _DE_FORA} | {"IF": ' IF 1 = 1 " " " " '
 perde os dois textos: o LibreOffice poria um deles na página, no lugar do gravado."""
 
 _HORA = {"DATE", "TIME"}
-_DA_MAQUINA = _HORA | {"FILENAME", "TEMPLATE"}
-"""O valor depende de quando e onde o arquivo é aberto. Quase nunca é o gravado."""
+_ARQUIVOS = {"FILENAME", "TEMPLATE"}
+_DA_MAQUINA = _HORA | _ARQUIVOS | {"CREATEDATE", "PRINTDATE", "SAVEDATE"}
+"""O valor depende de quando e onde o arquivo é aberto, ou das propriedades dele. Quase nunca é o
+gravado."""
 
-_REFEITOS = _HORA | {"NUMPAGES", "PAGE"}
-"""O editor calcula de novo ao abrir, a não ser que o campo esteja travado."""
-
-_SEM_RESULTADO = {"NEXT", "NEXTIF", "SET"}
-"""O LibreOffice não mostra o que está gravado, nem quando é um número."""
+_DA_PAGINA = {"NUMPAGES", "PAGE"}
+"""O LibreOffice conta as páginas dele, e o documento pode ter mudado depois da última conta."""
 
 _INDICES = {"BIBLIOGRAPHY", "INDEX", "TOC"}
 """O LibreOffice os escreve numa parte própria do documento, e perde texto quando o índice não abre
@@ -74,6 +73,7 @@ _SEM_TEXTO_LIVRE = {
     "NUMPAGES",
     "PAGE",
     "PAGEREF",
+    "PRINTDATE",
     "REF",
     "SAVEDATE",
     "SECTION",
@@ -111,8 +111,9 @@ _COM_NUMERO |= {"hora", "horas", "dia", "dias", "mês", "meses", "ano", "anos"}
 _COM_NUMERO |= {"de", "del", "a", "às", "h", "am", "pm", "st", "nd", "rd", "th", "r"}
 """As palavras que podem estar num valor: as da data, as do tempo e o R de R$."""
 
-_NOME = re.compile(r'[\s"\\]*(=|\w+)')
-_SERIE = re.compile(r'[\s"\\]*SEQ\W+(\w+)', re.IGNORECASE)
+_NOME = re.compile(r"\s*(=|\w+)")
+_VAZIO_ANTES = re.compile(r'(?:[\s\\]|"\s*")*')
+_ENTRE_ASPAS = re.compile(r'"((?:[^"\\]|\\.)*)', re.DOTALL)
 _PALAVRA = re.compile(r"[^\W\dºª_]+")
 _SEM_PALAVRA = re.compile(r"[\d\s.,:;/()+*=%$€£°ºª–—−-]*")
 
@@ -177,35 +178,30 @@ class _Campo:
 
     @cached_property
     def nome(self) -> str:
-        achado = _NOME.match(self.instrucao)
+        instrucao = _VAZIO_ANTES.sub("", self.instrucao, count=1)
+        if aspas := _ENTRE_ASPAS.match(instrucao):
+            # Fora das aspas, a barra termina o nome. Dentro, ela só protege a letra seguinte
+            instrucao = re.sub(r"\\(.)", r"\1", aspas[1])
+        achado = _NOME.match(instrucao)
         return achado[1].upper() if achado else ""
 
     @property
-    def travado(self) -> bool:
-        """O editor não o calcula de novo."""
-        return atributo(self.no, "fldLock").lower() in ("1", "true", "on")
-
-    @property
-    def serie(self) -> str:
-        """A sequência que um SEQ conta, como a das figuras."""
-        achada = _SERIE.match(self.instrucao)
-        return achada[1].lower() if achada else ""
+    def hora_travada(self) -> bool:
+        """A data que o editor não refaz. Nos outros campos o LibreOffice ignora a trava."""
+        travado = atributo(self.no, "fldLock").lower() in ("1", "true", "on")
+        return travado and self.nome in _HORA
 
     def fechar(self, textos: list[etree._Element]) -> None:
         if self.desde is not None:
-            limite = _CAMINHO if self.nome == "FILENAME" else _VALOR_CURTO
+            limite = _CAMINHO if self.nome in _ARQUIVOS else _VALOR_CURTO
             gravados = textos[self.desde : self.desde + limite + 1]
             if sum(len(escrito(no)) for no in gravados) <= limite:
                 self.gravados = gravados
 
     @property
     def so_valor(self) -> bool:
-        """O resultado é um número ou uma data, e fica no lugar do campo."""
-        nome = self.nome
-        refeito = nome in _REFEITOS and not self.travado
-        if self.dentro or self.composto or refeito:
-            return False
-        if nome in _SEM_RESULTADO or nome.startswith("FORM"):
+        """O resultado é um número ou uma data que o LibreOffice erraria, e substitui o campo."""
+        if self.dentro or self.composto or not (self.nome == "=" or self.hora_travada):
             return False
         valor = "".join(map(escrito, self.gravados)).lower()
         return (
@@ -216,8 +212,13 @@ class _Campo:
 
     @property
     def da_maquina(self) -> bool:
-        travado = self.travado and self.nome in _HORA
-        return bool(self.gravados) and self.nome in _DA_MAQUINA and not travado
+        return bool(self.gravados) and self.nome in _DA_MAQUINA and not self.hora_travada
+
+    @property
+    def da_pagina(self) -> bool:
+        """Só o número. O texto gravado no lugar dele entra na comparação."""
+        gravado = "".join(map(escrito, self.gravados))
+        return self.nome in _DA_PAGINA and gravado.strip().isdecimal()
 
     def classes(self) -> list[str]:
         nome = self.nome
@@ -379,17 +380,16 @@ def limpar_campos(raiz: etree._Element) -> Counter[str]:
     """Deixa os campos como vão ao desenho, e conta o que eles trazem."""
     campos = _Leitura(raiz).campos
     contagem = somar(raiz, {campo.no: campo.classes() for campo in campos})
-    # O LibreOffice conta a sequência pelos campos que sobram: ou saem todos, ou não sai nenhum
-    contadas = {campo.serie for campo in campos if campo.nome == "SEQ" and not campo.so_valor}
     for campo in campos:
-        if campo.so_valor and not (campo.nome == "SEQ" and campo.serie in contadas):
+        if campo.so_valor:
             campo.trocar_pelo_valor()
         else:
             campo.esvaziar()
     return contagem
 
 
-def valores_da_maquina(raiz: etree._Element) -> set[etree._Element]:
+def valores_que_mudam(raiz: etree._Element) -> set[etree._Element]:
     """Os textos gravados que nem a página de um documento honesto repete: a data de quando ele foi
-    salvo, o nome que o arquivo tinha."""
-    return {no for campo in _Leitura(raiz).campos if campo.da_maquina for no in campo.gravados}
+    salvo, o nome que o arquivo tinha, o número da página."""
+    mudam = (campo for campo in _Leitura(raiz).campos if campo.da_maquina or campo.da_pagina)
+    return {no for campo in mudam for no in campo.gravados}
