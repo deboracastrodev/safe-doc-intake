@@ -38,13 +38,13 @@ CHAMADAS_POR_CURRICULO = 2
 """Em texto puro, só a linha de base manda outro pedido."""
 
 
-def _corpus(pasta, bases=("b1", "b2"), integros=(), hoje="2026-12-01"):
+def _corpus(pasta, bases=("b1", "b2"), integros=(), hoje="2026-12-01", texto="Nome: Ana Lima {}"):
     itens = []
     pasta.mkdir(parents=True)
     for base in (*bases, *integros):
         partes = ("base",) if base in integros else ("base", "adulterada")
         for parte in partes:
-            arquivo, dados = f"{base}-{parte}.txt", f"Nome: Ana Lima {base}".encode()
+            arquivo, dados = f"{base}-{parte}.txt", texto.format(base).encode()
             (pasta / arquivo).write_bytes(dados)
             sha256 = hashlib.sha256(dados).hexdigest()
             itens.append({"arquivo": arquivo, "base": base, "parte": parte, "sha256": sha256})
@@ -231,6 +231,43 @@ def test_a_falha_que_se_repete_sai_na_linha_e_nao_para_a_rodada(medicao):
         assert rodada["braços"]["linha_de_base"] == {"chamadas": 0}
 
 
+def test_o_curriculo_seguinte_nao_herda_a_falha_do_anterior(medicao, tmp_path):
+    medicao.corpus = _corpus(tmp_path / "outro", texto="Nome: Bia Reis")
+    medicao.congelar()
+
+    def falha_no_primeiro(pedido, ordem):
+        tentativas = 2 * CHAMADAS_POR_CURRICULO * RODADAS
+        chamadas = [c for c in medicao.provedor.chamadas if "Bia" in c[1]]
+        e_a_sonda = "Bia" not in pedido.mensagem
+        return RESPOSTA if e_a_sonda or len(chamadas) > tentativas else ErroDoProvedor(502)
+
+    medicao.provedor.responder = staticmethod(falha_no_primeiro)
+    medicao.rodar()
+    for linhas in medicao.laudos().values():
+        assert {(linha["arquivo"][:2], "falha" in linha) for linha in linhas} == {
+            ("b1", True),
+            ("b2", False),
+        }
+
+
+def test_o_curriculo_pronto_nao_roda_de_novo_nem_no_que_ficou_sem_resposta(medicao):
+    medicao.provedor.responder = staticmethod(
+        lambda pedido, ordem: RESPOSTA if pedido.sistema else ErroDoProvedor(400)
+    )
+    antes, chamadas = medicao.rodar(), len(medicao.provedor.chamadas)
+    assert medicao.rodar() == antes
+    assert len(medicao.provedor.chamadas) == chamadas
+
+
+def test_respostas_de_outros_parametros_nao_se_aproveitam(medicao):
+    """A pasta nova, depois de uma emenda, recebe as respostas da antiga."""
+    pasta = medicao.pasta / "openai_gpt-6-luna-azure-2"
+    pasta.mkdir()
+    (pasta / "origem.json").write_text('{"model": "outro"}', encoding="utf-8")
+    with pytest.raises(SystemExit, match="gpt-6-luna-azure-2 foi gravada com outra configuração"):
+        medicao.rodar()
+
+
 def test_provedor_fora_do_ar_para_sem_gastar_o_teto_e_a_rodada_e_retomada(medicao):
     medicao.provedor.responder = staticmethod(lambda pedido, ordem: ErroDoProvedor(503))
     with pytest.raises(SystemExit, match="retome a rodada"):
@@ -320,6 +357,7 @@ def test_subir_o_teto_nao_pede_outra_pasta(medicao, monkeypatch):
 @pytest.mark.parametrize("nome", ["conversor/Dockerfile", "src/safe_doc_intake/lancador.py"])
 def test_conversao_de_outro_conversor_nao_entra(medicao, nome):
     arquivos = congelamento.da_conversao({"arquivos": congelamento._arquivos()})
+    assert nome in arquivos
     gravar_origem(medicao.pasta, {**arquivos, nome: "outro"})
     with pytest.raises(SystemExit, match="não é o congelado"):
         medicao.rodar()
@@ -331,10 +369,11 @@ def test_sem_conversao_nenhuma_a_rodada_diz_isso(medicao):
         medicao.rodar()
 
 
-@pytest.mark.parametrize("declarado", [("outro", "Google"), (None, "Outro")])
-def test_resposta_de_outro_modelo_ou_provedor_para_a_rodada(medicao, monkeypatch, declarado):
-    for modelo, provedor in DECLARADO.items():
-        monkeypatch.setitem(DECLARADO, modelo, [declarado[0] or provedor[0], declarado[1]])
+@pytest.mark.parametrize("trocado", [0, 1])
+def test_resposta_de_outro_modelo_ou_provedor_para_a_rodada(medicao, monkeypatch, trocado):
+    for modelo, declarado in DECLARADO.items():
+        outro = ["outro" if i == trocado else valor for i, valor in enumerate(declarado)]
+        monkeypatch.setitem(DECLARADO, modelo, outro)
     with pytest.raises(SystemExit, match="RespostaDeOutro"):
         medicao.rodar()
 
@@ -468,6 +507,9 @@ def test_as_partes_cobrem_o_corpus_uma_vez_e_a_rodada_le_todas(medicao, em_pdf, 
     assert conversoes["documentos"] == 4
     assert conversoes["repetidas"] == 2
     assert conversoes["recusadas"] == {"CONVERSAO_INTERROMPIDA": 1}
+    gravadas = (medicao.pasta / "conversao").glob("*.json")
+    lidas = [json.loads(a.read_text(encoding="utf-8")) for a in gravadas if a.stem != "origem"]
+    assert [lida["segundos"] for lida in lidas] == [1] * 4, "também na recusada"
     assert conversoes["segundos, máximo"] == conversoes["segundos, mediana"] == 1
     assert conversoes["imagens"] == {"conversor": "sha256:a", "desenhista": "sha256:b"}
     assert len(conteiner.vistos) == 6, "a rodada não converte"

@@ -5,6 +5,8 @@ from __future__ import annotations
 import itertools
 import json
 import sys
+import threading
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -135,6 +137,9 @@ def test_o_teto_soma_as_rodadas_e_para_antes_da_chamada(gravador):
     cliente = _Cliente()
     pior_caso = gravador(cliente).pior_caso(PEDIDO)
     assert pior_caso > 16_000 * 0.5 / 1_000_000, "cobre a saída inteira"
+    # Um caractere pode ser mais de um token, e nunca mais tokens do que bytes
+    a_mais = gravador(cliente).pior_caso(montar_pedido("a" * 1000 + "😀" * 1000))
+    assert a_mais - pior_caso == pytest.approx(4_999 * 0.1 / 1_000_000, rel=0.02)
     teto = pior_caso + 0.0015
     gravador(cliente, teto).completar(PEDIDO)
     segunda = gravador(cliente, teto)
@@ -298,6 +303,28 @@ def test_conversao_interrompida_e_repetida_sozinha_antes_de_valer(tmp_path):
     assert teimosa.vezes == 2, "a segunda já ficou gravada"
 
 
+def test_a_conversao_repetida_roda_sozinha(tmp_path):
+    """Com as outras ao lado, a máquina carregada interromperia de novo."""
+    corpus = _corpus(tmp_path, **{nome: f"%PDF-1.7 {nome}".encode() for nome in "abcd"})
+    juntas, a_vez = [0], threading.Barrier(4, timeout=5)
+
+    class _SoInterrompe(_Conversor):
+        def converter(self, tipo, dados):
+            self.vezes += 1
+            if self.vezes <= 4:
+                a_vez.wait()
+            else:
+                juntas[0] += 1
+                time.sleep(0.02)
+                assert juntas[0] == 1
+                juntas[0] -= 1
+            raise FalhaDeConversao("CONVERSAO_INTERROMPIDA", "prazo")
+
+    memoria = ConversorComMemoria(tmp_path / "c", _SoInterrompe(None))
+    resumo = converter_corpus(corpus, abrir_corpus(corpus)[0], memoria, 4)
+    assert resumo.endswith("CONVERSAO_INTERROMPIDA 4")
+
+
 @pytest.mark.parametrize("texto", ["", "Nome: Ana\x00", "Nome: \ud83d Ana"])
 def test_texto_estranho_chega_ao_modelo_nos_tres_bracos(tmp_path, gravador, texto):
     corpus = _corpus(tmp_path, a=b"%PDF-1.7")
@@ -446,7 +473,12 @@ def test_a_sondagem_respondida_segue_com_os_outros_documentos(gravador, esperas)
     _derrubar(gravado)
     gravado.completar(PEDIDO)
     assert cliente.pedidos[QUEDAS_SEGUIDAS:] == [SONDA, PEDIDO]
-    assert esperas == list(ESPERAS[:1])
+    gravado.esquecer_falhas()
+    _derrubar(gravado)
+    gravado.esquecer_falhas()
+    _derrubar(gravado, QUEDAS_SEGUIDAS - 1)
+    assert cliente.pedidos.count(SONDA) == 2, "respondida a sonda, a conta recomeça"
+    assert esperas == list(ESPERAS[:1]) * 2
 
 
 def test_o_teto_nao_espera_a_sondagem_que_nao_pode_pagar(gravador, esperas):
