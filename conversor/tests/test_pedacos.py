@@ -228,9 +228,10 @@ def test_elemento_do_formato_dentro_das_letras_rejeita(tmp_path, letras, dentro)
     _rejeita(tmp_path, _documento(f"<w:r><{letras}>a{dentro}</{letras}></w:r>"))
 
 
-def test_a_caixa_num_elemento_desconhecido_rejeita(tmp_path):
-    """O texto dela não sai com um elemento que a pipe não conhece."""
-    _rejeita(tmp_path, _documento(f"<x:a>{_caixa(trecho('a'), '')}</x:a>", CARGA))
+def test_a_caixa_num_elemento_desconhecido_sai_com_ele(tmp_path):
+    corpo, _ = _desenhado(tmp_path, _documento(f"<x:a>{_caixa(trecho('a'), '')}</x:a>", CARGA))
+    assert "carga" in corpo
+    assert "txbxContent" not in corpo
 
 
 @pytest.mark.parametrize("raiz", ["ins", "rt", "fldSimple", "document"])

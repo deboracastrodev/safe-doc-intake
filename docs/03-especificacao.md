@@ -63,7 +63,7 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 
 **Com revisão pendente, vale a versão final:** o excluído sai, o inserido fica, e o laudo avisa com `REVISAO_PENDENTE`, como ressalva, porque quem abre o arquivo pode ver outra coisa. O texto excluído não entra na comparação das visões. Pacote ZIP que não é DOCX é rejeitado.
 
-**A página do original serve de testemunha.** A pipe muda o documento antes de o desenhar, e tirar um pedaço pode mostrar o que ele escondia: a linha de tabela que não cabia passa a caber, o campo que não aparecia aparece. Por isso o desenhista faz duas páginas, a do documento pronto, que vai à leitura, e a do original, que só perde o que é ativo. O conversor compara as duas pela camada de texto. **Se a pronta mostra três letras seguidas que a do original não mostra, o arquivo é rejeitado.** Só letras contam, porque o número da página muda quando a versão final tem outro tamanho. Os números e as datas que a pipe escreve no lugar de um campo são descontados.
+**A página do original serve de testemunha.** A pipe muda o documento antes de o desenhar, e tirar um pedaço pode mostrar o que ele escondia: a linha de tabela que não cabia passa a caber, o campo que não aparecia aparece. Por isso o desenhista faz duas páginas, a do documento pronto, que vai à leitura, e a do original, que só perde o que é ativo. O conversor compara as duas pela camada de texto. **Se a pronta mostra uma palavra de três letras que a do original não mostra, o arquivo é rejeitado.** Só letras contam, porque o número da página muda quando a versão final tem outro tamanho. O que a pipe escreve no lugar de um campo ou de uma equação é descontado, e também a palavra que só emenda as pontas de um corte.
 
 **Quem decide o que se vê de um campo calculado é a página.** O arquivo grava a instrução de cada campo e o último resultado, e o editor refaz alguns ao abrir: quem vê o número da página não vê o texto gravado no lugar dele. O campo vai ao desenho como veio, e o resultado gravado entra no texto declarado. O que a página não mostra vira `TEXTO_OCULTO` e não chega ao modelo. São exceções:
 
@@ -79,10 +79,10 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 
 - o campo que abre num lugar e fecha em outro, como uma caixa, uma nota, uma equação ou um pedaço que sai, e a instrução fora de campo;
 - a equação dentro da instrução de um campo: escrita como texto, ela mudaria o nome dele;
-- a formatação de um vizinho, ou uma caixa de texto, dentro de um elemento desconhecido ou ativo;
+- a formatação de um vizinho dentro de um elemento desconhecido;
 - a anotação de ruby sem o texto anotado, que esconde o que vem depois dela;
 - elemento do formato dentro das letras de um trecho;
-- outro DOCX embutido no meio do texto (`altChunk`): os estilos dele valem no de fora, e a página do original também o perde;
+- texto dentro de um elemento ativo, que o formato não prevê, e outro DOCX embutido no meio do texto (`altChunk`), cujos estilos valem no de fora: o que é ativo falta nas duas páginas, e a comparação não o veria;
 - cabeçalho de um tipo de página que o formato não tem, ou cuja raiz não é de cabeçalho nem de rodapé.
 
 O que a revisão marca como excluído sai sem essa conferência, porque pode ser qualquer pedaço. A testemunha vale para ele também.

@@ -2,7 +2,8 @@
 
 O LibreOffice lê o documento como uma fila de marcas. Um pedaço com metade de um campo, ou com a
 formatação de um vizinho, muda o que vem depois dele: sem o pedaço, a página mostraria o texto que
-o original esconde. Por isso só sai coisa inteira, e qualquer outra rejeita o arquivo.
+o original esconde. Por isso só sai coisa inteira, e qualquer outra rejeita o arquivo. O trecho que
+a revisão excluiu não passa por aqui, porque pode ser qualquer um. O que escapar é da testemunha.
 """
 
 from __future__ import annotations
@@ -50,14 +51,11 @@ def _exigir(pedaco: etree._Element, permitidos: set[str]) -> None:
 
 
 def exigir_inteiro(pedaco: etree._Element) -> None:
-    """A caixa de texto não sai assim: dentro de um índice, ela esconde o resto do documento."""
     _exigir(pedaco, _ATIVOS | _CONTEUDO)
-    if any(do_texto(no) == "txbxContent" for no in pedaco.iter()):
-        raise Rejeitado("ARQUIVO_ILEGIVEL")
 
 
 def exigir_forma_inteira(forma: etree._Element) -> None:
-    """O texto de um desenho fica todo em caixas. A leitura dos campos já as proibiu no índice."""
+    """O texto de um desenho fica todo em caixas."""
     _exigir(forma, _DA_FORMA)
 
 
