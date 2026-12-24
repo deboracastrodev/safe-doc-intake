@@ -295,9 +295,8 @@ def _partes_na_pagina(pacote: Pacote, paginas: int = 0) -> list[str]:
 def preparar(pacote: Pacote) -> dict[str, int]:
     """Deixa o pacote na versão final e sem o que é ativo. Devolve o inventário."""
     contagem: Counter[str] = Counter(anexo=len(pacote.soltas()), metadado=pacote.listas_sem_dona())
-    contagem["texto_auxiliar"] = sum(
-        so_do_formato(pacote.raizes[p]) for p in pacote.alcancadas() if p in pacote.raizes
-    )
+    raizes = [pacote.raizes[p] for p in pacote.alcancadas() if p in pacote.raizes]
+    contagem["texto_auxiliar"] = sum(so_do_formato(raiz) for raiz in raizes if do_texto(raiz))
     dados_do_autor = {
         r.alvo
         for p in ["", *pacote.alcancadas()]

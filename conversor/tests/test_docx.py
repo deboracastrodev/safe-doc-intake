@@ -11,11 +11,12 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from lxml import etree
 
 import corpus_docx
 from corpus_docx import Docx, empacotar, paragrafo, trecho
 from gerar_corpus import BASES
-from safe_doc_conversor import Rejeitado, desenho, docx, pacote
+from safe_doc_conversor import Rejeitado, desenho, docx, nomes, pacote
 from safe_doc_conversor.__main__ import main
 
 CORPUS = Path(__file__).parent.parent.parent / "corpus"
@@ -251,6 +252,134 @@ def test_do_campo_fica_o_resultado(tmp_path, corpo, linhas, inventario):
 
 ESTRANHO = 'xmlns:x="urn:exemplo"'
 DE_2010 = 'xmlns:x="http://schemas.microsoft.com/office/word/2010/wordml"'
+CONTADO = {"texto_auxiliar": 1}
+INVENTADO = 'xmlns:x="http://schemas.microsoft.com/inventado"'
+DO_DESENHO = " ".join(
+    f'xmlns:{nome}="{endereco}"'
+    for nome, endereco in {
+        "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
+        "a14": "http://schemas.microsoft.com/office/drawing/2010/main",
+        "lc": "http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas",
+        "m": "http://schemas.openxmlformats.org/officeDocument/2006/math",
+        "mc": "http://schemas.openxmlformats.org/markup-compatibility/2006",
+        "o": "urn:schemas-microsoft-com:office:office",
+        "pic": "http://schemas.openxmlformats.org/drawingml/2006/picture",
+        "v": "urn:schemas-microsoft-com:vml",
+        "w14": "http://schemas.microsoft.com/office/word/2010/wordml",
+        "wp": "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
+        "wpc": "http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas",
+        "wpg": "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
+        "wps": "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+    }.items()
+)
+NIVEIS = {
+    "trecho": "w:r w:t",
+    "equacao": "m:oMathPara m:oMath m:r m:t",
+    "alternativa": "mc:AlternateContent mc:Choice w:r w:t",
+    "vml": "w:r w:pict v:shape v:textbox w:txbxContent w:p w:r w:t",
+    "desenho": "w:r w:drawing wp:inline a:graphic a:graphicData wps:wsp wps:txbx w:txbxContent "
+    "w:p w:r w:t",
+}
+"""Os elementos que o formato põe um dentro do outro até o texto."""
+
+
+def _aninhado(niveis: str, estranho: int | None = None) -> str:
+    """O texto dentro de cada nível, com um elemento estranho em volta de um deles."""
+    xml = "carga"
+    for i, nivel in reversed(list(enumerate(niveis.split()))):
+        xml = f"<{nivel}>{xml}</{nivel}>"
+        xml = f"<x:nota>{xml}</x:nota>" if i == estranho else xml
+    return xml
+
+
+def _com_aninhado(onde: str, espaco: str, xml: str) -> bytes:
+    """O XML depois do texto "nota 1", no corpo, num cabeçalho ou numa nota."""
+    documento = _com_notas(1) if onde == "footnotes" else _cabecalho(("default", "nota 1"))
+    if onde == "document":
+        documento.corpo.append(paragrafo(trecho("nota 1")))
+    partes = documento.partes()
+    declarado = f"<w:smartTag {espaco} {DO_DESENHO}>{xml}</w:smartTag>"
+    antes = trecho("nota 1").encode()
+    parte = f"word/{onde}.xml"
+    partes[parte] = partes[parte].replace(antes, antes + declarado.encode())
+    return empacotar(partes)
+
+
+@pytest.mark.parametrize("onde", ["document", "header1", "footnotes"])
+@pytest.mark.parametrize("niveis", NIVEIS.values(), ids=NIVEIS)
+def test_o_elemento_que_o_formato_nao_preve_sai_com_o_que_embrulha(tmp_path, niveis, onde):
+    """O Word ignora o estranho e o que há nele. O LibreOffice mostra o que há nele."""
+    _, inventario, texto = _preparado(tmp_path, _com_aninhado(onde, ESTRANHO, _aninhado(niveis)))
+    assert "carga" in texto
+    assert "texto_auxiliar" not in inventario or onde == "footnotes"
+    antes = inventario.get("texto_auxiliar", 0)
+    for espaco in (ESTRANHO, INVENTADO, DE_2010):
+        for nivel in range(len(niveis.split())):
+            xml = _aninhado(niveis, nivel)
+            _, inventario, texto = _preparado(tmp_path, _com_aninhado(onde, espaco, xml))
+            assert "carga" not in texto, (espaco, xml)
+            assert "nota 1" in texto
+            assert inventario["texto_auxiliar"] == antes + 1, (espaco, xml)
+
+
+@pytest.mark.parametrize(
+    "niveis",
+    [
+        *NIVEIS.values(),
+        "w:shapeDefaults o:shapedefaults v:fill o:fill",
+        "w:object v:group v:shape o:lock",
+        "w:drawing wp:anchor a:graphic a:graphicData wpg:wgp wpg:grpSp wps:wsp wps:spPr a:ln",
+        "w:drawing wp:inline a:graphic a:graphicData wpc:wpc wpc:bg a:solidFill",
+        "w:drawing wp:inline a:graphic a:graphicData lc:lockedCanvas a:sp a:txSp a:txBody a:p",
+        "w:drawing wp:inline a:graphic a:graphicData pic:pic pic:spPr a:extLst a:ext "
+        "a14:hiddenFill a:solidFill",
+        "w:r mc:AlternateContent mc:Fallback w:pict v:group mc:AlternateContent mc:Choice v:rect",
+        "w:p m:oMath m:r w:rPr w14:textFill w14:solidFill",
+        "w:p w14:conflictIns w:r w:t",
+    ],
+)
+def test_o_que_o_word_grava_fica_como_esta(niveis):
+    raiz = etree.fromstring(f"<w:body {W} {DO_DESENHO}>{_aninhado(niveis)}</w:body>")
+    antes = etree.tostring(raiz)
+    assert (nomes.so_do_formato(raiz), etree.tostring(raiz)) == (0, antes)
+
+
+@pytest.mark.parametrize(
+    ("corpo", "linhas"),
+    [
+        (paragrafo("<w:pPr><w:rPr><x:del/></w:rPr></w:pPr>", trecho("a")), ["a", "b"]),
+        (paragrafo(f"<w:r><w:rPr><x:del/></w:rPr>{trecho('a')[5:]}"), ["a", "b"]),
+        (paragrafo('<x:fldSimple w:instr="DDEAUTO x"/>', trecho("a")), ["a", "b"]),
+        (paragrafo("<w:pPr><x:sectPr/></w:pPr>", trecho("a")), ["a", "b"]),
+    ],
+    ids=["paragrafo excluido", "trecho excluido", "campo", "secao"],
+)
+def test_so_a_revisao_se_le_no_espaco_de_2010(tmp_path, corpo, linhas):
+    corpo = corpo.replace("<w:p>", f"<w:p {DE_2010}>", 1)
+    assert _ler(tmp_path, corpo, paragrafo(trecho("b"))) == (linhas, {})
+
+
+def test_a_chamada_de_nota_de_outro_espaco_nao_e_chamada(tmp_path):
+    documento = _com_notas(1)
+    falsa = f'<w:r><x:footnoteReference {DE_2010} w:id="2"/></w:r>'
+    documento.corpo.append(paragrafo(falsa))
+    assert _preparado(tmp_path, documento.bytes())[2].splitlines() == ["corpo", "nota 1"]
+
+
+def test_a_referencia_de_outro_espaco_nao_poe_o_cabecalho_na_pagina(tmp_path):
+    documento = _cabecalho(("default", "a"))
+    documento.secao = documento.secao.replace("w:headerReference", f"x:headerReference {DE_2010}")
+    assert _preparado(tmp_path, documento.bytes())[2] == "corpo"
+
+
+def test_o_dado_que_o_controle_mostra_fica_como_esta(tmp_path):
+    """O SharePoint grava cada campo num espaço próprio, e o LibreOffice mostra o valor dele."""
+    campo = '<x:cargo xmlns:x="urn:campo">Analista</x:cargo>'
+    dados = f'<p:properties xmlns:p="urn:p"><p:campos>{campo}</p:campos></p:properties>'
+    documento = Docx()
+    documento.parte("customXml", "item1.xml", dados, "application/xml")
+    aberto, _, _ = _preparado(tmp_path, documento.bytes())
+    assert any(b"Analista" in dado for dado in aberto.partes.values())
 
 
 @pytest.mark.parametrize("espaco", [ESTRANHO, DE_2010], ids=["estranho", "do formato"])
@@ -280,16 +409,22 @@ def test_marca_de_outro_espaco_nao_abre_o_resultado_do_campo(tmp_path, marca, es
         ("<x:oMath {}>" + trecho("carga") + "</x:oMath>", {"texto_auxiliar": 1}),
         ("<x:nota {}>" + trecho("carga") + "</x:nota>", {"texto_auxiliar": 1}),
         ("<x:nota {}/>", {}),
+        (
+            '<v:nota xmlns:v="urn:schemas-microsoft-com:vml">' + trecho("carga") + "</v:nota>",
+            CONTADO,
+        ),
     ],
-    ids=["dde", "formulario", "legenda", "equacao", "com texto", "sem texto"],
+    ids=["dde", "formulario", "legenda", "equacao", "com texto", "sem texto", "do desenho"],
 )
 def test_o_que_e_de_espaco_estranho_nao_conta_como_do_formato(tmp_path, corpo, inventario):
     assert _ler(tmp_path, paragrafo(corpo.format(ESTRANHO))) == ([], inventario)
 
 
-def test_o_texto_depois_do_elemento_estranho_fica(tmp_path):
-    corpo = paragrafo(f"<w:r><w:t>a<x:y {ESTRANHO}>carga</x:y>b</w:t></w:r>")
-    assert _ler(tmp_path, corpo) == (["ab"], {"texto_auxiliar": 1})
+@pytest.mark.parametrize("letras", ["w:r w:t", "m:oMath m:r m:t"], ids=["texto", "equacao"])
+def test_o_texto_depois_do_elemento_estranho_fica(tmp_path, letras):
+    xml = _aninhado(letras).replace("carga", "a<x:y>carga</x:y>b<x:y/>c")
+    corpo = f"<w:p {ESTRANHO} {DO_DESENHO}>{xml}</w:p>"
+    assert _ler(tmp_path, corpo) == (["abc"], CONTADO)
 
 
 @pytest.mark.parametrize("disfarce", ['x:id="2"', 'r:id="2"', 'x:type="separator"', 'type="x"'])
@@ -510,8 +645,10 @@ def test_exclusao_nao_disfarca_o_campo_ativo(tmp_path):
     assert _ler(tmp_path, paragrafo(campo)) == (["a"], {"revisao": 1, "acao": 1})
 
 
-def test_marcador_entre_paragrafos_nao_impede_a_juncao(tmp_path):
-    corpo = [paragrafo(MARCA, trecho("a ")), '<w:bookmarkEnd w:id="1"/>', paragrafo(trecho("b"))]
+@pytest.mark.parametrize("marcador", ["w:bookmarkEnd", "x:customXmlConflictInsRangeEnd"])
+def test_marcador_entre_paragrafos_nao_impede_a_juncao(tmp_path, marcador):
+    entre = f'<{marcador} {DE_2010} w:id="1"/>'
+    corpo = [paragrafo(MARCA, trecho("a ")), entre, paragrafo(trecho("b"))]
     assert _ler(tmp_path, *corpo)[0] == ["a b"]
 
 
@@ -534,10 +671,12 @@ def test_o_desenho_em_duas_versoes_conta_uma_vez(tmp_path):
 
 def test_o_t_do_smartart_embrulha_outro(tmp_path):
     a = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
-    texto = f"<w:t><a:p {a}><a:r><a:t>a</a:t></a:r></a:p></w:t>"
-    assert (
-        _ler(tmp_path, paragrafo(texto, "<w:r><w:t>b<w:x/>c</w:t></w:r>"))[0] == ["", "a", "bc"][1:]
-    )
+    dgm = 'xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram"'
+    texto = f"<dgm:t><a:p {a}><a:r><a:t>a</a:t></a:r></a:p></dgm:t>"
+    documento = Docx()
+    dados = f"<dgm:dataModel {dgm}><dgm:pt>{texto}</dgm:pt></dgm:dataModel>"
+    documento.parte("diagramData", "data1.xml", dados, "application/xml")
+    assert _preparado(tmp_path, documento.bytes())[2] == "a"
 
 
 def test_a_forma_oculta_sai_so_do_desenho(tmp_path):
@@ -633,8 +772,11 @@ def test_svg_perde_a_dtd_e_nao_e_rejeitado(tmp_path):
 def test_o_custo_acompanha_o_tamanho(tmp_path):
     """Eram 35 segundos com 40 mil inserções. A folga é para máquina lenta."""
     muitas = f"<w:ins {AUTOR}><w:r/></w:ins>" * 40_000
+    estranhos = "".join(f'<x xmlns="urn:{i}"><w:r/></x>' for i in range(40_000))
+    letras = f"<w:r><w:t>{'<w:x/>a' * 40_000}</w:t></w:r>"
     inicio = time.monotonic()
-    assert _ler(tmp_path, paragrafo(muitas))[1] == {"revisao": 40_000}
+    linhas, inventario = _ler(tmp_path, paragrafo(muitas, estranhos, letras))
+    assert (linhas, inventario) == (["a" * 40_000], {"revisao": 40_000})
     assert time.monotonic() - inicio < 15
 
 

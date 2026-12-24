@@ -115,7 +115,7 @@ def _juntar_ao_seguinte(paragrafo: etree._Element) -> None:
     entre = []
     seguinte = paragrafo.getnext()
     while seguinte is not None and (
-        do_texto(seguinte) in _ENTRE_PARAGRAFOS or "Range" in do_texto(seguinte)
+        do_texto(seguinte) in _ENTRE_PARAGRAFOS or "Range" in nome_local(seguinte)
     ):
         entre.append(seguinte)
         seguinte = seguinte.getnext()

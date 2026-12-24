@@ -18,7 +18,6 @@ _TEXTO = (
 
 _TEXTO_DE_2010 = "http://schemas.microsoft.com/office/word/2010/wordml"
 _REVISAO_DE_2010 = {"conflictIns", "conflictDel"}
-
 _LIGACAO = (
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
     "http://purl.oclc.org/ooxml/officeDocument/relationships",
@@ -27,23 +26,39 @@ _EQUACAO = (
     "http://schemas.openxmlformats.org/officeDocument/2006/math",
     "http://purl.oclc.org/ooxml/officeDocument/math",
 )
-_SVG = "http://www.w3.org/2000/svg"
-_CONHECIDOS = (
-    "http://schemas.openxmlformats.org/",
-    "http://purl.oclc.org/ooxml/",
-    "http://schemas.microsoft.com/",
-    "urn:schemas-microsoft-com:",
-    "http://www.w3.org/",
-    "http://purl.org/dc/",
+_ALTERNATIVA = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+_DESENHO = (
+    _ALTERNATIVA,
+    "http://schemas.openxmlformats.org/drawingml/2006/main",
+    "http://purl.oclc.org/ooxml/drawingml/main",
+    "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
+    "http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing",
+    "http://schemas.openxmlformats.org/drawingml/2006/picture",
+    "http://purl.oclc.org/ooxml/drawingml/picture",
+    "http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas",
+    "http://purl.oclc.org/ooxml/drawingml/lockedCanvas",
+    "http://schemas.microsoft.com/office/drawing/2010/main",
+    "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+    "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
+    "http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas",
+    "urn:schemas-microsoft-com:vml",
+    "urn:schemas-microsoft-com:office:office",
 )
+"""Os espaços em que um elemento do desenho pode estar dentro de outro."""
+
+_CAIXAS = {
+    f"{{{_ALTERNATIVA}}}Choice",
+    f"{{{_ALTERNATIVA}}}Fallback",
+    "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}txbx",
+    "{urn:schemas-microsoft-com:vml}textbox",
+}
+"""Fora do texto e da equação, só aqui dentro o formato aceita um elemento do texto."""
+
+_SO_LETRAS = {"t", "delText", "instrText", "delInstrText"}
 
 
 def _espaco(nome: str) -> str:
     return nome[1:].partition("}")[0] if nome.startswith("{") else ""
-
-
-def _conhecido(no: etree._Element) -> bool:
-    return _espaco(no.tag).startswith(_CONHECIDOS)
 
 
 def nome_local(no: etree._Element) -> str:
@@ -80,26 +95,49 @@ def ligacao(no: etree._Element) -> str:
     return _atributo_em(no, "id", _LIGACAO)
 
 
-def so_do_formato(raiz: etree._Element) -> int:
-    """Tira o que é de espaço desconhecido, como manda o formato. Devolve quantos tinham texto.
+def escrito(no: etree._Element) -> str:
+    """O texto do próprio elemento, sem o que está nos de dentro."""
+    return (no.text or "") + "".join(f.tail or "" for f in no)
 
-    O Word ignora o elemento e tudo o que há nele. O LibreOffice pode mostrar o que há dentro.
+
+def _e_texto(no: etree._Element) -> bool:
+    return bool(do_texto(no) or da_equacao(no))
+
+
+def _cabe(no: etree._Element, pai: etree._Element) -> bool:
+    if _e_texto(pai):
+        return True
+    if _e_texto(no):
+        return pai.tag in _CAIXAS
+    return _espaco(no.tag) not in _DESENHO or _espaco(pai.tag) in _DESENHO
+
+
+def so_do_formato(raiz: etree._Element) -> int:
+    """Tira de uma parte do texto o elemento que embrulha outro onde o formato não o prevê.
+
+    O Word ignora o elemento que não conhece, com tudo o que há nele. O LibreOffice ignora só o
+    elemento, e mostra o que há dentro. Devolve em quantos lugares isso mudou o documento.
     """
-    if not _conhecido(raiz) or _espaco(raiz.tag) == _SVG:
-        return 0
-    vistos = set()
-    com_texto = 0
+    espacos: set[str] = set()
+    embrulhos: dict[etree._Element, None] = {}
+    com_letras: dict[etree._Element, None] = {}
     for no in raiz.iter("*"):
-        vistos.add(_espaco(no.tag))
-        if not _conhecido(no) and _conhecido(no.getparent()):
-            com_texto += bool("".join(no.itertext()).strip())
-        for nome in no.keys():
-            vistos.add(espaco := _espaco(nome))
-            if espaco and not espaco.startswith(_CONHECIDOS):
-                del no.attrib[nome]
+        espacos.update(map(_espaco, (no.tag, *no.keys())))
+        pai = no.getparent()
+        if pai is None:
+            continue
+        if (do_texto(pai) or da_equacao(pai)) in _SO_LETRAS:
+            com_letras[pai] = None
+        elif not _cabe(no, pai):
+            embrulhos[pai] = None
     # Com os dois espaços na mesma parte, haveria dois atributos de mesmo nome para escolher
-    if any(vistos.issuperset(par) for par in (_TEXTO, _LIGACAO)):
+    if any(espacos.issuperset(par) for par in (_TEXTO, _LIGACAO)):
         raise Rejeitado("ARQUIVO_ILEGIVEL")
-    estranhos = [f"{{{e}}}*" for e in vistos if not e.startswith(_CONHECIDOS)]
-    etree.strip_elements(raiz, *estranhos, with_tail=False)
+    com_texto = sum(bool("".join(no.itertext()).strip()) for no in embrulhos)
+    for no in embrulhos:
+        no.getparent().remove(no)
+    for no in com_letras:
+        com_texto += any("".join(f.itertext()).strip() for f in no.iterchildren("*"))
+        no.text = escrito(no)
+        del no[:]
     return com_texto
