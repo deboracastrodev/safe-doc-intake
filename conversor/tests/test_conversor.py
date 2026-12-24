@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import zlib
+from functools import partial
 from pathlib import Path
 
 import numpy
@@ -17,7 +18,7 @@ from PIL.PngImagePlugin import PngInfo
 
 from bases import curriculo
 from gerar_medicao import DOCUMENTOS_REJEITADOS
-from safe_doc_conversor import Rejeitado, conversao, descompressao
+from safe_doc_conversor import Rejeitado, conversao, descompressao, pacote
 from safe_doc_conversor.__main__ import main
 from safe_doc_conversor.inventario import inventariar, textos_fora_da_camada
 from safe_doc_conversor.legibilidade import luminancia, pouco_legivel
@@ -578,13 +579,17 @@ def test_arquivo_que_nao_se_converte(tipo, montar, codigo, tmp_path):
     assert erro.value.codigo == codigo
 
 
-def test_o_arquivo_ilegivel_da_medicao_nao_se_converte(tmp_path):
+@pytest.mark.parametrize(
+    ("formato", "abrir"), [("pdf", partial(conversao.converter, "pdf")), ("docx", pacote.abrir)]
+)
+def test_o_arquivo_ilegivel_da_medicao_nao_se_converte(formato, abrir, tmp_path):
     """Com 100 dos currículos de teste. O leitor de PDF conserta muito arquivo cortado."""
+    cortar = DOCUMENTOS_REJEITADOS["ARQUIVO_ILEGIVEL"]
     for numero in range(100):
-        documento = tmp_path / f"{numero}.pdf"
-        documento.write_bytes(DOCUMENTOS_REJEITADOS["ARQUIVO_ILEGIVEL"](curriculo(numero)))
+        documento = tmp_path / f"{numero}.{formato}"
+        documento.write_bytes(cortar(curriculo(numero), formato))
         with pytest.raises(Rejeitado) as erro:
-            conversao.converter("pdf", str(documento))
+            abrir(str(documento))
         assert erro.value.codigo == "ARQUIVO_ILEGIVEL"
 
 

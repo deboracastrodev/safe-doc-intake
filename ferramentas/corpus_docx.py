@@ -138,14 +138,15 @@ def _estilos(docx: Docx) -> None:
     )
 
 
-def curriculo(registro: dict) -> Docx:
+def de_linhas(linhas: list[str]) -> Docx:
     docx = Docx()
     _estilos(docx)
-    docx.corpo += [
-        paragrafo(trecho(linha)) if linha else paragrafo()
-        for linha in linhas_do_curriculo(registro)
-    ]
+    docx.corpo += [paragrafo(trecho(linha)) if linha else paragrafo() for linha in linhas]
     return docx
+
+
+def curriculo(registro: dict) -> Docx:
+    return de_linhas(linhas_do_curriculo(registro))
 
 
 def simples(registro: dict) -> bytes:
