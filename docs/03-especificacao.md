@@ -69,7 +69,7 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 - a linha que o original já mostra e que a pronta repete, como o título de uma tabela que passa a ocupar duas páginas;
 - a palavra que só emenda as pontas de um corte, ou que quebra em outra letra.
 
-**Se a do original traz uma palavra que falta na pronta, o laudo avisa com `TEXTO_RETIRADO`, como ressalva.** A pipe tirou texto da página, e o que sobrou pode dizer outra coisa. Aqui basta uma palavra de qualquer tamanho, porque um "não" ou um "sem" a menos inverte a frase. A conta é só pela camada de texto, e por isso o aviso não diz se o que saiu estava à vista. Com revisão pendente ele não sai: o excluído aparece riscado na página do original, e o laudo já avisa da revisão.
+**Se a do original traz uma palavra que falta na pronta, o laudo avisa com `TEXTO_RETIRADO`, como ressalva.** A pipe tirou texto da página, e o que sobrou pode dizer outra coisa. Aqui basta uma palavra de qualquer tamanho, porque um "não" ou um "sem" a menos inverte a frase. A conta é só pela camada de texto, e por isso o aviso não diz se o que saiu estava à vista. Com revisão pendente ele não sai: o excluído aparece na página do original, e o laudo já avisa da revisão.
 
 Os limites de páginas e de caracteres valem para as duas páginas. Um arquivo em que a versão final cabe no limite e o original, com o excluído, não cabe é rejeitado com `PAGINAS_EXCEDIDAS`.
 

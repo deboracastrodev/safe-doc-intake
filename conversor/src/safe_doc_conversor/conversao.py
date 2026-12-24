@@ -189,7 +189,7 @@ def _de_docx(caminho: str, pronto: str, original: str) -> dict:
     aberto = pacote.abrir(caminho)
     inventario = dict.fromkeys(ITENS, 0) | docx.preparar(aberto)
     if not inventario["revisao"]:
-        # O excluído por revisão aparece riscado na página do original, e o laudo já avisa dela
+        # O excluído por revisão aparece na página do original, e o laudo já avisa dela
         inventario["retirado"] = testemunha.trechos_a_menos(pdf_pronto.camada, pdf_original.camada)
     texto, sem_uso = docx.texto(aberto, len(pdf_pronto.declarados))
     inventario["texto_auxiliar"] += sem_uso

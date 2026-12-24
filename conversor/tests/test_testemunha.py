@@ -526,6 +526,25 @@ def test_a_fonte_do_pronto_nao_muda_a_pagina_do_original(tmp_path):
 
 
 @com_libreoffice
+def test_o_texto_com_revisao_sai_como_os_outros(tmp_path):
+    """Cor, risco e barra na margem atrapalham a leitura, e mostram o que foi inserido em branco."""
+    branco = trecho("inserido", '<w:color w:val="FFFFFF"/>')
+    excluido = trecho("excluído").replace("w:t", "w:delText")
+    folhas = []
+    for nome, trechos in {
+        "revisado": (
+            f'<w:ins w:id="1" w:author="x">{branco}</w:ins>',
+            f'<w:del w:id="2" w:author="x">{excluido}</w:del>',
+        ),
+        "comum": (branco, trecho("excluído")),
+    }.items():
+        (tmp_path / nome).mkdir()
+        _, pdfs = _desenhado(tmp_path / nome, _documento(paragrafo(trecho("antes "), *trechos)))
+        folhas.append(pypdfium2.PdfDocument(pdfs["original"])[0].render(scale=2).to_pil())
+    assert folhas[0] == folhas[1]
+
+
+@com_libreoffice
 @pytest.mark.parametrize(("endereco", "rejeita"), [("numbering.xml", 0), ("Numbering.xml", 1)])
 def test_a_parte_que_so_a_pipe_acha_rejeita(tmp_path, endereco, rejeita):
     arquivo, pdfs = _desenhado(tmp_path, _com_lista(endereco))

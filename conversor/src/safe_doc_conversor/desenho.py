@@ -29,18 +29,28 @@ _FILTRO = "pdf:writer_pdf_Export:" + json.dumps(
 
 _MORTO_POR_SINAL = 128
 
-_REVISAO = "/org.openoffice.Office.Writer/Revision/TextDisplay"
+_REVISAO = "/org.openoffice.Office.Writer/Revision"
+_COR_DO_TEXTO = -0x7F000001
+"""Para o LibreOffice, a que o texto já tem. O padrão, -1, é a cor do autor da revisão."""
+_AJUSTES = {
+    **{
+        f"TextDisplay/{mudanca}": {"Attribute": 0, "Color": _COR_DO_TEXTO}
+        for mudanca in ("Insert", "Delete", "ChangedAttribute")
+    },
+    "LinesChanged": {"Mark": 0},
+}
 _CONFIGURACAO = (
     '<oor:items xmlns:oor="http://openoffice.org/2001/registry">'
     + "".join(
-        f'<item oor:path="{_REVISAO}/{mudanca}"><prop oor:name="Color" oor:op="fuse">'
-        "<value>0</value></prop></item>"
-        for mudanca in ("Insert", "Delete", "ChangedAttribute")
+        f'<item oor:path="{_REVISAO}/{grupo}"><prop oor:name="{nome}" oor:op="fuse">'
+        f"<value>{valor}</value></prop></item>"
+        for grupo, ajustes in _AJUSTES.items()
+        for nome, valor in ajustes.items()
     )
     + "</oor:items>"
 )
-"""O texto com revisão sai preto. O LibreOffice dá uma cor a cada autor, e o reconhecedor erra a
-primeira delas, que é clara."""
+"""O texto com revisão sai como os outros, sem cor de autor, sublinhado, risco nem barra na margem.
+O reconhecedor errava a linha com eles, e o inserido em branco aparecia."""
 
 
 def _soffice(perfil: Path, *argumentos: str) -> tuple[int, str]:
