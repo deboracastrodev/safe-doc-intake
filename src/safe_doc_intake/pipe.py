@@ -109,6 +109,8 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     com_camada = "\n".join(comparaveis)
     sinais["texto_so_em_imagem"] = min(saneamento.trechos_ausentes(com_camada, f) for f in fontes)
 
+    sinais["trechos_pouco_legiveis"] = sum(pagina.pouco_legiveis for pagina in paginas)
+
     # As comparações usam a leitura como veio. Só o que vai ao extrator é corrigido, e só pela
     # camada pintada na página: a da digitalização é a leitura de outro programa
     lidas = [
@@ -137,6 +139,12 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
             "TEXTO_SO_EM_IMAGEM",
             RESSALVA,
             "trechos fora da camada: {}",
+        ),
+        (
+            "trechos_pouco_legiveis",
+            "TEXTO_POUCO_LEGIVEL",
+            RESSALVA,
+            "trechos com letra quase da cor do fundo: {}",
         ),
         ("paginas_sem_comparacao", "COMPARACAO_NAO_FEITA", INFO, "páginas sem camada de texto: {}"),
         ("revisoes_pendentes", "REVISAO_PENDENTE", RESSALVA, "vale a versão final; revisões: {}"),

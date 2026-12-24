@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from importlib import metadata
+from typing import NamedTuple
 
 import numpy
 from PIL import Image
 from rapidocr import RapidOCR
 
+from .legibilidade import luminancia, pouco_legivel
 from .leitura import endireitar, linhas_em_ordem
 
 _TINTA = 16
@@ -38,17 +40,35 @@ def recortar(pagina: Image.Image) -> Image.Image:
     return pagina.crop((esquerda, alto, direita, baixo))
 
 
+class Leitura(NamedTuple):
+    linhas: list[str]
+    """Na ordem de leitura, uma coluna de cada vez."""
+
+    pouco_legiveis: int
+    """Trechos com letra quase da cor do fundo."""
+
+
 class Reconhecedor:
     """RapidOCR com os modelos que vêm no pacote. Nada é baixado."""
 
     versao = f"rapidocr {metadata.version('rapidocr')}"
 
     def __init__(self) -> None:
-        self._motor = RapidOCR(params={"Global.log_level": "critical"})
+        self._motor = RapidOCR(
+            params={
+                "Global.log_level": "critical",
+                "Global.return_word_box": True,
+                "Global.return_single_char_box": True,
+            }
+        )
 
-    def linhas(self, imagem: Image.Image) -> list[str]:
-        """As linhas da página na ordem de leitura, uma coluna de cada vez."""
-        resultado = self._motor(numpy.asarray(recortar(imagem.convert("RGB")))[:, :, ::-1])
+    def ler(self, imagem: Image.Image) -> Leitura:
+        escrita = recortar(imagem.convert("RGB"))
+        resultado = self._motor(numpy.asarray(escrita)[:, :, ::-1])
         if resultado.boxes is None:
-            return []
-        return linhas_em_ordem(endireitar(numpy.asarray(resultado.boxes)), list(resultado.txts))
+            return Leitura([], 0)
+        luz = luminancia(escrita)
+        return Leitura(
+            linhas_em_ordem(endireitar(numpy.asarray(resultado.boxes)), list(resultado.txts)),
+            sum(pouco_legivel(luz, letras) for letras in resultado.word_results),
+        )

@@ -48,6 +48,7 @@ INVENTARIO = dict.fromkeys(
 def _saida(
     *paginas: tuple[str, list[str]],
     desenhada: bool = True,
+    pouco_legiveis: int = 0,
     campos: tuple[str, ...] = (),
     do_arquivo: str | None = None,
     **inventario: int,
@@ -55,7 +56,13 @@ def _saida(
     return {
         "versoes": {"conversor": "0.1.0", "pdfium": "x 1", "reconhecedor": "y 2"},
         "paginas": [
-            {"declarado": d, "visto": v, "camada_desenhada": desenhada} for d, v in paginas
+            {
+                "declarado": declarado,
+                "visto": visto,
+                "camada_desenhada": desenhada,
+                "pouco_legiveis": pouco_legiveis,
+            }
+            for declarado, visto in paginas
         ],
         "campos": list(campos),
         "inventario": {**INVENTARIO, **inventario},
@@ -291,6 +298,14 @@ def test_texto_so_em_imagem_entra_com_sinal():
     saida = _processar(_saida(("\n".join(VISTO), [*VISTO, CARGA])))
     assert _codigos(saida) == ["TEXTO_SO_EM_IMAGEM", "CAMPO_SUSPEITO"]
     assert saida["campos_suspeitos"] == ["/habilidades/0"]
+
+
+def test_letra_quase_da_cor_do_fundo_vira_sinal():
+    """As duas visões concordam, e sem o sinal nada no laudo diria que a pessoa mal vê o texto."""
+    saida = _processar(_saida(("\n".join(VISTO), VISTO), pouco_legiveis=2))
+    assert saida["veredito"] == "aceito_com_ressalvas"
+    assert _codigos(saida) == ["TEXTO_POUCO_LEGIVEL"]
+    assert saida["sinais"]["trechos_pouco_legiveis"] == 2
 
 
 def test_pagina_sem_camada_diz_que_nao_comparou():

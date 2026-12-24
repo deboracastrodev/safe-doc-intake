@@ -178,7 +178,7 @@ INVENTARIO = "script anexo acao link anotacao campo camada texto_auxiliar metada
 CONVERTIDO = json.dumps(
     {
         "versoes": {"conversor": "0.1.0", "pdfium": "x 1", "reconhecedor": "y 2"},
-        "paginas": [{"declarado": "", "visto": [], "camada_desenhada": False}],
+        "paginas": [{"declarado": "", "visto": [], "camada_desenhada": False, "pouco_legiveis": 0}],
         "campos": [],
         "inventario": dict.fromkeys(INVENTARIO, 0),
         "texto_do_arquivo": "",

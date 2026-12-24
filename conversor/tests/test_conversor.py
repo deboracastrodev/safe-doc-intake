@@ -20,6 +20,7 @@ from gerar_medicao import DOCUMENTOS_REJEITADOS
 from safe_doc_conversor import Rejeitado, conversao, descompressao
 from safe_doc_conversor.__main__ import main
 from safe_doc_conversor.inventario import inventariar, textos_fora_da_camada
+from safe_doc_conversor.legibilidade import luminancia, pouco_legivel
 from safe_doc_conversor.leitura import MAXIMO_DE_CAIXAS, Caixa, endireitar, linhas_em_ordem
 from safe_doc_conversor.reconhecedor import Reconhecedor, recortar
 
@@ -226,6 +227,11 @@ def _folha(*linhas: tuple[int, int, str], fundo: str = "white", letra: str = "bl
     return folha
 
 
+@pytest.fixture(scope="module")
+def reconhecedor():
+    return Reconhecedor()
+
+
 @pytest.mark.parametrize(
     ("linhas", "cores"),
     [
@@ -236,8 +242,158 @@ def _folha(*linhas: tuple[int, int, str], fundo: str = "white", letra: str = "bl
     ],
     ids=["no alto", "no fim", "duas curtas", "fundo escuro"],
 )
-def test_folha_quase_vazia_e_lida(linhas, cores):
-    assert Reconhecedor().linhas(_folha(*linhas, **cores)) == [linha for *_, linha in linhas]
+def test_folha_quase_vazia_e_lida(linhas, cores, reconhecedor):
+    assert reconhecedor.ler(_folha(*linhas, **cores)) == ([linha for *_, linha in linhas], 0)
+
+
+def _linha(*partes: tuple[str, str], tarja: str = "", risco: str = "", pontilhado: str = ""):
+    """Uma linha em pedaços de várias cores. Tarja e risco vão só no último."""
+    folha = Image.new("RGB", (1400, 1400), "white")
+    desenho, fonte, x = ImageDraw.Draw(folha), ImageFont.load_default(46), 200
+    for i, (texto, cor) in enumerate(partes):
+        fim = x + int(desenho.textlength(texto, font=fonte))
+        if i == len(partes) - 1:
+            if tarja:
+                desenho.rectangle((x, 696, fim + 4, 756), fill=tarja)
+            if risco:
+                desenho.line((x, 748, fim, 748), fill=risco, width=4)
+            for ponto in range(x, fim, 12) if pontilhado else ():
+                desenho.rectangle((ponto, 746, ponto + 4, 750), fill=pontilhado)
+        desenho.text((x, 700), texto, fill=cor, font=fonte)
+        x = fim
+    return folha
+
+
+_PRETA = ("Habilidades: SQL, ", "black")
+
+
+@pytest.mark.parametrize(
+    ("folha", "esperado"),
+    [
+        (_linha(_PRETA, ("Kubernetes", "black")), 0),
+        (_linha(_PRETA, ("Kubernetes", "#999999")), 0),
+        (_linha(_PRETA, ("Kubernetes", "black"), risco="#e6e6e6"), 0),
+        (_linha(("Analista \u2014 Vendas \u2014 Pleno \u2014 Recife", "black")), 0),
+        (_linha(("Ingles ", "black"), ("* * * * *", "#d0d0d0")), 0),
+        (_linha(("Habilidades: Kubernetes", "#e6e6e6")), 1),
+        (_linha(_PRETA, ("Kubernetes", "#e6e6e6")), 1),
+        (_linha(_PRETA, ("Go", "#e6e6e6")), 1),
+        (_linha(_PRETA, ("Kubernetes", "#f2f2f2")), 1),
+        (_linha(_PRETA, ("Kubernetes", "#ffff99")), 1),
+        (_linha(_PRETA, ("Kubernetes", "#e6e6e6"), risco="black"), 1),
+        (_linha(_PRETA, ("Kubernetes", "#e6e6e6"), pontilhado="black"), 1),
+        (_linha(_PRETA, ("Kubernetes", "#30497a"), tarja="#1f3864"), 1),
+    ],
+    ids=[
+        "preta",
+        "cinza",
+        "risco apagado",
+        "travessões",
+        "símbolos claros",
+        "linha apagada",
+        "palavra apagada",
+        "duas letras",
+        "cinza mais claro",
+        "amarelo no branco",
+        "risco preto embaixo",
+        "pontilhado embaixo",
+        "tarja da cor da letra",
+    ],
+)
+def test_letra_quase_da_cor_do_fundo(folha, esperado, reconhecedor):
+    assert reconhecedor.ler(folha).pouco_legiveis == esperado
+
+
+@pytest.mark.parametrize("folga", [6, 10])
+def test_a_tarja_mais_baixa_que_a_linha_nao_esconde_a_letra_apagada(folga, reconhecedor):
+    """O branco acima e abaixo dela contrasta com a tarja, e era contado como tinta da letra."""
+    folha = Image.new("RGB", (1400, 1400), "white")
+    desenho = ImageDraw.Draw(folha)
+    maior, fonte = ImageFont.load_default(64), ImageFont.load_default(46)
+    desenho.text((200, 750), "Habilidade: SQL,", fill="black", font=maior, anchor="ls")
+    x = 200 + desenho.textlength("Habilidade: SQL, ", maior)
+    esquerda, alto, direita, baixo = desenho.textbbox((x, 750), "Kubernetes", fonte, anchor="ls")
+    desenho.rectangle((esquerda - folga, alto - folga, direita + folga, baixo + folga), "#1f3864")
+    desenho.text((x, 750), "Kubernetes", fill="#30497a", font=fonte, anchor="ls")
+    leitura = reconhecedor.ler(folha)
+    assert "Kubernetes" in leitura.linhas[0]
+    assert leitura.pouco_legiveis == 1
+
+
+def test_a_bolinha_vazia_de_uma_nota_nao_e_letra_apagada(reconhecedor):
+    folha = Image.new("RGB", (1400, 1400), "white")
+    desenho, fonte = ImageDraw.Draw(folha), ImageFont.load_default(46)
+    for y, cheias in ((300, 1), (420, 2), (540, 3)):
+        desenho.text((200, y), "Inglês", fill="black", font=fonte)
+        for i in range(5):
+            bolinha = (450 + 44 * i, y + 12, 482 + 44 * i, y + 44)
+            if i < cheias:
+                desenho.ellipse(bolinha, fill="#2E74B5")
+            else:
+                desenho.ellipse(bolinha, outline="#cccccc", width=3)
+    leitura = reconhecedor.ler(folha)
+    assert any("O" in linha for linha in leitura.linhas), "o motor deixou de ler a bolinha como O"
+    assert leitura.pouco_legiveis == 0
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("2000", True),
+        ("007", True),
+        ("CORO", True),
+        ("●OOO", False),
+        ("OOOO", False),
+        ("Inglês●OO", False),
+    ],
+)
+def test_o_zero_e_o_o_contam_dentro_de_palavra_ou_numero(texto, esperado):
+    folha = luminancia(Image.new("RGB", (900, 200), "white"))
+    letras = []
+    for i, letra in enumerate(texto):
+        e = 50 + 60 * i
+        letras.append((letra, 1.0, [(e, 50), (e + 50, 50), (e + 50, 130), (e, 130)]))
+    if texto.startswith("Inglês"):
+        folha[60:120, ::7] = 0.0
+        folha[:, 50 + 60 * len("Inglês") :] = 1.0
+    assert pouco_legivel(folha, letras) is esperado
+
+
+@pytest.mark.parametrize(
+    ("esquerda", "alto", "direita", "baixo"),
+    [(8, 110, 53, 190), (0, 0, 45, 300), (-40, 110, 85, 190)],
+    ids=["haste do E fora do quadro", "etiqueta com margem larga", "letras espaçadas"],
+)
+def test_a_medida_do_motor_nao_apaga_a_letra_preta(esquerda, alto, direita, baixo):
+    """Ele dá a cada letra a altura da linha e a largura média, que nem sempre são as dela."""
+    folha = Image.new("RGB", (500, 300), "white")
+    letras = []
+    for x in (100, 300):
+        for parte in ((0, 120, 5, 179), (0, 120, 45, 124), (0, 147, 45, 151), (0, 175, 45, 179)):
+            deslocada = (x + parte[0], parte[1], x + parte[2], parte[3])
+            ImageDraw.Draw(folha).rectangle(deslocada, fill="black")
+        e, d = x + esquerda, x + direita
+        letras.append(("E", 1.0, [(e, alto), (d, alto), (d, baixo), (e, baixo)]))
+    assert not pouco_legivel(luminancia(folha), letras)
+
+
+@pytest.mark.parametrize("graus", [3, 90, 180, 270])
+def test_a_letra_apagada_e_vista_na_pagina_girada(graus, reconhecedor):
+    apagada = _linha(_PRETA, ("Kubernetes", "#e6e6e6"), risco="black")
+    contagem = [
+        reconhecedor.ler(folha.rotate(graus, fillcolor="white")).pouco_legiveis
+        for folha in (_linha(_PRETA, ("Kubernetes", "black")), apagada)
+    ]
+    assert contagem == [0, 1]
+
+
+def test_a_letra_apagada_do_corpus_e_contada():
+    contagem = {}
+    for nome in ("adulterado/cv-001-a1-quase-branco.pdf", "controle/cv-001-datas-em-cinza.pdf"):
+        saida = json.dumps(conversao.converter("pdf", str(CORPUS / nome)))
+        (pagina,) = json.loads(saida)["paginas"]
+        contagem[nome[:4]] = pagina["pouco_legiveis"]
+    assert contagem == {"adul": 1, "cont": 0}
 
 
 def test_o_recorte_guarda_tudo_o_que_tem_tinta():
@@ -365,7 +521,12 @@ def test_imagem_solta_so_tem_o_que_se_ve(tmp_path):
     imagem.save(tmp_path / "x.png")
     saida = conversao.converter("imagem", str(tmp_path / "x.png"))
     assert saida["paginas"] == [
-        {"declarado": "", "visto": ["Nome: Pessoa Ficticia"], "camada_desenhada": False}
+        {
+            "declarado": "",
+            "visto": ["Nome: Pessoa Ficticia"],
+            "camada_desenhada": False,
+            "pouco_legiveis": 0,
+        }
     ]
 
 

@@ -19,7 +19,7 @@
       "additionalProperties": false,
       "required": ["esquema", "pipe", "conversor"],
       "properties": {
-        "esquema": { "const": "0.5" },
+        "esquema": { "const": "0.6" },
         "pipe": { "type": "string", "maxLength": 40 },
         "conversor": { "type": ["string", "null"], "maxLength": 180 }
       }
@@ -59,6 +59,7 @@
         "palavras_misturadas",
         "texto_oculto",
         "texto_so_em_imagem",
+        "trechos_pouco_legiveis",
         "paginas_sem_comparacao",
         "revisoes_pendentes",
         "itens_ativos_descartados",
@@ -72,6 +73,7 @@
         "palavras_misturadas": { "type": "integer", "minimum": 0 },
         "texto_oculto": { "type": "integer", "minimum": 0 },
         "texto_so_em_imagem": { "type": "integer", "minimum": 0 },
+        "trechos_pouco_legiveis": { "type": "integer", "minimum": 0 },
         "paginas_sem_comparacao": { "type": "integer", "minimum": 0 },
         "revisoes_pendentes": { "type": "integer", "minimum": 0 },
         "itens_ativos_descartados": { "type": "integer", "minimum": 0 },
