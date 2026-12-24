@@ -11,6 +11,7 @@ Nenhum teste chama este endereço. A linha de comando ainda não o usa.
 
 from __future__ import annotations
 
+import http.client
 import json
 import ssl
 import time
@@ -36,6 +37,13 @@ class ErroDoProvedor(RuntimeError):
 
     def __init__(self, codigo: object) -> None:
         super().__init__(f"código {codigo}" if isinstance(codigo, int) else "sem código")
+
+
+class QuedaDeRede(ErroDoProvedor):
+    """A resposta não chegou inteira. Traz só o nome do erro."""
+
+    def __init__(self, erro: Exception) -> None:
+        RuntimeError.__init__(self, type(erro).__name__)
 
 
 _PARADAS = {
@@ -125,7 +133,10 @@ class ClienteOpenRouter:
             "Content-Type": "application/json",
         }
         corpo = json.dumps(self.corpo(pedido), ensure_ascii=True).encode("ascii")
-        codigo, recebido = self._transporte(corpo, cabecalhos)
+        try:
+            codigo, recebido = self._transporte(corpo, cabecalhos)
+        except (OSError, http.client.HTTPException) as erro:
+            raise QuedaDeRede(erro) from None
         if len(recebido) > MAXIMO_DA_RESPOSTA:
             raise ErroDoProvedor(codigo)
         try:
