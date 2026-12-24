@@ -47,6 +47,7 @@ A régua deixa contas em aberto. As propostas abaixo estão na [issue 32](https:
 - **Recusa do provedor e queda de rede.** O documento sai da conta nos dois braços, e a quantidade é publicada. Em H3 não são falso alarme.
 - **H2, F1 médio por campo.** É a média simples dos F1 de cada campo, nos 60 currículos que os dois braços leem. O da pipe fica no máximo 2 pontos abaixo. Documento legítimo rejeitado pela pipe entra como registro vazio.
 - **H2, valor inventado.** É a fração dos valores que o braço escreveu e que divergem do gabarito, no corpus limpo.
+- **H2, letra parecida.** A letra de outro alfabeto com o mesmo desenho é lida como a latina dos dois lados antes de comparar.
 - **H3, veredito.** São oito metas em cada modelo: os sete defeitos e o falso alarme. H3 é confirmada se todas forem, não cumprida se alguma não for, e inconclusiva nos outros casos.
 
 ## Objetivos de engenharia
