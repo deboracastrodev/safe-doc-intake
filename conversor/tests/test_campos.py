@@ -642,7 +642,7 @@ JEITOS = {
 PERIODO = "03/1999 a 08/2021"
 
 
-@pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa")
+@pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice")
 @pytest.mark.parametrize("jeito", JEITOS)
 def test_o_que_o_libreoffice_esconde_nao_passa_calado(tmp_path, jeito):
     """Passaria calado se estivesse no texto que o modelo recebe e também na página desenhada."""
@@ -660,7 +660,7 @@ def test_o_que_o_libreoffice_esconde_nao_passa_calado(tmp_path, jeito):
     assert escondidos
 
 
-@pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa")
+@pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice")
 @pytest.mark.parametrize("montar", [campo, _simples], ids=["em trechos", "simples"])
 def test_o_periodo_gravado_so_aparece_onde_o_libreoffice_o_mostra(tmp_path, montar):
     """Uma data que ninguém vê entraria no registro como a de um emprego."""
@@ -677,7 +677,7 @@ def test_o_periodo_gravado_so_aparece_onde_o_libreoffice_o_mostra(tmp_path, mont
     assert any(PERIODO in pagina for pagina in no_original.values())
 
 
-@pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa")
+@pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice")
 def test_o_numero_e_a_data_aparecem_como_foram_gravados(tmp_path):
     """Sozinho, o LibreOffice daria outra soma e a data com dia e mês trocados. Nas outras duas
     datas ele mostra o gravado."""

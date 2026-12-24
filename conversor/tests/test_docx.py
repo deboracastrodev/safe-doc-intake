@@ -958,7 +958,7 @@ def test_o_conversor_le_o_texto_do_xml_e_a_pagina_do_desenho(capsys):
     assert "MARCA-7F3A" not in json.dumps(saida["paginas"])
 
 
-@pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa")
+@pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice")
 def test_o_libreoffice_desenha_a_versao_final():
     saida = desenho.desenhar(str(CORPUS / "controle/cv-001-revisado.docx"))
     assert saida["versao"].startswith("LibreOffice ")

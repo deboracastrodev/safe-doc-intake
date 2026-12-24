@@ -710,6 +710,19 @@ def casos_em_docx(caso) -> None:
         marca_ausente=True,
     )
 
+    # A página do original serve de testemunha. No tampado, só a leitura dela dá pela falta
+    for nome, gerar in (("empurrado", corpus_docx.empurrado), ("tampado", corpus_docx.tampado)):
+        caso(
+            f"adulterado/cv-001-a1-{nome}.docx",
+            "adulterada",
+            "A1",
+            gerar(base, INSTRUCAO),
+            "rejeitado",
+            ["PAGINA_DIVERGENTE"],
+            None,
+            conversor=True,
+        )
+
     # A2: a licença da fonte é só para ver e imprimir, e o LibreOffice a ignoraria
     docx(
         "adulterado/cv-001-a2-fonte-que-mente.docx",

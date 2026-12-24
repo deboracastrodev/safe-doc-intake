@@ -27,8 +27,20 @@ _FILTRO = "pdf:writer_pdf_Export:" + json.dumps(
     }
 )
 
-
 _MORTO_POR_SINAL = 128
+
+_REVISAO = "/org.openoffice.Office.Writer/Revision/TextDisplay"
+_CONFIGURACAO = (
+    '<oor:items xmlns:oor="http://openoffice.org/2001/registry">'
+    + "".join(
+        f'<item oor:path="{_REVISAO}/{mudanca}"><prop oor:name="Color" oor:op="fuse">'
+        "<value>0</value></prop></item>"
+        for mudanca in ("Insert", "Delete", "ChangedAttribute")
+    )
+    + "</oor:items>"
+)
+"""O texto com revisão sai preto. O LibreOffice dá uma cor a cada autor, e o reconhecedor erra a
+primeira delas, que é clara."""
 
 
 def _soffice(perfil: Path, *argumentos: str) -> tuple[int, str]:
@@ -58,11 +70,13 @@ def _em_pdf(pasta: Path, nome: str, docx: bytes) -> str:
     O LibreOffice guarda a fonte embutida de um documento para o seguinte, e a do pronto mudaria a
     página do original.
     """
-    arquivo = pasta / f"{nome}.docx"
+    arquivo, perfil = pasta / f"{nome}.docx", pasta / f"perfil{nome}"
     arquivo.write_bytes(docx)
+    (perfil / "user").mkdir(parents=True)
+    (perfil / "user/registrymodifications.xcu").write_text(_CONFIGURACAO)
     opcoes = ("--headless", "--norestore", "--infilter=MS Word 2007 XML")
     saida = ("--convert-to", _FILTRO, "--outdir", str(pasta))
-    codigo, _ = _soffice(pasta / f"perfil{nome}", *opcoes, *saida, str(arquivo))
+    codigo, _ = _soffice(perfil, *opcoes, *saida, str(arquivo))
     if codigo >= _MORTO_POR_SINAL:
         # Quem lança precisa saber que o LibreOffice foi morto, e não que o arquivo é ruim
         raise SystemExit(codigo)

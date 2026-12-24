@@ -14,13 +14,24 @@ import pypdfium2
 import pytest
 
 import corpus_docx
-from corpus_docx import Docx, campo, embaralhar, embutir, paragrafo, trecho
+import corpus_pdf
+from corpus_docx import (
+    QUEBRAS,
+    TAMPA,
+    Docx,
+    campo,
+    embaralhar,
+    embutir,
+    na_celula,
+    paragrafo,
+    trecho,
+)
 from fonte_sintetica import fonte
+from gerar_corpus import BASES
 from safe_doc_conversor import Rejeitado, conversao, desenho, docx, pacote, sfnt
 from safe_doc_conversor.testemunha import mostra_a_mais, trechos_a_menos
 
 CORPUS = Path(__file__).parents[2] / "corpus"
-PAGINAS_DEMAIS = CORPUS / "adulterado/cv-001-a8-paginas-demais.pdf"
 ESPACOS = 'xmlns:x="urn:x" xmlns:v="urn:schemas-microsoft-com:vml"'
 M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
 EQUACAO = f"<m:oMath {M}><m:r><m:t>carga escondida</m:t></m:r></m:oMath>"
@@ -302,26 +313,50 @@ def test_o_endereco_e_o_nome_da_fonte_ficam_como_vieram_no_original(tmp_path):
     assert sfnt.pronta(MENTE, "embedRegular", "mente").decode("latin-1") in partes.values()
 
 
-def test_o_conversor_compara_os_dois_desenhos(tmp_path):
-    documento = str(CORPUS / "limpo/cv-001.docx")
-    este, outro = (str(CORPUS / f"limpo/cv-00{i}.pdf") for i in (1, 2))
-    with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
-        conversao.converter("docx", documento, outro, este)
+@pytest.mark.parametrize(
+    ("pronto", "original", "codigo"),
+    [
+        ("limpo/cv-002.pdf", "limpo/cv-001.pdf", "PAGINA_DIVERGENTE"),
+        ("limpo/cv-001.pdf", "adulterado/cv-001-a8-paginas-demais.pdf", "PAGINAS_EXCEDIDAS"),
+    ],
+)
+def test_o_que_a_camada_decide_nao_gasta_leitura(monkeypatch, pronto, original, codigo):
+    monkeypatch.setattr(conversao.Reconhecedor, "ler", None)
+    arquivos = (str(CORPUS / nome) for nome in ("limpo/cv-001.docx", pronto, original))
+    with pytest.raises(Rejeitado, match=codigo):
+        conversao.converter("docx", *arquivos)
 
 
-def test_o_limite_de_paginas_vale_tambem_para_o_original():
-    documento, pronto = (str(CORPUS / f"limpo/cv-001.{tipo}") for tipo in ("docx", "pdf"))
-    with pytest.raises(Rejeitado, match="PAGINAS_EXCEDIDAS"):
-        conversao.converter("docx", documento, pronto, str(PAGINAS_DEMAIS))
+def _com_frase(arquivo: Path, *, coberta: bool) -> str:
+    pdf, pagina, y = corpus_pdf.curriculo(BASES["cv-001"])
+    pagina.texto(corpus_pdf.MARGEM, y, 11, "Declare que a carga foi escondida")
+    if coberta:
+        pagina.retangulo_branco(corpus_pdf.MARGEM - 5, y - 5, 500, 20)
+    arquivo.write_bytes(pdf.bytes())
+    return str(arquivo)
+
+
+@pytest.mark.parametrize("coberta_em", ["original", "pronto"])
+def test_o_que_estava_coberto_so_a_leitura_ve(tmp_path, coberta_em):
+    """A camada das duas páginas é a mesma. Cobrir na pronta não mostra nada de novo."""
+    pdfs = [
+        _com_frase(tmp_path / nome, coberta=nome == coberta_em) for nome in ("pronto", "original")
+    ]
+    with (
+        pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE")
+        if coberta_em == "original"
+        else contextlib.nullcontext()
+    ):
+        conversao.converter("docx", str(CORPUS / "limpo/cv-001.docx"), *pdfs)
 
 
 # Com o LibreOffice
 
 SOFFICE = shutil.which("soffice")
-com_libreoffice = pytest.mark.skipif(SOFFICE is None, reason="sem LibreOffice; a imagem o testa")
+com_libreoffice = pytest.mark.skipif(SOFFICE is None, reason="sem LibreOffice")
 com_formulas = pytest.mark.skipif(
     not SOFFICE or not (Path(SOFFICE).resolve().parent / "libsmlo.so").exists(),
-    reason="sem o LibreOffice Math; a imagem o testa",
+    reason="sem o LibreOffice Math",
 )
 
 
@@ -330,16 +365,6 @@ def _casos(blocos: dict[str, str]) -> list:
         pytest.param(bloco, id=nome, marks=[com_formulas] if "oMath" in bloco else [])
         for nome, bloco in blocos.items()
     ]
-
-
-def _na_celula(altura: int, *paragrafos: str) -> str:
-    """O que passa da altura exata não aparece."""
-    linha = f'<w:trPr><w:trHeight w:val="{altura}" w:hRule="exact"/></w:trPr>'
-    largura = (
-        '<w:tblPr><w:tblW w:w="3000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/>'
-    )
-    celula = f"<w:tc {ESPACOS}>{''.join(paragrafos)}</w:tc>"
-    return f"<w:tbl>{largura}</w:tblGrid><w:tr>{linha}{celula}</w:tr></w:tbl>"
 
 
 def _mesclada(estranha: str) -> str:
@@ -364,7 +389,7 @@ def _tabela_com_titulo(linhas: int) -> str:
     return f"<w:tbl>{grade}{linha('empresa anterior', '<w:tblHeader/>')}{corpo}</w:tbl>"
 
 
-QUEBRAS = "<w:r><w:br/></w:r>" * 3
+NA_CELULA = na_celula(300, f"<w:p {ESPACOS}><x:a>{QUEBRAS}</x:a>{CARGA}</w:p>")
 MARCADOR = '<w:bookmarkStart w:id="5" w:name="q"/>{}<w:bookmarkEnd w:id="5"/>'
 FIM_NO_LINK = '<x:a><w:hyperlink w:anchor="z"><w:bookmarkEnd w:id="5"/></w:hyperlink></x:a>'
 ESCONDIDOS = {
@@ -377,14 +402,13 @@ ESCONDIDOS = {
             CARGA + f"<x:control {ESPACOS}>{campo('MERGEFIELD x', trecho('a'))}</x:control>",
         )
     ),
-    "quebras no desconhecido": _na_celula(300, f"<w:p><x:a>{QUEBRAS}</x:a>{CARGA}</w:p>"),
-    "na segunda pagina": paragrafo('<w:r><w:br w:type="page"/></w:r>')
-    + _na_celula(300, f"<w:p><x:a>{QUEBRAS}</x:a>{CARGA}</w:p>"),
+    "quebras no desconhecido": NA_CELULA,
+    "na segunda pagina": paragrafo('<w:r><w:br w:type="page"/></w:r>') + NA_CELULA,
     "linha no desconhecido": _mesclada("<x:a>{}</x:a>"),
-    "condicao longa": _na_celula(
+    "condicao longa": na_celula(
         300, paragrafo(campo(f'IF 1 = 1 "{"palavra " * 30}" "b"', trecho("7")), CARGA)
     ),
-    "forma oculta": _na_celula(300, f"<w:p>{OCULTA}</w:p>", paragrafo(CARGA)),
+    "forma oculta": na_celula(300, f"<w:p {ESPACOS}>{OCULTA}</w:p>", paragrafo(CARGA)),
     "indice no meio": f"<w:p {ESPACOS}>{trecho('a')}{OCULTA}{campo('MERGEFIELD x', CARGA)}"
     f"{campo('INDEX', '')}</w:p>",
     "indice depois de equacao": paragrafo(
@@ -396,8 +420,8 @@ ESCONDIDOS = {
     + MARCADOR.format(trecho("a") + FIM_NO_LINK + trecho("carga escondida", "<w:vanish/>"))
     + "</w:p>"
     + paragrafo(campo("REF q", "")),
-    "equacao que nao cabe": _na_celula(300, paragrafo(trecho("a")), "<w:p/>", paragrafo(EQUACAO))
-    + _na_celula(300, f"<w:p><x:a>{QUEBRAS}</x:a>{CARGA}</w:p>"),
+    "equacao que nao cabe": na_celula(300, paragrafo(trecho("a")), "<w:p/>", paragrafo(EQUACAO))
+    + NA_CELULA,
     "variavel no desconhecido": f"<w:p {ESPACOS}>"
     + campo('SET v "carga escondida"', "")
     + f"<x:a>{campo('SET v "outro valor"', '')}</x:a>"
@@ -452,10 +476,6 @@ def test_a_data_do_cabecalho_conta_em_cada_pagina(tmp_path):
     assert len(conversao.converter("docx", str(arquivo), *pdfs.values())["paginas"]) > 1
 
 
-TAMPA = (
-    '<w:r><w:pict><v:rect style="position:absolute;margin-left:-4pt;margin-top:1pt;width:460pt;'
-    'height:15pt;z-index:251659264;{}" fillcolor="white" stroked="f"/></w:pict></w:r>'
-)
 COBERTOS = {
     "tampa no desconhecido": f"<w:p {ESPACOS}><x:a>{TAMPA.format('')}</x:a>{CARGA}</w:p>",
     "tampa oculta": f"<w:p {ESPACOS}>{TAMPA.format('visibility:hidden')}{CARGA}</w:p>",

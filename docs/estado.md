@@ -16,7 +16,7 @@ Atualizado em 24/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 99 documentos, 44 em PDF e 31 em DOCX, refeitos byte a byte no trabalho `verificar` |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 101 documentos, 44 em PDF e 33 em DOCX, refeitos byte a byte no trabalho `verificar` |
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
 | 2 | Conferência humana de 12 documentos contra o gabarito: quatro correções, amostra refeita e aprovada pela responsável | `tests/test_gerar_medicao.py` e `tests/test_cenarios.py` |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |

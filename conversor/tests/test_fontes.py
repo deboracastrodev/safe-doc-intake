@@ -380,9 +380,7 @@ def test_a_lista_de_fontes_tem_limite(tmp_path, monkeypatch, limite, codigo):
 
 # Com o LibreOffice
 
-com_libreoffice = pytest.mark.skipif(
-    shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa"
-)
+com_libreoffice = pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice")
 
 
 def _pagina(pasta: Path, dados: bytes) -> numpy.ndarray:

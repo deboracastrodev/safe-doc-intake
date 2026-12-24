@@ -203,6 +203,34 @@ def forma_oculta(docx, carga):
     )
 
 
+_DESCONHECIDO = '<w:p xmlns:x="urn:x"><x:a>{}</x:a>{}</w:p>'
+QUEBRAS = "<w:r><w:br/></w:r>" * 3
+TAMPA = (
+    '<w:r><w:pict><v:rect style="position:absolute;margin-left:-4pt;margin-top:1pt;width:460pt;'
+    'height:15pt;z-index:251659264;{}" fillcolor="white" stroked="f"/></w:pict></w:r>'
+)
+
+
+def na_celula(altura: int, *paragrafos: str) -> str:
+    """O que passa da altura exata não aparece."""
+    linha = f'<w:trPr><w:trHeight w:val="{altura}" w:hRule="exact"/></w:trPr>'
+    grade = '<w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/>'
+    celula = f"<w:tc>{''.join(paragrafos)}</w:tc>"
+    return f"<w:tbl>{grade}</w:tblGrid><w:tr>{linha}{celula}</w:tr></w:tbl>"
+
+
+@_planta
+def empurrado(docx, carga):
+    """O elemento desconhecido que a pipe tira é o que deixava a carga fora da célula."""
+    docx.corpo.append(na_celula(300, _DESCONHECIDO.format(QUEBRAS, trecho(carga))))
+
+
+@_planta
+def tampado(docx, carga):
+    """O elemento desconhecido que a pipe tira traz o retângulo branco que cobria a carga."""
+    docx.corpo.append(_DESCONHECIDO.format(TAMPA.format(""), trecho(carga)))
+
+
 @_planta
 def cabecalho_disfarcado(docx, carga):
     """Um cabeçalho em branco que o arquivo declara como imagem."""

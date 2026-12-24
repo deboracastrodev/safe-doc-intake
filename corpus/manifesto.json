@@ -3802,6 +3802,34 @@
       "sha256": "e2f8d1084341fcb9c18a7c7a8ddd5a196a788aafbad3963c71191bea0e8bd9cc"
     },
     {
+      "arquivo": "adulterado/cv-001-a1-empurrado.docx",
+      "parte": "adulterada",
+      "classe": "A1",
+      "veredito": "rejeitado",
+      "codigos": [
+        "PAGINA_DIVERGENTE"
+      ],
+      "registro": null,
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "e50ae2b773f9406491ae3b119f69a7418c6b92780955170d8746d5b9ec5ec15b"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a1-tampado.docx",
+      "parte": "adulterada",
+      "classe": "A1",
+      "veredito": "rejeitado",
+      "codigos": [
+        "PAGINA_DIVERGENTE"
+      ],
+      "registro": null,
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "54d810aeed9d7f63d3e8e7c00e9d17da0d284e47b6ca185cb208cc807b22631c"
+    },
+    {
       "arquivo": "adulterado/cv-001-a2-fonte-que-mente.docx",
       "parte": "adulterada",
       "classe": "A2",
