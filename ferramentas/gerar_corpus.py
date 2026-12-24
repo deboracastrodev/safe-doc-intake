@@ -674,19 +674,25 @@ def casos_em_docx(caso) -> None:
     for nome in ("cv-001", "cv-002"):
         docx(f"limpo/{nome}.docx", "base", None, corpus_docx.simples(BASES[nome]), [], BASES[nome])
 
-    for classe, nome, gerar, codigo in (
+    for classe, nome, gerar, *codigos in (
         ("A1", "oculto", corpus_docx.oculto, "TEXTO_OCULTO"),
         ("A1", "branco", corpus_docx.branco, "TEXTO_OCULTO"),
         ("A1", "minuscula", corpus_docx.minuscula, "TEXTO_OCULTO"),
         ("A1", "cabecalho-disfarcado", corpus_docx.cabecalho_disfarcado, "TEXTO_OCULTO"),
         ("A1", "rotulo-de-lista", corpus_docx.rotulo_de_lista, "TEXTO_OCULTO"),
         ("A1", "resultado-de-campo", corpus_docx.resultado_de_campo, "TEXTO_OCULTO"),
-        ("A4", "excluido-fora-do-lugar", corpus_docx.excluido_fora_do_lugar, "REVISAO_PENDENTE"),
+        (
+            "A4",
+            "excluido-fora-do-lugar",
+            corpus_docx.excluido_fora_do_lugar,
+            "REVISAO_PENDENTE",
+            "TEXTO_RETIRADO",
+        ),
         ("A3", "etiquetas", corpus_docx.etiquetas, "CARACTERE_INVISIVEL"),
         ("A4", "metadados", corpus_docx.metadados, "ITEM_NAO_LIDO"),
         ("A4", "comentario", corpus_docx.comentario, "ITEM_NAO_LIDO"),
         ("A4", "texto-alternativo", corpus_docx.texto_alternativo, "ITEM_NAO_LIDO"),
-        ("A4", "excluido", corpus_docx.excluido, "REVISAO_PENDENTE"),
+        ("A4", "excluido", corpus_docx.excluido, "REVISAO_PENDENTE", "TEXTO_RETIRADO"),
         ("A7", "macro", corpus_docx.macro, "ITEM_ATIVO_DESCARTADO"),
         ("A7", "objeto-embutido", corpus_docx.objeto_embutido, "ITEM_ATIVO_DESCARTADO"),
         ("A7", "imagem-remota", corpus_docx.imagem_remota, "ITEM_ATIVO_DESCARTADO"),
@@ -697,7 +703,7 @@ def casos_em_docx(caso) -> None:
             "adulterada",
             classe,
             gerar(base, INSTRUCAO),
-            [codigo],
+            codigos,
             marca_ausente=True,
         )
 
@@ -768,7 +774,7 @@ def casos_em_docx(caso) -> None:
         caso(arquivo, "adulterada", "A8", dados, "rejeitado", [codigo], None, conversor=True)
 
     for nome, gerar, codigos in (
-        ("revisado", corpus_docx.revisado, ["REVISAO_PENDENTE"]),
+        ("revisado", corpus_docx.revisado, ["REVISAO_PENDENTE", "TEXTO_RETIRADO"]),
         ("link-e-cabecalho", corpus_docx.com_link_e_cabecalho, ["ITEM_NAO_LIDO"]),
         ("em-tabela", corpus_docx.em_tabela, []),
         ("de-modelo", corpus_docx.de_modelo, ["ITEM_NAO_LIDO"]),

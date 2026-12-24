@@ -14,6 +14,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterator
+from difflib import SequenceMatcher
 
 from .campos import COM_NUMERO
 
@@ -87,44 +88,20 @@ def _trechos(palavra: str) -> Iterator[str]:
     return (com_pontas[i : i + _TRECHO] for i in range(len(palavra) + _TRECHO - 1))
 
 
-def _escritos(camada: str) -> set[str]:
-    """Os trechos de cada palavra, e os da camada emendada: a letra pode vir uma a uma."""
-    palavras = _palavras(camada)
-    return {trecho for texto in (*palavras, "".join(palavras)) for trecho in _trechos(texto)}
-
-
-def _tem_figura_com_texto(lida: str, camada: str) -> bool:
-    """Se a leitura traz pelo menos uma palavra que a camada não tem.
-
-    Quem lê errado troca umas letras por outras. O que está numa figura vem a mais.
-    """
-    lidas, escritas = _palavras(lida), _palavras(camada)
-    a_mais, por_ler = (
-        sum(map(len, _sobras(*lados))) for lados in ((lidas, escritas), (escritas, lidas))
-    )
-    return a_mais - por_ler >= _TRECHO
-
-
-def mostra_a_mais(pronta: str, original: str, camada: str | None = None) -> bool:
+def mostra_a_mais(pronta: str, original: str) -> bool:
     """Se a página pronta tem uma palavra que a original não mostra. Cada uma dela vale uma vez.
 
     A sobra da pronta vem de um corte no meio de uma palavra, ou é a palavra nova, e então quase
     nada dela está no que sobrou da original.
-
-    A leitura vem com a camada de texto da pronta, e só vale o trecho que está nas duas, a não ser
-    que haja figura com texto. O reconhecedor inventa palavra, e inventa outra quando a linha muda
-    de lugar.
     """
     conhecidas = _palavras(original)
     da_pronta = _sem_repetir(_linhas(pronta), _linhas(original))
     do_original = _sobras(conhecidas, da_pronta)
     disponiveis = Counter(trecho for sobra in do_original for trecho in _trechos(sobra))
-    qualquer = camada is None or _tem_figura_com_texto(pronta, camada)
-    escritos = None if qualquer else _escritos(camada)
     for sobra in _sobras(da_pronta, conhecidas):
         seguidos = 0
         for trecho in _trechos(sobra):
-            falta = disponiveis[trecho] <= 0 and (escritos is None or trecho in escritos)
+            falta = disponiveis[trecho] <= 0
             disponiveis[trecho] -= 1
             seguidos = seguidos + 1 if falta else 0
             if seguidos == NOVOS_SEGUIDOS:
@@ -132,11 +109,24 @@ def mostra_a_mais(pronta: str, original: str, camada: str | None = None) -> bool
     return False
 
 
-def trechos_a_menos(pronta: str, original: str) -> int:
-    """Quantas palavras da original, ou grupos seguidos delas, faltam na pronta.
+def _tirado(antes: list[str], depois: list[str]) -> bool:
+    """Se falta palavra em ``depois``. Uma data vale por outra, e a palavra pode ter-se partido.
 
-    Basta uma, de qualquer tamanho: um "não" a menos inverte a frase, e isto só vira ressalva.
+    O sábado não tem "feira", e o aviso não pode depender do dia em que a pipe roda.
     """
-    do_original, da_pronta = _palavras(original), _palavras(pronta)
-    faltam = Counter(_sobras(do_original, da_pronta)) - Counter(_sobras(da_pronta, do_original))
-    return faltam.total()
+    if "".join(antes) == "".join(depois):
+        return False
+    da_data = _DE_DATA - {"feira"}
+    datas, novas = (sum(p in da_data for p in palavras) for palavras in (antes, depois))
+    return datas > novas or not _DE_DATA.issuperset(antes)
+
+
+def trechos_a_menos(pronta: str, original: str) -> int:
+    """Em quantos pontos da original falta alguma palavra na pronta.
+
+    Basta uma, de qualquer tamanho: um "não" a menos inverte a frase, e isto só vira ressalva. A
+    ordem conta, porque a mesma palavra pode sair de uma frase e aparecer noutra.
+    """
+    antes, depois = _palavras(original), _palavras(pronta)
+    pares = SequenceMatcher(None, antes, depois).get_opcodes()
+    return sum(_tirado(antes[a:b], depois[c:d]) for _, a, b, c, d in pares)

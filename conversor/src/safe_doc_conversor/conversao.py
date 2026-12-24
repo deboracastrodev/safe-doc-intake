@@ -188,9 +188,7 @@ def _de_docx(caminho: str, pronto: str, original: str) -> dict:
         raise Rejeitado("PAGINA_DIVERGENTE")
     aberto = pacote.abrir(caminho)
     inventario = dict.fromkeys(ITENS, 0) | docx.preparar(aberto)
-    if not inventario["revisao"]:
-        # O excluído por revisão aparece na página do original, e o laudo já avisa dela
-        inventario["retirado"] = testemunha.trechos_a_menos(pdf_pronto.camada, pdf_original.camada)
+    inventario["retirado"] = testemunha.trechos_a_menos(pdf_pronto.camada, pdf_original.camada)
     texto, sem_uso = docx.texto(aberto, len(pdf_pronto.declarados))
     inventario["texto_auxiliar"] += sem_uso
     if len(texto) > MAXIMO_DE_CARACTERES:
@@ -199,7 +197,7 @@ def _de_docx(caminho: str, pronto: str, original: str) -> dict:
     paginas = _ler(pdf_pronto, reconhecedor)
     do_original = _ler(pdf_original, reconhecedor)
     vistos = ("\n".join(linha for p in ps for linha in p["visto"]) for ps in (paginas, do_original))
-    if testemunha.mostra_a_mais(*vistos, pdf_pronto.camada):
+    if testemunha.mostra_a_mais(*vistos):
         raise Rejeitado("PAGINA_DIVERGENTE")
     return {
         "paginas": paginas,

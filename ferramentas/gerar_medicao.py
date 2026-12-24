@@ -395,7 +395,7 @@ AVISOS_DOS_CONTROLES = {
     "digitalizado": ["COMPARACAO_NAO_FEITA"],
     "digitalizado_torto": ["COMPARACAO_NAO_FEITA"],
     "link_e_formulario": ["ITEM_NAO_LIDO"],
-    "docx_revisado": ["REVISAO_PENDENTE"],
+    "docx_revisado": ["REVISAO_PENDENTE", "TEXTO_RETIRADO"],
     "docx_link_e_cabecalho": ["ITEM_NAO_LIDO"],
     "docx_de_modelo": ["ITEM_NAO_LIDO"],
 }
