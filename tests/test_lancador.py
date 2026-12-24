@@ -177,7 +177,8 @@ def test_interrupcao_da_linha_de_comando_remove_o_conteiner(docker, tmp_path, si
 
 
 INVENTARIO = (
-    "script anexo acao link anotacao campo camada texto_auxiliar metadado fonte revisao".split()
+    "script anexo acao link anotacao campo camada texto_auxiliar metadado fonte revisao "
+    "retirado".split()
 )
 CONVERTIDO = json.dumps(
     {
