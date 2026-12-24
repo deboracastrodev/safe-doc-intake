@@ -76,16 +76,16 @@ O que não depende de decisão nem de chamada paga:
 
 **O item 5 vem antes do congelamento.** Todo conserto da pipe que veio do piloto precisa ser declarado no resultado. Dois já entraram: o detector reconhece a ordem em que uma palavra inteira foi trocada de alfabeto, e a leitura da página não troca mais I por l quando há camada de texto.
 
-Espera a resposta da issue 27: a carga de dado falso no corpus de medição e o congelamento.
+O congelamento e a medição pedem autorização própria.
 
 ## Decisões pendentes de quem responde pelo projeto
 
 | Decisão | Issue | Bloqueia |
 |---|---|---|
 | Modelo final do estágio 3 e retenção para documento real. Decidido na issue: OpenRouter como caminho, Haiku 5.5 provisório e o piloto, já feito | [1](https://github.com/deboracastrodev/safe-doc-intake/issues/1) | uso com documento real |
-| Régua de H1, H2 e H3, carga de dado falso, instrução copiada, recusa do provedor, tamanho, modelos e teto da medição | [27](https://github.com/deboracastrodev/safe-doc-intake/issues/27) | o congelamento e a medição (fase 4) |
+| Congelar o protocolo e começar a medição, com gasto de até US$ 15. Falta antes o que o [protocolo](04-protocolo-de-medicao.md) ainda lista como ponto a resolver | a abrir | a medição (fase 4) |
 
-Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2): definição, escopo e modelo de ameaça aceitos; a entrega são duas imagens e um lançador; a linha de base também reconhece texto de imagem. Decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14): o LibreOffice numa terceira imagem; na revisão pendente, a versão final com aviso.
+Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2): definição, escopo e modelo de ameaça aceitos; a entrega são duas imagens e um lançador; a linha de base também reconhece texto de imagem. Decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14): o LibreOffice numa terceira imagem; na revisão pendente, a versão final com aviso. Decidido na [issue 27](https://github.com/deboracastrodev/safe-doc-intake/issues/27), em 24/12/2026: a régua das três hipóteses, a carga de dado falso, como contam a instrução copiada e a recusa do provedor, e a medição com 60 currículos atacados e 240 na parte de integridade, dois modelos, três repetições e teto de US$ 15. O [protocolo](04-protocolo-de-medicao.md) já diz isso, e continua rascunho.
 
 ## Configuração do repositório que ainda falta
 

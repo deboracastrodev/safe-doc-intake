@@ -11,13 +11,13 @@
 2. **Piloto:** feito em 23/12/2026, fora do resultado. Está em [`07-piloto.md`](../07-piloto.md).
 3. **O teste automático segue sem chave e sem gasto.** O extrator fica atrás da interface, neutro quanto ao provedor, e é testado com respostas gravadas.
 
-**O que isso limita, e o resultado publicado precisa repetir, enquanto a medição for com um modelo só:**
+**O que isso limita, e o resultado publicado precisa repetir:**
 
-- O resultado valerá para **um modelo só**. Ele não diz como a pipe se sai com outro modelo ou provedor.
-- **A comparação entre provedores fica em aberto.** O piloto rodou o Haiku 5.5 e o `gpt-6-luna` no mesmo corpus, mas foi pequeno e não é medição.
+- O resultado valerá **só para os modelos medidos**. Ele não diz como a pipe se sai com outro modelo ou provedor.
+- **A comparação entre provedores fica em aberto.** A medição vai usar os dois modelos do piloto, por decisão de 24/12/2026 ([issue 27](https://github.com/deboracastrodev/safe-doc-intake/issues/27)). O piloto rodou o Haiku 5.5 e o `gpt-6-luna` no mesmo corpus, mas foi pequeno e não é medição.
 - Resposta gravada prova que o código trata a resposta. **Não prova que o modelo responde assim.** Sobre acurácia, recusa e custo, o que há é o piloto.
 
-**O que continua sem decisão:** a política de retenção para documento real, na issue 1, e se um segundo modelo entra na medição, na [issue 27](https://github.com/deboracastrodev/safe-doc-intake/issues/27).
+**O que continua sem decisão:** a política de retenção para documento real, na issue 1.
 
 O restante deste arquivo é a preparação que serviu de base, mantida como foi escrita.
 
