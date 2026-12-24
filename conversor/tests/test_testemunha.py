@@ -176,10 +176,16 @@ def test_o_que_falta_na_pronta_conta(original, pronta, conta):
 
 @pytest.mark.parametrize(
     ("camada", "rejeita"),
-    [("carga escondida", True), ("c a r g a e s c o n d i d a", True), ("cargo atual", False)],
-    ids=["na camada", "letra por letra", "inventada na leitura"],
+    [
+        ("carga escondida", True),
+        ("c a r g a e s c o n d i d a", True),
+        ("compras noturnas", False),
+        ("", True),
+        ("☂☐☉☏☊ ☑☈☌☈☏", True),
+    ],
+    ids=["na camada", "letra por letra", "inventada na leitura", "numa figura", "em simbolos"],
 )
-def test_a_palavra_lida_so_vale_se_esta_na_camada(camada, rejeita):
+def test_a_palavra_lida_so_vale_se_esta_na_camada_ou_a_mais(camada, rejeita):
     lida = f"{PAGINA}\ncarga escondida"
     assert mostra_a_mais(lida, PAGINA, f"{PAGINA}\n{camada}") == rejeita
 
@@ -334,6 +340,12 @@ def _com_frase(arquivo: Path, *, coberta: bool) -> str:
         pagina.retangulo_branco(corpus_pdf.MARGEM - 5, y - 5, 500, 20)
     arquivo.write_bytes(pdf.bytes())
     return str(arquivo)
+
+
+def test_a_figura_com_texto_que_o_original_tem_nao_e_nova():
+    lida = f"{PAGINA}\nCertificado"
+    assert not mostra_a_mais(lida, lida, PAGINA)
+    assert mostra_a_mais(lida, f"{PAGINA}\nMinha foto", PAGINA)
 
 
 @pytest.mark.parametrize("coberta_em", ["original", "pronto"])

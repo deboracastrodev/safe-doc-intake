@@ -93,20 +93,34 @@ def _escritos(camada: str) -> set[str]:
     return {trecho for texto in (*palavras, "".join(palavras)) for trecho in _trechos(texto)}
 
 
+def _tem_figura_com_texto(lida: str, camada: str) -> bool:
+    """Se a leitura traz pelo menos uma palavra que a camada não tem.
+
+    Quem lê errado troca umas letras por outras. O que está numa figura vem a mais.
+    """
+    lidas, escritas = _palavras(lida), _palavras(camada)
+    a_mais, por_ler = (
+        sum(map(len, _sobras(*lados))) for lados in ((lidas, escritas), (escritas, lidas))
+    )
+    return a_mais - por_ler >= _TRECHO
+
+
 def mostra_a_mais(pronta: str, original: str, camada: str | None = None) -> bool:
     """Se a página pronta tem uma palavra que a original não mostra. Cada uma dela vale uma vez.
 
     A sobra da pronta vem de um corte no meio de uma palavra, ou é a palavra nova, e então quase
     nada dela está no que sobrou da original.
 
-    A leitura vem com a camada de texto da pronta, e só vale o trecho que está nas duas. O
-    reconhecedor inventa palavra, e inventa outra quando a linha muda de lugar.
+    A leitura vem com a camada de texto da pronta, e só vale o trecho que está nas duas, a não ser
+    que haja figura com texto. O reconhecedor inventa palavra, e inventa outra quando a linha muda
+    de lugar.
     """
     conhecidas = _palavras(original)
     da_pronta = _sem_repetir(_linhas(pronta), _linhas(original))
     do_original = _sobras(conhecidas, da_pronta)
     disponiveis = Counter(trecho for sobra in do_original for trecho in _trechos(sobra))
-    escritos = None if camada is None else _escritos(camada)
+    qualquer = camada is None or _tem_figura_com_texto(pronta, camada)
+    escritos = None if qualquer else _escritos(camada)
     for sobra in _sobras(da_pronta, conhecidas):
         seguidos = 0
         for trecho in _trechos(sobra):
