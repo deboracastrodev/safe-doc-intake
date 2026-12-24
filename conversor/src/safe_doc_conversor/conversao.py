@@ -144,18 +144,20 @@ def _de_pdf(caminho: str) -> dict:
     }
 
 
-def _camada(caminho: str) -> str:
+def _camada(caminho: str) -> list[str]:
+    """O texto de cada página."""
     try:
         documento = pypdfium2.PdfDocument(_abrir(caminho)[0])
-        return "\n".join(p.get_textpage().get_text_range(errors="ignore") for p in documento)
+        return [p.get_textpage().get_text_range(errors="ignore") for p in documento]
     except pypdfium2.PdfiumError:
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
 
 
 def _conferir_desenho(caminho: str, pronto: str, original: str) -> None:
     """Rejeita quando a página pronta mostra o que a do original não mostra."""
-    escritos = docx.so_desativar(pacote.abrir(caminho))
-    if testemunha.mostra_a_mais(_camada(pronto), f"{_camada(original)}\n{escritos}"):
+    paginas = _camada(pronto)
+    escritos = docx.so_desativar(pacote.abrir(caminho), len(paginas))
+    if testemunha.mostra_a_mais("\n".join(paginas), "\n".join([*_camada(original), escritos])):
         raise Rejeitado("ARQUIVO_ILEGIVEL")
 
 

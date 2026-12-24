@@ -10,6 +10,7 @@ from pathlib import Path
 import pypdfium2
 import pytest
 
+import corpus_docx
 from corpus_docx import Docx, campo, paragrafo, trecho
 from safe_doc_conversor import Rejeitado, conversao, desenho, docx, pacote
 from safe_doc_conversor.testemunha import mostra_a_mais
@@ -246,10 +247,10 @@ HONESTOS = {
 }
 
 
-def _desenhado(pasta: Path, bloco: str) -> tuple[Path, dict[str, str]]:
+def _desenhado(pasta: Path, documento: Docx) -> tuple[Path, dict[str, str]]:
     """O arquivo e, por desenho, o PDF."""
     arquivo = pasta / "x.docx"
-    arquivo.write_bytes(_documento(paragrafo(trecho("antes")), bloco).bytes())
+    arquivo.write_bytes(documento.bytes())
     saida = desenho.desenhar(str(arquivo))
     pdfs = {}
     for nome in ("pronto", "original"):
@@ -263,9 +264,21 @@ def _texto(pdf: str) -> str:
 
 
 @com_libreoffice
+def test_a_equacao_do_cabecalho_conta_em_cada_pagina(tmp_path):
+    documento = Docx()
+    equacao = f"<m:oMath {M}><m:r><m:t>velocidade</m:t></m:r></m:oMath>"
+    corpus_docx._cabecalho(documento, paragrafo(equacao), "default")
+    quebra = paragrafo('<w:r><w:br w:type="page"/></w:r>')
+    documento.corpo += [paragrafo(trecho("um")), quebra, paragrafo(trecho("dois"))]
+    arquivo, pdfs = _desenhado(tmp_path, documento)
+    assert _texto(pdfs["pronto"]).count("velocidade") == len(pypdfium2.PdfDocument(pdfs["pronto"]))
+    assert len(conversao.converter("docx", str(arquivo), *pdfs.values())["paginas"]) > 1
+
+
+@com_libreoffice
 @pytest.mark.parametrize("bloco", ESCONDIDOS.values(), ids=ESCONDIDOS)
 def test_o_que_a_pipe_faz_aparecer_rejeita(tmp_path, bloco):
-    arquivo, pdfs = _desenhado(tmp_path, bloco)
+    arquivo, pdfs = _desenhado(tmp_path, _documento(paragrafo(trecho("antes")), bloco))
     assert "carga escondida" not in _texto(pdfs["original"])
     assert "carga escondida" in _texto(pdfs["pronto"])
     with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
@@ -275,5 +288,5 @@ def test_o_que_a_pipe_faz_aparecer_rejeita(tmp_path, bloco):
 @com_libreoffice
 @pytest.mark.parametrize("bloco", HONESTOS.values(), ids=HONESTOS)
 def test_o_que_a_pipe_muda_num_documento_comum_e_aceito(tmp_path, bloco):
-    arquivo, pdfs = _desenhado(tmp_path, bloco)
+    arquivo, pdfs = _desenhado(tmp_path, _documento(paragrafo(trecho("antes")), bloco))
     assert conversao.converter("docx", str(arquivo), *pdfs.values())["paginas"]

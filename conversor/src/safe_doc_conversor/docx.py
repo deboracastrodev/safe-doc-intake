@@ -372,16 +372,20 @@ def preparar(pacote: Pacote) -> dict[str, int]:
     return {item: n for item, n in contagem.items() if n}
 
 
-def so_desativar(pacote: Pacote) -> str:
+def so_desativar(pacote: Pacote, paginas: int = 1) -> str:
     """O documento que serve de testemunha: só perde o que é ativo e a nota sem chamada.
 
     Devolve o que ``preparar`` escreve no lugar de um campo ou de uma equação. A página deste
-    documento não o mostra, e a comparação precisa saber que foi a pipe que o pôs na outra.
+    documento não o mostra, e a comparação precisa saber que foi a pipe que o pôs na outra. O que
+    está num cabeçalho pode estar em cada uma das ``paginas`` da pronta.
     """
     for _ in _cortar_relacoes(pacote):
         pass
     na_pagina = _partes_na_pagina(pacote)
-    escritos = [linha for p in na_pagina for linha in so_desativar_marcas(pacote.raizes[p])]
+    escritos = []
+    for parte in na_pagina:
+        repeticoes = paginas if _raiz(pacote, parte) in ("hdr", "ftr") else 1
+        escritos += so_desativar_marcas(pacote.raizes[parte]) * repeticoes
     _tirar_notas_sem_uso(pacote, na_pagina)
     return "\n".join(escritos)
 
