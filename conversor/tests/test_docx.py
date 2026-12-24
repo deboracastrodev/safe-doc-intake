@@ -854,13 +854,27 @@ def test_nome_codificado_no_pacote(tmp_path):
     assert _preparado(tmp_path, documento.bytes())[1] == {}
 
 
-def test_svg_perde_a_dtd_e_nao_e_rejeitado(tmp_path):
+def _com_svg(dtd: str) -> bytes:
     documento = Docx()
-    svg = b'<!DOCTYPE svg [<!ENTITY a "carga">]><svg xmlns="http://www.w3.org/2000/svg">&a;</svg>'
+    svg = f'<!DOCTYPE svg {dtd}><svg xmlns="http://www.w3.org/2000/svg"/>'
     documento.parte("image", "figura.svg", svg, "image/svg+xml")
-    aberto = _preparado(tmp_path, documento.bytes())[0]
+    return documento.bytes()
+
+
+def test_svg_que_so_cita_a_dtd_a_perde(tmp_path):
+    w3c = 'PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"'
+    aberto = _preparado(tmp_path, _com_svg(w3c))[0]
     regravado = zipfile.ZipFile(io.BytesIO(aberto.bytes())).read("word/figura.svg")
     assert b"DOCTYPE" not in regravado
+
+
+@pytest.mark.parametrize(
+    "regra", ['<!ATTLIST text display CDATA "none">', '<!ENTITY n "">', '<!ENTITY % n "">']
+)
+def test_svg_com_regra_na_dtd_rejeita(tmp_path, regra):
+    """A regra muda o que a imagem mostra, e a regravação a perde."""
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        _preparado(tmp_path, _com_svg(f"[{regra}]"))
 
 
 def test_o_custo_acompanha_o_tamanho(tmp_path):

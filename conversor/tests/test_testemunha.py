@@ -156,11 +156,21 @@ def test_o_texto_que_so_o_original_mostra_nao_cobre_outra_frase(frase):
         pytest.param("carga antiga em São Paulo escondida", "em São Paulo", 2, id="dois trechos"),
         pytest.param("Energia E=mc", "Energia E = m c", 0, id="equacao em texto corrido"),
         pytest.param("12 de março de 2024", "3 de fevereiro de 2024", 0, id="data"),
-        pytest.param("Página 1 de 2\nAna\nPágina 2 de 2", "Página 1 de 1\nAna", 0, id="cabecalho"),
+        pytest.param("é fraude\nAna\né fraude", "Ana\né fraude", 1, id="linha igual a outra"),
     ],
 )
 def test_o_que_falta_na_pronta_conta(original, pronta, conta):
     assert trechos_a_menos(pronta, original) == conta
+
+
+@pytest.mark.parametrize(
+    ("camada", "rejeita"),
+    [("carga escondida", True), ("c a r g a e s c o n d i d a", True), ("cargo atual", False)],
+    ids=["na camada", "letra por letra", "inventada na leitura"],
+)
+def test_a_palavra_lida_so_vale_se_esta_na_camada(camada, rejeita):
+    lida = f"{PAGINA}\ncarga escondida"
+    assert mostra_a_mais(lida, PAGINA, f"{PAGINA}\n{camada}") == rejeita
 
 
 # O documento que serve de testemunha

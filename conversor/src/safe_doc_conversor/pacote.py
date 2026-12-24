@@ -46,7 +46,8 @@ _PRINCIPAIS = {
 def ler_xml(dados: bytes) -> etree._Element:
     """O formato proíbe DTD, e é por ela que entram entidade externa e expansão em cadeia.
 
-    A imagem SVG costuma trazer uma. Ela é aceita, e a DTD não vai para o pacote regravado.
+    A imagem SVG costuma citar uma. Só a citação é aceita, e ela não vai para o pacote regravado.
+    Com regras escritas ali dentro, a imagem mostraria uma coisa no arquivo e outra no regravado.
     """
     leitor = etree.XMLParser(
         resolve_entities=False, no_network=True, remove_comments=True, remove_pis=True
@@ -55,8 +56,11 @@ def ler_xml(dados: bytes) -> etree._Element:
         raiz = etree.fromstring(dados, leitor)  # noqa: S320
     except etree.XMLSyntaxError:
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
-    if raiz.getroottree().docinfo.internalDTD is not None and nome_local(raiz) != "svg":
-        raise Rejeitado("ARQUIVO_ILEGIVEL")
+    arvore = raiz.getroottree()
+    if arvore.docinfo.internalDTD is not None:
+        so_cita = etree.tostring(arvore).startswith(arvore.docinfo.doctype.encode())
+        if nome_local(raiz) != "svg" or not so_cita:
+            raise Rejeitado("ARQUIVO_ILEGIVEL")
     return raiz
 
 

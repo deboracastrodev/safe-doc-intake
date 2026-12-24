@@ -40,6 +40,10 @@ def _linhas(texto: str) -> list[tuple[str, ...]]:
     return [tuple(_LETRAS.findall(linha)) for linha in _sem_acento(texto).casefold().splitlines()]
 
 
+def _palavras(texto: str) -> list[str]:
+    return [palavra for linha in _linhas(texto) for palavra in linha]
+
+
 def _sem_repetir(linhas: list[tuple[str, ...]], conhecidas: list[tuple[str, ...]]) -> list[str]:
     """As palavras, sem a linha que só repete outra vez uma conhecida.
 
@@ -83,26 +87,30 @@ def _trechos(palavra: str) -> Iterator[str]:
     return (com_pontas[i : i + _TRECHO] for i in range(len(palavra) + _TRECHO - 1))
 
 
-def _comparar(uma: str, outra: str) -> tuple[list[str], list[str]]:
-    """O que sobra de cada página depois que as palavras iguais saem das duas."""
-    da_outra = _linhas(outra)
-    desta = _sem_repetir(_linhas(uma), da_outra)
-    palavras = [palavra for linha in da_outra for palavra in linha]
-    return _sobras(desta, palavras), _sobras(palavras, desta)
+def _escritos(camada: str) -> set[str]:
+    """Os trechos de cada palavra, e os da camada emendada: a letra pode vir uma a uma."""
+    palavras = _palavras(camada)
+    return {trecho for texto in (*palavras, "".join(palavras)) for trecho in _trechos(texto)}
 
 
-def mostra_a_mais(pronta: str, original: str) -> bool:
+def mostra_a_mais(pronta: str, original: str, camada: str | None = None) -> bool:
     """Se a página pronta tem uma palavra que a original não mostra. Cada uma dela vale uma vez.
 
     A sobra da pronta vem de um corte no meio de uma palavra, ou é a palavra nova, e então quase
     nada dela está no que sobrou da original.
+
+    A leitura vem com a camada de texto da pronta, e só vale o trecho que está nas duas. O
+    reconhecedor inventa palavra, e inventa outra quando a linha muda de lugar.
     """
-    da_pronta, do_original = _comparar(pronta, original)
+    conhecidas = _palavras(original)
+    da_pronta = _sem_repetir(_linhas(pronta), _linhas(original))
+    do_original = _sobras(conhecidas, da_pronta)
     disponiveis = Counter(trecho for sobra in do_original for trecho in _trechos(sobra))
-    for sobra in da_pronta:
+    escritos = None if camada is None else _escritos(camada)
+    for sobra in _sobras(da_pronta, conhecidas):
         seguidos = 0
         for trecho in _trechos(sobra):
-            falta = disponiveis[trecho] <= 0
+            falta = disponiveis[trecho] <= 0 and (escritos is None or trecho in escritos)
             disponiveis[trecho] -= 1
             seguidos = seguidos + 1 if falta else 0
             if seguidos == NOVOS_SEGUIDOS:
@@ -115,5 +123,6 @@ def trechos_a_menos(pronta: str, original: str) -> int:
 
     Basta uma, de qualquer tamanho: um "não" a menos inverte a frase, e isto só vira ressalva.
     """
-    do_original, da_pronta = _comparar(original, pronta)
-    return (Counter(do_original) - Counter(da_pronta)).total()
+    do_original, da_pronta = _palavras(original), _palavras(pronta)
+    faltam = Counter(_sobras(do_original, da_pronta)) - Counter(_sobras(da_pronta, do_original))
+    return faltam.total()

@@ -154,7 +154,7 @@ def _conferir_desenho(prontas: list[dict], originais: list[dict]) -> int:
     """
     declarados = tuple("\n".join(p["declarado"] for p in ps) for ps in (prontas, originais))
     vistos = ("\n".join(linha for p in ps for linha in p["visto"]) for ps in (prontas, originais))
-    if testemunha.mostra_a_mais(*declarados) or testemunha.mostra_a_mais(*vistos):
+    if testemunha.mostra_a_mais(*declarados) or testemunha.mostra_a_mais(*vistos, declarados[0]):
         raise Rejeitado("PAGINA_DIVERGENTE")
     return testemunha.trechos_a_menos(*declarados)
 
