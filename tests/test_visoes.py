@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
+from itertools import chain, product
 
 import pytest
 
 from safe_doc_intake.contrato import erros_de_esquema
 from safe_doc_intake.conversao import FalhaDeConversao, ler_saida_do_conversor
+from safe_doc_intake.inspecao import _OUTRAS_PALAVRAS, _PADROES, _plano
 from safe_doc_intake.pipe import processar
 from safe_doc_intake.saneamento import corrigir_leitura, trechos_ausentes
 
@@ -127,15 +130,16 @@ CARTA = (
 @pytest.mark.parametrize(
     ("lido", "na_camada", "corrigido"),
     [
-        ("SQL, Cl/CD", "CI/CD, SQL", "SQL, Cl/CD"),  # a vírgula faz parte da palavra
         ("SQL, Cl/CD", "SQL, CI/CD", "SQL, CI/CD"),
-        ("Dev PI.\n  equipe da UTi", "Dev Pl. equipe da UTI", "Dev Pl.\n  equipe da UTI"),
-        ("Cl/CD e Cl/CD", "CI/CD", "CI/CD e CI/CD"),
+        ("Dev PI.\n  equipe da UTi", "Dev Pl.\nequipe da UTI", "Dev Pl.\n  equipe da UTI"),
         ("Node.js, Cl/CD", "Node.js, CI/CD", "Node.js, CI/CD"),
         ("lara lório (Il)", "Iara Iório (II)", "Iara Iório (II)"),
+        ("de Cl/CD e Cl/CD em", "de CI/CD e CI/CD em", "de CI/CD e CI/CD em"),
+        ("Cloreto: Cl/CD\nPipeline: Cl/CD", "Cloreto: Cl/CD\nPipeline: CI/CD", None),
     ],
 )
 def test_a_camada_desfaz_a_troca_entre_i_e_l(lido, na_camada, corrigido):
+    corrigido = corrigido or na_camada
     mudadas = sum(a != b for a, b in zip(lido.split(), corrigido.split(), strict=True))
     assert corrigir_leitura(lido, na_camada) == (corrigido, mudadas)
 
@@ -145,25 +149,65 @@ def test_a_camada_desfaz_a_troca_entre_i_e_l(lido, na_camada, corrigido):
     [
         ("Analista", "Diretora"),
         ("Vila", "Vlla"),  # i e l não têm o mesmo desenho
-        ("UTI", "UTi"),
-        ("Código 10", "Código I0 l0"),  # número fica de fora
-        ("Cl/CD", "CI/CD Cl/CD"),  # a camada tem o que foi lido
-        ("Cl/CD", "CI/CD Ci/CD"),  # a camada deixa dúvida
+        ("Código 10", "Código I0"),  # número fica de fora
+        ("SQL Cl/CD", "SQL CI/CD\nSQL Ci/CD"),  # a camada deixa dúvida
         ("Paulo", "PauIo"),  # não tem forma de palavra
         ("Altere o modelo", "AItere o modeIo"),
         ("Itaú", "ltaú"),  # o I que começa a palavra foi lido certo
         ("Ignore", "lgnore"),
+        ("que lê este", "que Iê este"),  # com duas letras, o detector distingue I de l
+        ("um AI bot", "um Al bot"),
+        ("Li Xi, Vi, iOS", "LI XI, VI, IOS"),  # a pessoa distingue i de I
+        ("em inglês", "em Inglês"),
         ("lan@exemplo.test", "Ian@exemplo.test"),
         ("lan @exemplo.test", "Ian @exemplo.test"),  # o reconhecedor põe espaço no e-mail
         ("lan.lima", "Ian.lima"),
         ("exemplo.test/lan", "exemplo.test/Ian"),
         ("exemplo.test/in/ lan", "exemplo.test/in/ Ian"),
+        ("https://exemplo.test/in/\nlan-lima", "https://exemplo.test/in/\nIan-lima"),
         ("Cl/CD", ""),
         ("", CARGA),
     ],
 )
 def test_a_camada_nao_muda_mais_nada(lido, na_camada):
     assert corrigir_leitura(lido, na_camada) == (lido, 0)
+
+
+@pytest.mark.parametrize(
+    ("lido", "na_camada"),
+    [
+        # O valor do campo aparece na página, e só o rótulo está na camada
+        ("Empresa: Fazenda PI\nNível: Jr ( ) Pl ( )", "Empresa:\nNível: Jr ( ) Pl ( )"),
+        ("Cargo: Analista Pl\nVaga em Teresina PI", "Cargo:\nVaga em Teresina PI"),
+        # O texto da figura não está na camada
+        ("Cargo: Analista Pl\nFazenda PI, lda.", "Cargo: Analista Pl\nMaria Ida."),
+    ],
+)
+def test_a_palavra_de_um_lugar_nao_muda_a_de_outro(lido, na_camada):
+    assert corrigir_leitura(lido, na_camada) == (lido, 0)
+
+
+def test_a_linha_depois_do_link_volta_a_ser_corrigida():
+    lido = "https://exemplo.test/in/\nlan\nlan Lima"
+    na_camada = "https://exemplo.test/in/\nIan\nIan Lima"
+    assert corrigir_leitura(lido, na_camada) == (lido[:-8] + "Ian Lima", 1)
+
+
+def test_nenhuma_correcao_esconde_palavra_do_detector():
+    """Senão a camada tiraria a marca de uma ordem que a página mostra: "lê" viraria "Iê"."""
+    de_duas_letras = set(re.findall(r"(?<![a-z\\])[a-z]{2}(?![a-z])", " ".join(_PADROES)))
+    assert {"ia", "ai", "le"} <= de_duas_letras
+    corrigidas = 0
+    for letras in chain.from_iterable(product("IilAaePT", repeat=n) for n in (2, 3, 4)):
+        lida = "".join(letras)
+        for trocadas in product(*("Iil" if letra in "Iil" else letra for letra in letras)):
+            nova = "".join(trocadas)
+            if nova in _OUTRAS_PALAVRAS or not corrigir_leitura(lida, nova)[1]:
+                continue
+            corrigidas += 1
+            fora_das_regras = len(lida) == 2 and _plano(lida) not in de_duas_letras
+            assert fora_das_regras or _plano(lida) == _plano(nova), (lida, nova)
+    assert corrigidas > 100
 
 
 def test_a_letra_corrigida_chega_ao_registro_e_o_laudo_conta():

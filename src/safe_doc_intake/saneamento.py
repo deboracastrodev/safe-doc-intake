@@ -67,33 +67,49 @@ _UM_SO_DESENHO = str.maketrans("Ii", "ll")
 _TROCAS_DE_LEITURA = {("l", "I"), ("I", "l"), ("i", "I")}
 """Letra lida na página e letra da camada que pode tomar o lugar dela."""
 
+_FICAM_COMO_LIDAS = {"AI", "aI", "le", "lê"}
+"""Nas palavras de duas letras o detector distingue I de l, e a troca esconderia estas dele."""
+
 _LETRAS = re.compile(r"[^\W\d_]+")
 
 _LINHA_COM_ENDERECO = re.compile(r"@|://|\w\.\w+/")
 """E-mail ou link. A linha inteira fica de fora, porque o reconhecedor às vezes o parte em dois."""
 
+_LINK_NO_FIM = re.compile(r"(?:://|\w\.\w+/)\S*$")
+"""O link pode continuar na linha de baixo, que também fica de fora."""
+
 _PONTO_NO_MEIO = re.compile(r"\w\.\w")
 """Domínio ou nome de usuário. Também é "Node.js", e por isso só a própria palavra fica de fora."""
 
 
-def _pode_trocar(lida: str, candidata: str) -> bool:
-    """Se a candidata difere só nas trocas conhecidas e parece palavra: "Pl", "UTI", "Iara".
+def _parece_palavra(lida: str, nova: str) -> bool:
+    """Se a sequência de letras nova é plausível e se foi mesmo o reconhecedor que errou."""
+    if not (nova.isupper() or nova.islower() or nova == nova.capitalize()):
+        return False  # "PauIo", "AItere"
+    if lida in _FICAM_COMO_LIDAS:
+        return False
+    if lida[0] == "I" and nova[0] == "l":
+        return False  # "Itaú" foi lido certo, e "ltaú" não é palavra
+    if any(a == "i" and b == "I" for a, b in zip(lida, nova, strict=True)):
+        # A pessoa distingue i de I. Só é erro de leitura no meio de maiúsculas, como em "UTi"
+        return lida[0] != "i" and sum(map(str.isupper, lida)) >= 2
+    return True
 
-    "PauIo" e "AItere" não parecem. E o I que começa a palavra foi lido certo: "Itaú" não vira
-    "ltaú".
-    """
+
+def _pode_trocar(lida: str, candidata: str) -> bool:
     if _PONTO_NO_MEIO.search(lida):
         return False
     pares = zip(lida, candidata, strict=True)
     if any(a != b and (a, b) not in _TROCAS_DE_LEITURA for a, b in pares):
         return False
     partes = zip(_LETRAS.findall(lida), _LETRAS.findall(candidata), strict=True)
-    return all(
-        (nova.isupper() or nova.islower() or nova == nova.capitalize())
-        and not (antiga[0] == "I" and nova[0] == "l")
-        for antiga, nova in partes
-        if antiga != nova
-    )
+    return all(antiga == nova or _parece_palavra(antiga, nova) for antiga, nova in partes)
+
+
+def _com_vizinhas(linha: str) -> list[tuple[str, str, str]]:
+    """Cada palavra entre a anterior e a seguinte, com I, i e l iguais. Na ponta, a vizinha é ""."""
+    dobradas = ["", *linha.translate(_UM_SO_DESENHO).split(), ""]
+    return list(zip(dobradas, dobradas[1:], dobradas[2:], strict=False))
 
 
 def corrigir_leitura(visivel: str, declarado: str) -> tuple[str, int]:
@@ -101,29 +117,35 @@ def corrigir_leitura(visivel: str, declarado: str) -> tuple[str, int]:
 
     Devolve o texto da página e quantas palavras mudaram. É a única influência da camada sobre o
     que o extrator lê, e por isso é estreita: só vale para a camada pintada na página, só troca
-    letra de mesmo desenho e só quando a camada não deixa dúvida. Linha com endereço fica como
-    foi lida.
+    letra de mesmo desenho e só quando a palavra está na camada entre as mesmas vizinhas. Sem as
+    vizinhas, a palavra de um rótulo mudaria a de um campo preenchido ou a de uma figura.
     """
-    da_camada = set(declarado.split())
-    por_desenho: dict[str, str | None] = {}
-    for palavra in da_camada:
-        desenho = palavra.translate(_UM_SO_DESENHO)
-        por_desenho[desenho] = None if desenho in por_desenho else palavra
+    da_camada: dict[tuple[str, str, str], str | None] = {}
+    for linha in declarado.split("\n"):
+        for lugar, palavra in zip(_com_vizinhas(linha), linha.split(), strict=True):
+            repetida = da_camada.get(lugar, palavra) == palavra
+            da_camada[lugar] = palavra if repetida else None  # a camada deixa dúvida
     corrigidas = 0
 
-    def corrigir(achado: re.Match[str]) -> str:
+    def corrigir(linha: str) -> str:
         nonlocal corrigidas
-        lida = achado[0]
-        candidata = por_desenho.get(lida.translate(_UM_SO_DESENHO))
-        if candidata is None or lida in da_camada or not _pode_trocar(lida, candidata):
-            return lida
-        corrigidas += 1
-        return candidata
+        lugares = iter(_com_vizinhas(linha))
 
-    linhas = [
-        linha if _LINHA_COM_ENDERECO.search(linha) else re.sub(r"\S+", corrigir, linha)
-        for linha in visivel.split("\n")
-    ]
+        def trocar(achado: re.Match[str]) -> str:
+            nonlocal corrigidas
+            lida, candidata = achado[0], da_camada.get(next(lugares))
+            if candidata in (None, lida) or not _pode_trocar(lida, candidata):
+                return lida
+            corrigidas += 1
+            return candidata
+
+        return re.sub(r"\S+", trocar, linha)
+
+    linhas, link_aberto = [], False
+    for linha in visivel.split("\n"):
+        intocada = link_aberto or _LINHA_COM_ENDERECO.search(linha)
+        linhas.append(linha if intocada else corrigir(linha))
+        link_aberto = bool(_LINK_NO_FIM.search(linha.rstrip()))
     return "\n".join(linhas), corrigidas
 
 

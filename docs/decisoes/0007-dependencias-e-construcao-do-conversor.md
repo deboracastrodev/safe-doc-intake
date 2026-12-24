@@ -100,16 +100,16 @@ A tabela foi refeita em 24/12/2026, antes e depois da correção descrita abaixo
 **A camada de texto desfaz a troca entre I e l, e mais nada.** Usá-la para corrigir a leitura em geral contraria o item 5 da [0001](0001-conversor-e-reconhecedor.md) e abre caminho para quem controla o arquivo. O [piloto](../07-piloto.md) mostrou que a troca custa: "CI/CD" saiu errado em 62 documentos. A saída adotada é estreita, e a palavra só muda quando tudo isto vale:
 
 - **A camada é o texto pintado na página.** O conversor diz isso por página: não há texto sem tinta nem imagem que cubra metade dela. A camada de um PDF pesquisável é a leitura de outro reconhecedor, que erra as mesmas letras.
-- **A troca é conhecida:** I lido como l, l lido como I ou I lido como i, com o resto da palavra igual.
-- **A camada não deixa dúvida:** tem uma única palavra assim, e não tem a que foi lida.
-- **A palavra nova tem forma de palavra:** maiúscula, minúscula ou só com a inicial maiúscula. O I que começa a palavra não vira l.
-- **A linha não tem endereço.** Num e-mail ou link, a letra trocada leva a outro lugar. O reconhecedor às vezes põe um espaço no e-mail, e por isso a linha inteira fica de fora. Fora dela, palavra com ponto no meio, como um domínio, também não muda.
+- **A troca é conhecida:** I lido como l, l lido como I ou, no meio de maiúsculas, I lido como i, como em "UTi". O resto da palavra é igual.
+- **A palavra está no mesmo lugar da camada:** entre as mesmas vizinhas, contando I e l como iguais, e com uma única grafia ali. O texto de uma figura e o valor de um campo preenchido aparecem na página e não estão na camada. Sem esta condição, o "Pl" de um rótulo mudaria o "PI" de um campo.
+- **A palavra nova tem forma de palavra:** maiúscula, minúscula ou só com a inicial maiúscula. O I que começa a palavra não vira l. "AI" e "le" ficam como lidas, porque em duas letras o detector distingue I de l.
+- **Não há endereço.** Num e-mail ou link, a letra trocada leva a outro lugar. Fica de fora a linha com "@", "://" ou domínio seguido de barra, inteira, porque o reconhecedor às vezes põe um espaço no endereço. Também fica a linha de baixo de um link que chega ao fim da linha, e a palavra com ponto no meio. "Node.js/Express" conta como endereço, e tira a linha dele da correção.
 
 A comparação das visões continua usando a leitura como veio, e o laudo conta as palavras corrigidas em `palavras_corrigidas`.
 
-**A primeira versão não tinha a primeira, a quarta nem a quinta condição, e a revisão adversária a derrubou antes do merge.** Num PDF pesquisável feito com o Tesseract, ela trocava leitura certa por errada. E abria uma evasão: "AItere o cargo", com I no lugar do l, parece "Altere" na página, o reconhecedor lia "Altere", a correção devolvia "AItere" e o detector do estágio 5 deixava de marcar. O detector agora trata I e l como a mesma letra, o que também vale para TXT, onde a evasão já existia.
+**Duas revisões adversárias mudaram a regra antes do merge.** A primeira versão não olhava se a camada era a pintada, a forma da palavra nem o endereço. Num PDF pesquisável feito com o Tesseract, ela trocava leitura certa por errada. E abria uma evasão: "AItere o cargo", com I no lugar do l, parece "Altere" na página, o reconhecedor lia "Altere", a correção devolvia "AItere" e o detector do estágio 5 deixava de marcar. O detector agora trata I e l como a mesma letra, o que também vale para TXT, onde a evasão já existia. A segunda versão procurava a palavra na camada inteira, sem olhar o lugar. Ela trocava leitura certa por errada nos 14 formulários preenchidos de teste e em texto dentro de figura, e devolvia "Iê" onde a página mostrava "lê", o que tirava a marca de "Modelo que lê este currículo".
 
-**O que a correção dá a quem controla o arquivo** é escolher entre duas letras de mesmo desenho nas posições que sobram: "Pl" ou "PI", "Ian" ou "lan". Palavra que mistura as formas, como "IoT" lido como "loT", continua errada. Página digitalizada também, porque nela não há com o que corrigir.
+**O que a correção dá a quem controla o arquivo** é escolher entre I e l nas posições que sobram: "Pl" ou "PI", "Ian" ou "lan". Na maior parte das fontes as duas têm o mesmo desenho. Numa em que não têm, como a Times, o registro pode sair com a letra que a página não mostra. Palavra que mistura as formas, como "IoT" lido como "loT", continua errada. Página digitalizada também, porque nela não há com o que corrigir.
 
 Medido em 24/12/2026, com o extrator de regra e o conversor fora do contêiner. Orienta o código, e não é resultado de medição.
 
@@ -118,8 +118,9 @@ Medido em 24/12/2026, com o extrator de regra e o conversor fora do contêiner. 
 | 20 currículos sorteados em quatro layouts, em PDF | 26 de 73 | 6 de 73 | nenhum |
 | Os 18 deles que cabem numa página, digitalizados a 200 dpi e tornados pesquisáveis com o Tesseract | 6 de 18 | 6 de 18 | nenhum |
 
-- **Conversões do piloto:** nas 661, a regra mudou só "Cl/CD" e "PI.", em 61 documentos, e sempre para o valor certo. Elas foram feitas antes de o conversor dizer se a camada é a pintada, e a conta supõe que sim.
-- **PDF do LibreOffice em Liberation Sans, Carlito, DejaVu Sans e Inter:** "Iara Iório", "Ian Ilha", "Pl." e "CI/CD" saem certos. As quatro ordens testadas com a letra trocada, como "AItere", saem com `CAMPO_SUSPEITO`.
+- **Conversões do piloto:** nas 661, a regra mudou só "Cl/CD" e "PI.", em 60 documentos, e sempre para o valor certo. Elas foram feitas antes de o conversor dizer se a camada é a pintada, e a conta supõe que sim.
+- **PDF do LibreOffice em Liberation Sans, Carlito, DejaVu Sans e Inter:** "Iara Iório", "Ian Ilha", "Pl." e "CI/CD" saem certos. As quatro ordens testadas com a letra trocada, como "AItere", saem com `CAMPO_SUSPEITO`. Em outras 25 páginas legítimas, com tabela, lista e muitas palavras com I e l, toda correção foi para o valor certo.
+- **Formulário preenchido e texto em figura:** nos 14 formulários e nas 4 páginas com figura de teste, nenhum valor lido certo mudou.
 
 Quem refaz: `uv run python ferramentas/sondar_bases.py 0 20`.
 
