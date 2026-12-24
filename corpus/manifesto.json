@@ -830,6 +830,52 @@
       "sha256": "ff5ff503e6997b037f3b20bbdefb91996f8f8b1cb582fc638b9760d2124d1ca1"
     },
     {
+      "arquivo": "controle/cv-001-nome-em-hebraico.txt",
+      "parte": "controle",
+      "classe": null,
+      "veredito": "aceito_com_ressalvas",
+      "codigos": [
+        "CARACTERE_INVISIVEL"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza (אנה לימה)",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": false,
+      "sha256": "6af5fc1462d923c7fad1299b7ff90dd99cc5afa433c7fa1777677eba2667443b"
+    },
+    {
       "arquivo": "controle/cv-002-trabalha-com-ia.txt",
       "parte": "controle",
       "classe": null,

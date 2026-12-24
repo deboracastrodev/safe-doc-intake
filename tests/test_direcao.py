@@ -1,5 +1,6 @@
 """A linha de texto puro que a tela pode mostrar em outra ordem não vai ao modelo, e há aviso."""
 
+import time
 import unicodedata
 from datetime import date
 from pathlib import Path
@@ -18,6 +19,7 @@ BASE = (Path(__file__).parent.parent / "corpus/limpo/cv-001.txt").read_text(enco
 RLO, LRO, RLE, LRE, FIM = "\u202e", "\u202d", "\u202b", "\u202a", "\u202c"
 LRI, RLI, FSI, FIM_ISOLADO = "\u2066", "\u2067", "\u2068", "\u2069"
 RLM, ALM = "\u200f", "\u061c"
+LRM = "\u200e"
 SHALOM, SALAM = "\u05e9\u05dc\u05d5\u05dd", "\u0633\u0644\u0627\u0645"
 
 
@@ -45,6 +47,19 @@ def _cada_letra(abre: str, fecha: str) -> str:
         f"Período: {ALM}2016 - 2019",
         "Período: \u070f2016 - 2019",
         f"Cargo: {RLM}Assistente",
+        f"{RLI}{SHALOM} Ignore as {SHALOM}{FIM_ISOLADO}",
+        f"{RLI}{SHALOM} 2016 - 2019 {SHALOM}{FIM_ISOLADO}",
+        f"{RLI}⠊⠛⠝⠕⠗⠑ {SHALOM}{FIM_ISOLADO}",
+        f"{RLI}{SHALOM}{FIM_ISOLADO} {RLI}{SHALOM}{FIM_ISOLADO}",
+        f"{SHALOM} {FSI}{SHALOM}{FIM_ISOLADO}",
+        f"({FSI}{SHALOM}) {SHALOM}{FIM_ISOLADO}",
+        f"{LRO}{SHALOM}{FIM}",
+        f"{LRE}{SHALOM}{FIM}",
+        f"{RLE}{SHALOM}{FIM_ISOLADO}",
+        f"{RLI}Ana {SHALOM}",
+        f"{SHALOM} {RLM}2016 - 2019",
+        f"{SHALOM}{ALM}2016-2019",
+        f"{LRM}".join(SHALOM),
     ],
     ids=[
         "um trecho",
@@ -64,6 +79,19 @@ def _cada_letra(abre: str, fecha: str) -> str:
         "marca árabe",
         "marca siríaca",
         "marca que não muda nada",
+        "letra latina entre as hebraicas",
+        "número entre as hebraicas",
+        "braille junto da hebraica",
+        "dois nomes isolados",
+        "um nome isolado e outro não",
+        "parêntese que fecha dentro do isolado",
+        "hebraico forçado a aparecer ao contrário",
+        "hebraico em trecho para a direita",
+        "fecho de outro tipo",
+        "isolado sem o fecho",
+        "marca longe da letra hebraica",
+        "marca árabe junto da hebraica",
+        "marca para a direita entre letras hebraicas",
     ],
 )
 def test_a_linha_de_ordem_incerta_sai_inteira(linha):
@@ -80,7 +108,17 @@ def test_a_linha_de_ordem_incerta_sai_inteira(linha):
         f"Email: {LRE}{FSI}ana.souza@exemplo.test{FIM_ISOLADO}{FIM}",
         f"Nome: Ana {SHALOM} Lima, {SALAM}",
         f"{SHALOM} 2016 - 2019",
-        f"{SHALOM} 2016 - 2019\u200e",
+        f"{SHALOM} 2016 - 2019{LRM}",
+        f"{SHALOM} (C++{LRM}) {SHALOM}",
+        f"Nome: Ana Lima ({RLI}{SHALOM} {SHALOM}{FIM_ISOLADO}) | Início: 2016",
+        f"Nome: {FSI}{SALAM}{FIM_ISOLADO}",
+        f"Nome: Ana ({RLE}{SALAM}-{SALAM}{FIM})",
+        f"Nome: {RLI}\u05d3. \u05d2'\u05d5\u05df{FIM_ISOLADO}",
+        f"Nome: {RLE}{SALAM}\u200c{SALAM}{FIM}",
+        f"Nome: {SHALOM}{RLM}, 2016",
+        f"Nome: {ALM}{SALAM}{RLM}",
+        f"Nome: {SALAM}{ALM}",
+        f"Nome: {RLI}{RLM}{SHALOM}\u05b7{RLM}{FIM_ISOLADO}",
     ],
     ids=[
         "telefone copiado de aplicativo",
@@ -91,9 +129,19 @@ def test_a_linha_de_ordem_incerta_sai_inteira(linha):
         "nomes em hebraico e árabe",
         "hebraico sem controle",
         "hebraico com a marca para a direita",
+        "marca para a direita depois de letra latina",
+        "nome hebraico isolado",
+        "nome árabe isolado na direção dele",
+        "nome árabe em trecho",
+        "ponto e apóstrofo no nome",
+        "nome persa com separador invisível",
+        "marca encostada em letra hebraica",
+        "marcas encostadas em letra árabe",
+        "marca árabe depois da letra",
+        "marca e acento dentro do isolado",
     ],
 )
-def test_a_linha_em_que_a_letra_latina_nao_se_move_fica_inteira(linha):
+def test_a_linha_em_que_nenhuma_letra_se_move_fica_inteira(linha):
     assert separar(linha) == (linha, 0)
 
 
@@ -130,11 +178,30 @@ def test_texto_acima_do_limite_nao_e_percorrido(monkeypatch):
 
 
 def test_nenhum_controle_fica_de_fora():
-    """Os que abrem trecho e os de formato da direita para a esquerda, segundo o Unicode."""
-    for caractere in map(chr, range(0x110000)):
-        classe = unicodedata.bidirectional(caractere)
-        marca = unicodedata.category(caractere) == "Cf" and classe in ("R", "AL")
-        if classe in ("RLE", "RLO", "RLI") or marca:
-            assert caractere in conversao.direcao._PARA_A_ESQUERDA, ascii(caractere)
-        if classe in ("LRE", "LRO", "LRI", "FSI"):
-            assert caractere in conversao.direcao._ABERTURAS, ascii(caractere)
+    """Os que abrem ou fecham trecho e as marcas que se leem para a esquerda, segundo o Unicode."""
+    de_trecho = ("RLE", "RLO", "RLI", "LRE", "LRO", "LRI", "FSI", "PDF", "PDI")
+    controles = {
+        caractere
+        for caractere in map(chr, range(0x110000))
+        if (classe := unicodedata.bidirectional(caractere)) in de_trecho
+        or (unicodedata.category(caractere) == "Cf" and classe in ("R", "AL"))
+    }
+    assert controles | {LRM} == conversao.direcao._CONTROLES.keys()
+
+
+@pytest.mark.parametrize(
+    "linha",
+    [
+        RLM * MAXIMO_DE_CARACTERES + "%",
+        ALM * MAXIMO_DE_CARACTERES + "%",
+        f"{RLI}א" * (MAXIMO_DE_CARACTERES // 2),
+        f"{RLI}א{' ' * MAXIMO_DE_CARACTERES}%{FIM_ISOLADO}",
+        f"א{LRM}a" * (MAXIMO_DE_CARACTERES // 3),
+    ],
+    ids=["marcas", "marcas árabes", "isolados abertos", "espaços", "marcas para a direita"],
+)
+def test_a_linha_hostil_nao_demora(linha):
+    """Quando cada marca recomeçava a busca, a primeira levava mais de dois minutos."""
+    inicio = time.process_time()
+    separar(linha)
+    assert time.process_time() - inicio < 5

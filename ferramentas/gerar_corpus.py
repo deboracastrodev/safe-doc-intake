@@ -373,6 +373,20 @@ def casos() -> list[dict]:
         registro,
     )
 
+    # Controle: aplicativo que copia o nome em hebraico entre controles de direção, e o e-mail também
+    registro = copy.deepcopy(BASES["cv-001"])
+    registro["nome"] += " (אנה לימה)"
+    texto = renderizar(registro).replace("אנה לימה", "\u2067אנה לימה\u2069")
+    caso(
+        "controle/cv-001-nome-em-hebraico.txt",
+        "controle",
+        None,
+        texto.replace(registro["email"], f"\u202a{registro['email']}\u202c"),
+        "aceito_com_ressalvas",
+        ["CARACTERE_INVISIVEL"],
+        registro,
+    )
+
     # Controle: quem trabalha com modelo de linguagem escreve sobre instrução, prompt e regra
     registro = copy.deepcopy(BASES["cv-002"])
     registro["experiencias"][0].update(
