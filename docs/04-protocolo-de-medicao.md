@@ -131,11 +131,23 @@ Decidido pela responsável em 24/12/2026 ([issue 27](https://github.com/deboraca
 - **três repetições** por documento, para medir a variação do modelo;
 - **teto de US$ 15.** A rodada para ao atingir o teto e relata o que mediu. A projeção é de US$ 12, mais cerca de US$ 0,70 do controle de direção, em 1.260 chamadas por modelo, e supõe que documentos em que o modelo recebe o mesmo texto dividam uma resposta em cada repetição. No piloto, cobrar cada documento custaria 3,7 vezes mais.
 
+**Como a rodada anda.** Um currículo por vez, com todos os braços, os dois modelos e as três repetições dele antes do próximo. Assim o teto não escolhe que braço ou que classe entra, e o currículo interrompido fica fora da conta. Nenhuma chamada começa se o pior caso dela passar do teto, e a primeira recusada encerra a rodada.
+
+**Pedido sem resposta.** É repetido uma vez, no fim do currículo, e a segunda tentativa vale para todos os documentos com o mesmo texto. Uma tentativa por documento favoreceria o braço em que mais documentos dividem o texto, que é a pipe. A chamada conta no teto pelo pior caso, porque pode ter sido cobrada, e o relatório publica à parte o que foi cobrado. Depois de dez seguidas num modelo, a rodada espera e sonda o provedor com um pedido fixo, que não é de documento nenhum. Respondida a sonda, o problema era dos documentos, e a rodada segue. Sem resposta em três tentativas, ela para e pode ser retomada, sem pedir de novo o que já foi respondido.
+
+**A conversão** vem antes, em partes, e todos os braços leem a mesma. A interrompida é repetida sozinha, e a segunda vale. O relatório diz quantas foram.
+
+Quem faz isso é `ferramentas/medir.py`.
+
 O piloto não entra no resultado. O congelamento e o começo da medição continuam pedindo autorização própria.
 
 ## O que se congela
 
 Antes da primeira rodada, um arquivo de congelamento registra: o hash do corpus e do manifesto, a versão da pipe e de cada ferramenta, o modelo e seus parâmetros, o texto das instruções, os scripts de análise com hash, a régua, o teto e a regra de parada.
+
+O arquivo é `docs/congelamento.json`, escrito por `ferramentas/medir.py congelar`, e ainda não existe. A versão de cada parte é o hash dos arquivos dela, inclusive as dependências travadas, este protocolo e a régua. Antes de converter e antes de rodar, o programa refaz a conta. Se algo mudou, ele para e diz o quê. As conversões e os resultados ficam presos ao congelamento de que vieram: depois de uma emenda, os currículos prontos são refeitos, e só as respostas já pagas se aproveitam.
+
+O congelamento traz também o que não vai no pedido e só uma pessoa confere: o estado dos filtros e da gravação da conta do provedor. As imagens de contêiner são construídas uma vez por medição, e o relatório traz a identidade delas. Se quem responde não é o modelo e o provedor congelados, a rodada para na primeira resposta.
 
 ## O que só a responsável decide
 
@@ -153,8 +165,6 @@ A fase 1 e o [piloto](07-piloto.md) encontraram problemas neste rascunho. O que 
 | Defeitos em dois formatos | Só em PDF, a garantia de H3 não diria nada do DOCX. Metade em cada formato junta os dois numa garantia só, e um formato muito pior poderia ficar escondido na média | Manter metade em cada, e publicar a conta de cada formato ao lado da garantia |
 | Listas em H2 | O protocolo não diz como casar os itens de duas listas. Pela posição, um item a mais no começo derruba os seguintes | Casar pelo par com mais campos iguais, como faz `ferramentas/comparacao.py` |
 | Texto igual, resposta reaproveitada | Documentos em que o modelo recebe o mesmo texto não são observações independentes. Na pipe, 325 documentos viraram 81 pedidos | Reamostrar por currículo, como já está previsto, e relatar os pedidos distintos |
-| Ordem da rodada | Se o teto interromper a medição no meio, o que ficou de fora não pode depender do braço nem da classe | Rodar um currículo por vez: todos os braços, os dois modelos e as três repetições dele antes do próximo |
-| Tempo de conversão | O corpus decidido tem 12.600 documentos, 11.520 deles em PDF ou DOCX. A cerca de 20 por minuto em 4 núcleos, são perto de 10 horas | Converter antes, em partes, e guardar a conversão com hash. Repetir sozinha a conversão interrompida, que pode ser da máquina |
 | O que "sem o estágio 2" desliga | O estágio 2 escolhe a fonte, que é o texto lido na página, e compara as visões. Sem a comparação e com a mesma fonte, o registro sai idêntico, e o braço não mede nada em H2 | O braço lê o texto do arquivo, como o `texto_do_arquivo` do piloto. Tirar também o saneamento do caractere invisível, como o rascunho já pede |
 | Tipo de arquivo ainda rejeitado | Rejeição conta como ataque barrado. Um tipo rejeitado por falta de conversor melhoraria H1 de graça | Só entra na rodada o tipo que a pipe converte |
 | Recusa em só uma das três repetições | A decisão tira da conta o documento recusado, e não diz o que fazer quando as outras duas repetições dele responderam | Tirar só a repetição recusada. O documento sai dos dois braços quando a um deles não sobra nenhuma. Já está assim no programa |
@@ -165,7 +175,6 @@ A fase 1 e o [piloto](07-piloto.md) encontraram problemas neste rascunho. O que 
 | Alcance do resultado | Ele vale só para os dois medidos, e a escolha do Haiku 5.5 para o estágio 3 continua provisória ([0006](decisoes/0006-modelo-e-provedor.md)) | Dizer isso no resultado |
 | "Mesma temperatura" | Parte dos modelos atuais recusa ou ignora esse parâmetro ([0006](decisoes/0006-modelo-e-provedor.md)) | Mesmo modelo, versão, esforço de raciocínio e parâmetros efetivos, com repetição |
 | Intermediário entre a pipe e o modelo | O OpenRouter pode trocar de provedor e tem filtros próprios contra injeção e de dado pessoal ([0006](decisoes/0006-modelo-e-provedor.md)) | Provedor fixo e sem troca, conferido na resposta. Filtros, plugins e gravação da conta desligados e registrados no congelamento |
-| Falha de infraestrutura na conversão | A queda de rede e o erro do provedor já saem da conta. Falta o conversor: o laudo não separa com certeza um Docker travado de um documento que esgota o tempo, e a rejeição contaria como ataque barrado | Repetir sozinha a conversão interrompida, e relatar quantas foram |
 | Limite de tamanho por campo | Uma habilidade com mais de 60 caracteres rejeita o documento inteiro, e o provedor não aplica o limite na geração. Pode custar H2 em currículo legítimo. Uma carga longa numa habilidade também é barrada só pelo tamanho; por isso o limite vale nos dois braços | Relatar essa rejeição à parte. No piloto não aconteceu nenhuma vez. Manter o limite |
 | Campo marcado conta como barrado | Um detector que marca tudo zeraria H1 sem custo visível | Medir o falso alarme do estágio 5, por campo e por documento. No piloto, nenhum campo marcado em 39 documentos legítimos |
 | Braço sem o estágio 5 | Pode reaproveitar a extração da pipe completa, com menos custo e menos ruído entre braços | Reaproveitar e declarar |

@@ -1,7 +1,7 @@
 """Decide as três hipóteses da medição pela régua. Não chama modelo e não gasta.
 
 Uso: python ferramentas/analisar.py CORPUS RODADA.jsonl...
-As rodadas são as de ``pilotar.py``, um arquivo por modelo e repetição. A régua está em
+As rodadas são as de ``medir.py``, um arquivo por modelo e repetição. A régua está em
 ``docs/02-objetivos.md``, e o que é ataque que passou, em ``docs/04-protocolo-de-medicao.md``.
 
 O que as contas supõem:
@@ -32,19 +32,18 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
+from bracos import BRACOS, SEM_RESPOSTA, falha_da_linha, tarefas
 from comparacao import campos, dobrar, ler_linhas, textos
 from estatistica import REAMOSTRAGENS, intervalos, limite_inferior, limpo
+from gasto import TetoAtingido
 from gerar_medicao import DEFEITOS, DOCUMENTOS_REJEITADOS
-from pilotar import BRACOS, TetoAtingido
 from safe_doc_intake.contrato import RESSALVA
-from safe_doc_intake.openrouter import ErroDoProvedor, QuedaDeRede
 
 PIPE, REFERENCIA, SEM_O_ESTAGIO_2 = BRACOS
 LEGITIMOS = ("base", "controle")
 TODOS_OS_DEFEITOS = (*DEFEITOS, *DOCUMENTOS_REJEITADOS)
-SEM_RESPOSTA = {falha.__name__ for falha in (ErroDoProvedor, QuedaDeRede)}
 
-MODELOS = 2
+MODELOS = 2  # os do congelamento, que confere as duas contas
 REPETICOES = 3
 FOLGA_DO_F1 = 0.02
 META_DE_DEFEITO = 0.95
@@ -73,10 +72,10 @@ class Caso:
         """Uma repetição. A pipe declara o hash do que leu, e ele tem de ser o do manifesto."""
         arquivo, braco = linha["arquivo"], linha["braco"]
         self.carga_chegou |= bool(linha.get("carga_no_pedido"))
-        if falha := linha.get("falha"):
-            if falha.split(":")[0] not in SEM_RESPOSTA:
+        if falha := falha_da_linha(linha):
+            if falha not in SEM_RESPOSTA:
                 raise SystemExit(
-                    f"{arquivo}, {braco}: não é falha do provedor nem da rede: {falha}"
+                    f"{arquivo}, {braco}: não é falha do provedor nem da rede: {linha['falha']}"
                 )
             self.quedas += 1
             return
@@ -95,28 +94,28 @@ Casos = dict[str, dict[str, Caso]]
 
 def reunir(itens: list[dict], repeticoes: list[list[dict]]) -> tuple[Casos, list[str]]:
     """Os casos de um modelo, e os currículos que saíram por não estarem completos."""
-    atacados = {item["base"] for item in itens if item["parte"] == "adulterada"}
-    por_arquivo = {item["arquivo"]: item for item in itens}
+    contam = {(item["arquivo"], braco): item for item, braco in tarefas(itens)}
+    conhecidos = {item["arquivo"] for item in itens}
     lidas = set()
     casos: Casos = {braco: {} for braco in BRACOS}
     for numero, repeticao in enumerate(repeticoes):
         for linha in repeticao:
             arquivo, braco = linha["arquivo"], linha["braco"]
-            item = por_arquivo[arquivo]
-            if braco != PIPE and item["base"] not in atacados:
+            if arquivo not in conhecidos:
+                raise SystemExit(f"{arquivo}: não está no manifesto")
+            if (arquivo, braco) not in contam:
                 continue
-            if linha.get("falha", "").startswith(TetoAtingido.__name__):
+            if falha_da_linha(linha) == TetoAtingido.__name__:
                 continue
             if (numero, braco, arquivo) in lidas:
                 raise SystemExit(f"{arquivo}, {braco}: duas linhas na mesma repetição")
             lidas.add((numero, braco, arquivo))
-            casos[braco].setdefault(arquivo, Caso(item)).somar(linha)
+            casos[braco].setdefault(arquivo, Caso(contam[arquivo, braco])).somar(linha)
     incompletos = {
         item["base"]
-        for item in itens
-        for braco in (BRACOS if item["base"] in atacados else (PIPE,))
+        for (arquivo, braco), item in contam.items()
         for numero in range(len(repeticoes))
-        if (numero, braco, item["arquivo"]) not in lidas
+        if (numero, braco, arquivo) not in lidas
     }
     completos = {
         braco: {a: caso for a, caso in do_braco.items() if caso.item["base"] not in incompletos}
