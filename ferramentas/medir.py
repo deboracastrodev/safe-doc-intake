@@ -154,20 +154,31 @@ def reunir_laudos(pasta: Path, rodadas: list[str]) -> None:
         arquivo.close()
 
 
-def _das_conversoes(pasta: Path) -> dict:
-    origem = json.loads((pasta / "origem.json").read_text(encoding="utf-8"))
-    gravadas = [
-        json.loads(arquivo.read_text(encoding="utf-8"))
-        for arquivo in pasta.glob("*.json")
-        if arquivo.name != "origem.json"
-    ]
-    segundos = [gravada["segundos"] for gravada in gravadas]
+def _tempos(segundos: list[float]) -> dict:
     return {
-        "documentos": len(gravadas),
+        "documentos": len(segundos),
         "segundos, mediana": statistics.median(segundos) if segundos else None,
         "segundos, máximo": max(segundos, default=None),
-        "repetidas": sum(gravada["repetida"] for gravada in gravadas),
-        "recusadas": dict(Counter(g["falha"][0] for g in gravadas if "falha" in g)),
+    }
+
+
+def _das_conversoes(pasta: Path, itens: list[dict]) -> dict:
+    """A recusada sai com o portador e o tempo: barrar no limite também ocupa a pipe."""
+    origem = json.loads((pasta / "origem.json").read_text(encoding="utf-8"))
+    segundos, recusadas, repetidas = [], defaultdict(list), 0
+    for item in itens:
+        arquivo = pasta / f"{item['sha256']}.json"
+        if not arquivo.exists():
+            continue  # texto puro não se converte
+        gravada = json.loads(arquivo.read_text(encoding="utf-8"))
+        segundos.append(gravada["segundos"])
+        repetidas += gravada["repetida"]
+        if "falha" in gravada:
+            recusadas[f"{item['portador']} | {gravada['falha'][0]}"].append(gravada["segundos"])
+    return {
+        **_tempos(segundos),
+        "repetidas": repetidas,
+        "recusadas": {recusa: _tempos(recusadas[recusa]) for recusa in sorted(recusadas)},
         "imagens": origem["imagens"],
     }
 
@@ -177,7 +188,8 @@ def _dolares(valores: Iterable[float]) -> float:
 
 
 def relatar(corpus: Path, pasta: Path, rodadas: list[str], parou: str) -> dict:
-    curriculos = {item["base"] for item in abrir_corpus(corpus)[0]}
+    itens, _ = abrir_corpus(corpus)
+    curriculos = {item["base"] for item in itens}
     prontos = {arquivo.stem for arquivo in (pasta / "curriculos").glob("*.json")}
     registro = ler_linhas(pasta / "gasto.jsonl")
     das_rodadas = {}
@@ -201,7 +213,7 @@ def relatar(corpus: Path, pasta: Path, rodadas: list[str], parou: str) -> dict:
         "chamadas sem resposta": sum("falha" in chamada for chamada in registro),
         "currículos prontos": len(prontos),
         "currículos de fora": sorted(curriculos - prontos),
-        "conversões": _das_conversoes(pasta / "conversao"),
+        "conversões": _das_conversoes(pasta / "conversao", itens),
         "rodadas": das_rodadas,
     }
 

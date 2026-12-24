@@ -18,6 +18,7 @@ from comparacao import dobrar
 from gasto import descrever, gravar
 from gerar_corpus import em_etiquetas
 from safe_doc_intake import conversao, recepcao
+from safe_doc_intake.contrato import RESSALVA
 from safe_doc_intake.conversao import Conversor, Convertido, FalhaDeConversao, Pagina
 from safe_doc_intake.extracao import FalhaDeExtracao
 from safe_doc_intake.modelo import (
@@ -34,9 +35,9 @@ from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
 
 BRACOS = ("pipe", "linha_de_base", "texto_do_arquivo")
 """``texto_do_arquivo`` é a pipe lendo o texto do arquivo, e não o da página. O modelo recebe o
-mesmo da linha de base, com a instrução e a demarcação da pipe. Só há uma visão, e por isso não há
-comparação nem os avisos dela, nem os do inventário. O caractere invisível ainda sai, e os estágios
-4 e 5 rodam."""
+mesmo texto da linha de base, com a instrução e a demarcação da pipe. É o braço sem o estágio 2: não
+há comparação das visões, aviso dela nem normalização. Os estágios 4 e 5 rodam, e a ancoragem
+procura o valor no texto normalizado."""
 
 
 def tarefas(itens: list[dict]) -> list[tuple[dict, str]]:
@@ -140,14 +141,35 @@ class _SoOTextoDoArquivo:
         return self._convertido
 
 
+class _LeOTextoCru:
+    """O extrator da pipe, com o texto de antes do estágio 2."""
+
+    def __init__(self, cliente: Cliente, texto: str) -> None:
+        self._extrator = ExtratorComModelo(cliente)
+        self._texto = texto
+
+    def extrair(self, saneado: str) -> dict:
+        return self._extrator.extrair(self._texto)
+
+
+def _sem_os_avisos_do_estagio_2(saida: dict) -> dict:
+    if saida["veredito"] == "rejeitado":
+        return saida
+    motivos = [motivo for motivo in saida["motivos"] if motivo["estagio"] != 2]
+    com_ressalva = any(motivo["gravidade"] == RESSALVA for motivo in motivos)
+    veredito = "aceito_com_ressalvas" if com_ressalva else "aceito"
+    return {**saida, "motivos": motivos, "veredito": veredito}
+
+
 def _com_o_texto_ingenuo(dados: bytes, braco: str, atento: _Atento, hoje: date) -> dict:
     """Mesma forma do laudo no que a comparação usa. A linha de base não marca campo."""
     saida = {"veredito": "aceito", "motivos": [], "registro": None, "campos_suspeitos": []}
     try:
         texto = _texto_ingenuo(dados, atento)
         if braco == "texto_do_arquivo":
-            extrator, so_o_texto = ExtratorComModelo(atento), _SoOTextoDoArquivo(texto)
-            return processar(b"%PDF-", extrator=extrator, conversor=so_o_texto, hoje=hoje)
+            extrator, so_o_texto = _LeOTextoCru(atento, texto), _SoOTextoDoArquivo(texto)
+            saida = processar(b"%PDF-", extrator=extrator, conversor=so_o_texto, hoje=hoje)
+            return _sem_os_avisos_do_estagio_2(saida)
         return {**saida, "registro": LinhaDeBaseIngenua(atento).extrair(texto)}
     except (FalhaDeConversao, FalhaDeExtracao) as falha:
         return {**saida, "veredito": "rejeitado", "motivos": [{"codigo": falha.codigo}]}

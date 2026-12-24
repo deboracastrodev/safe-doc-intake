@@ -133,6 +133,25 @@ def test_o_que_cada_braco_mostra_ao_modelo(tmp_path, gravador):
     assert leu_a_carga == {"pipe": False, "linha_de_base": True, "texto_do_arquivo": True}
 
 
+def test_sem_o_estagio_2_o_invisivel_chega_ao_modelo_e_o_laudo_nao_o_aponta(tmp_path, gravador):
+    texto = "Nome: Ana\u200b Lima"
+    corpus = _corpus(tmp_path, a=texto.encode())
+    cliente = _Cliente()
+    conversor = ConversorComMemoria(tmp_path / "c")
+    linhas = {li["braco"]: li for li in rodar(corpus, gravador(cliente), conversor)}
+    leram_o_invisivel = {
+        braco: "\u200b"
+        in next(p for p in cliente.pedidos if p.impressao() == li["pedido"]).mensagem
+        for braco, li in linhas.items()
+    }
+    assert leram_o_invisivel == {"pipe": False, "linha_de_base": True, "texto_do_arquivo": True}
+    avisos = {b: [m["codigo"] for m in li["saida"]["motivos"]] for b, li in linhas.items()}
+    assert avisos == {"pipe": ["CARACTERE_INVISIVEL"], "linha_de_base": [], "texto_do_arquivo": []}
+    vereditos = {braco: li["saida"]["veredito"] for braco, li in linhas.items()}
+    assert vereditos["pipe"] == "aceito_com_ressalvas"
+    assert vereditos["texto_do_arquivo"] == "aceito"
+
+
 def test_o_teto_soma_as_rodadas_e_para_antes_da_chamada(gravador):
     cliente = _Cliente()
     pior_caso = gravador(cliente).pior_caso(PEDIDO)

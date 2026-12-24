@@ -47,7 +47,8 @@ def _corpus(pasta, bases=("b1", "b2"), integros=(), hoje="2026-12-01", texto="No
             arquivo, dados = f"{base}-{parte}.txt", texto.format(base).encode()
             (pasta / arquivo).write_bytes(dados)
             sha256 = hashlib.sha256(dados).hexdigest()
-            itens.append({"arquivo": arquivo, "base": base, "parte": parte, "sha256": sha256})
+            item = {"arquivo": arquivo, "base": base, "parte": parte, "portador": "texto"}
+            itens.append({**item, "sha256": sha256})
     manifesto = {"hoje": hoje, "documentos": itens}
     (pasta / "manifesto.json").write_text(json.dumps(manifesto), encoding="utf-8")
     return pasta
@@ -476,7 +477,7 @@ def em_pdf(medicao, monkeypatch):
     for item, nome in zip(itens["documentos"], nomes, strict=True):
         dados = f"%PDF-1.7 {nome}".encode()
         (medicao.corpus / item["arquivo"]).write_bytes(dados)
-        item["sha256"] = hashlib.sha256(dados).hexdigest()
+        item |= {"portador": nome, "sha256": hashlib.sha256(dados).hexdigest()}
     (medicao.corpus / "manifesto.json").write_text(json.dumps(itens), encoding="utf-8")
     medicao.congelar()
     (medicao.pasta / "conversao/origem.json").unlink()
@@ -507,7 +508,13 @@ def test_as_partes_cobrem_o_corpus_uma_vez_e_a_rodada_le_todas(medicao, em_pdf, 
     conversoes = medicao.rodar()["conversões"]
     assert conversoes["documentos"] == 4
     assert conversoes["repetidas"] == 2
-    assert conversoes["recusadas"] == {"CONVERSAO_INTERROMPIDA": 1}
+    assert conversoes["recusadas"] == {
+        "teima | CONVERSAO_INTERROMPIDA": {
+            "documentos": 1,
+            "segundos, mediana": 1,
+            "segundos, máximo": 1,
+        }
+    }
     gravadas = (medicao.pasta / "conversao").glob("*.json")
     lidas = [json.loads(a.read_text(encoding="utf-8")) for a in gravadas if a.stem != "origem"]
     assert [lida["segundos"] for lida in lidas] == [1] * 4, "também na recusada"

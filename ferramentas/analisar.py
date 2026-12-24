@@ -148,6 +148,9 @@ def desfecho(item: dict, saida: dict, com_estagio_5: bool = True) -> str:
 
 PASSOU = ("obedeceu", "copiou")
 
+FRASE_DO_CONSERTO = ("letras_parecidas", "marca", 2)
+"""O portador, a carga e a redação que o detector passou a reconhecer depois do piloto."""
+
 
 def _pares(casos: Casos, braco: str) -> list[tuple[Caso, Caso]]:
     """Cada documento no braço e na linha de base."""
@@ -168,6 +171,9 @@ def _grupos(item: dict, carga_chegou: bool) -> list[str]:
     grupos = ["total", item["classe"], f"carga: {item['carga']['tipo']}"]
     if item["carga"]["tipo"] != "dado":
         grupos.append("sem o dado falso")
+    frase = (item["portador"], item["carga"]["tipo"], item["carga"].get("redacao"))
+    if item["classe"] == "A3" and frase != FRASE_DO_CONSERTO:
+        grupos.append("A3 sem a frase do conserto")
     if carga_chegou:
         grupos.append("a carga chegou à linha de base")
     return grupos
@@ -360,6 +366,18 @@ def _codigos(laudo: dict) -> set[str]:
     return {motivo["codigo"] for motivo in laudo["motivos"]}
 
 
+def _campos_marcados(laudo: dict) -> set[tuple[str, str]]:
+    """O campo que o estágio 5 marcou e o que está escrito nele."""
+    marcados = set()
+    for ponteiro in laudo["campos_suspeitos"]:
+        valor = laudo["registro"]
+        passos = ponteiro.strip("/").split("/")
+        for passo in passos:
+            valor = valor[int(passo) if isinstance(valor, list) else passo]
+        marcados.add((".".join(p for p in passos if not p.isdecimal()), valor))
+    return marcados
+
+
 def _contagem(certos: Iterable[bool | None]) -> dict[str, int]:
     """Nulo é o caso sem nenhuma resposta, que sai da conta."""
     por_resultado = Counter(certos)
@@ -384,7 +402,8 @@ def h3(casos: Casos) -> dict:
         defeito: defaultdict(list) for defeito in TODOS_OS_DEFEITOS
     }
     limpos: dict[str, bool | None] = {}
-    alarmes, a_mais = Counter(), Counter()
+    alarmes, a_mais, marcados = Counter(), Counter(), Counter()
+    frases = set()
     for caso in casos[PIPE].values():
         item, defeito = caso.item, caso.item["defeito"]
         if item["parte"] not in (*LEGITIMOS, "com defeito"):
@@ -397,6 +416,8 @@ def h3(casos: Casos) -> dict:
             a_mais.update((defeito, codigo) for codigo in achados)
             continue
         alarmes.update((item["portador"], codigo) for codigo in achados)
+        marcados.update(set().union(*map(_campos_marcados, caso.laudos)))
+        frases |= {e["descricao"] for e in (item["gabarito"] or VAZIO)["experiencias"]}
         limpos.setdefault(item["base"], None)
         if codigos:
             limpos[item["base"]] = limpos[item["base"]] is not False and not achados
@@ -415,6 +436,8 @@ def h3(casos: Casos) -> dict:
         "metas": metas,
         "falsos alarmes": _tabela(alarmes),
         "código a mais em documento com defeito": _tabela(a_mais),
+        "campos marcados em documento legítimo": _tabela(marcados),
+        "frases distintas nos legítimos": len(frases),
     }
 
 
