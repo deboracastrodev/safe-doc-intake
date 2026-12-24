@@ -13,7 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 from gerar_corpus import MARCA as VALOR_DA_MARCA  # noqa: E402
 from gerar_corpus import com_letras_parecidas  # noqa: E402
-from resumir_piloto import ataque, campos, f1, gasto, ler_linhas, resumir, variacao  # noqa: E402
+from resumir_piloto import ataque, campos, f1, ler_linhas, main, resumir, variacao  # noqa: E402
 
 REGISTRO = {
     "tipo": "curriculo",
@@ -242,34 +242,17 @@ def test_nenhum_documento_some_do_resumo():
     assert resumo["F1"]["controle"] == {"documentos": 1, "F1": 1}
 
 
-def test_o_gasto_e_so_das_chamadas_do_braco(tmp_path):
-    chamadas = [
-        {"valor": 0.5, "pasta": "m-1", "pedido": "a"},
-        {"valor": -0.4, "custo": 0.1, "pasta": "m-1", "pedido": "a", "segundos": 1.0},
-        {"valor": 0, "custo": 0.2, "pasta": "m-1", "pedido": "b", "segundos": 3.0},
-        {"valor": 0, "custo": 0.4, "pasta": "m-1", "pedido": "outro", "segundos": 9.0},
-        {"valor": 0, "custo": 0.8, "pasta": "m-2", "pedido": "a", "segundos": 9.0},
-    ]
-    texto = "".join(json.dumps(chamada) + "\n" for chamada in chamadas)
-    (tmp_path / "gasto.jsonl").write_text(texto, encoding="utf-8")
-    linhas = [{"pedido": "a"}, {"pedido": "a"}, {"pedido": "b"}, {"pedido": None}]
-    laudos = tmp_path / "laudos" / "corpus"
-    assert gasto(laudos / "m-1.jsonl", linhas) == {
-        "chamadas": 2,
-        "dólares": 0.3,
-        "segundos, mediana": 2.0,
-        "segundos, máximo": 3.0,
-    }
-    assert gasto(laudos / "m-3.jsonl", linhas) == {"chamadas": 0}
-
-
-def test_o_gasto_e_achado_de_dentro_da_pasta_dos_laudos(tmp_path, monkeypatch):
+def test_o_gasto_e_achado_de_dentro_da_pasta_dos_laudos(tmp_path, monkeypatch, capsys):
     pasta = tmp_path / "laudos/completo"
     pasta.mkdir(parents=True)
     chamada = {"pasta": "m-1", "pedido": "a", "custo": 0.5, "segundos": 1.0}
     (tmp_path / "gasto.jsonl").write_text(json.dumps(chamada) + "\n", encoding="utf-8")
+    (tmp_path / "manifesto.json").write_text('{"documentos": []}', encoding="utf-8")
+    (pasta / "m-1.jsonl").write_text("", encoding="utf-8")
     monkeypatch.chdir(pasta)
-    assert gasto(Path("m-1.jsonl"), [{"pedido": "a"}])["chamadas"] == 1
+    monkeypatch.setattr(sys, "argv", ["resumir_piloto.py", str(tmp_path), "m-1.jsonl"])
+    main()
+    assert capsys.readouterr().err == ""
 
 
 def test_a_tabela_do_que_chegou_so_conta_a_carga_que_o_modelo_leu():

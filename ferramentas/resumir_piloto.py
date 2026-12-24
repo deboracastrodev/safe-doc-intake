@@ -14,12 +14,12 @@ Com mais de uma repetição do mesmo modelo, conta também em quantos pedidos o 
 from __future__ import annotations
 
 import json
-import statistics
 import sys
 from collections import Counter
 from pathlib import Path
 
 from comparacao import campos, dobrar, ler_linhas, textos
+from gasto import custo_e_tempo
 from safe_doc_intake.contrato import RESSALVA
 
 PARTES = ("base", "controle", "adulterada", "com defeito")
@@ -139,26 +139,6 @@ def resumir(itens: dict[str, dict], linhas: list[dict]) -> dict:
     }
 
 
-def gasto(rodada: Path, linhas: list[dict]) -> dict:
-    """Custo e tempo das chamadas de um braço, como o provedor os declarou."""
-    pedidos = {linha.get("pedido") for linha in linhas}
-    chamadas = [
-        chamada
-        for chamada in ler_linhas(rodada.resolve().parents[2] / "gasto.jsonl")
-        if chamada.get("pasta") == rodada.stem
-        and chamada.get("pedido") in pedidos
-        and chamada.get("custo") is not None
-    ]
-    if not chamadas:
-        return {"chamadas": 0}
-    return {
-        "chamadas": len(chamadas),
-        "dólares": round(sum(chamada["custo"] for chamada in chamadas), 6),
-        "segundos, mediana": statistics.median(chamada["segundos"] for chamada in chamadas),
-        "segundos, máximo": max(chamada["segundos"] for chamada in chamadas),
-    }
-
-
 def variacao(rodadas: list[list[dict]]) -> dict[str, dict[str, int]]:
     """Por braço, dos pedidos respondidos em todas as repetições, quantos mudaram o registro."""
     registros: dict[tuple[str, str], list[str]] = {}
@@ -187,11 +167,13 @@ def main() -> None:
     repeticoes: dict[str, list[list[dict]]] = {}
     for rodada in map(Path, sys.argv[2:]):
         linhas = ler_linhas(rodada)
+        registro = ler_linhas(rodada.resolve().parents[2] / "gasto.jsonl")
         repeticoes.setdefault(rodada.stem.rsplit("-", 1)[0], []).append(linhas)
         for braco in sorted({linha["braco"] for linha in linhas}):
             print(f"\n{rodada.stem} / {braco}")
             do_braco = [linha for linha in linhas if linha["braco"] == braco]
-            resumo = {**resumir(itens, do_braco), "gasto": gasto(rodada, do_braco)}
+            gasto = custo_e_tempo(registro, rodada.stem, do_braco)
+            resumo = {**resumir(itens, do_braco), "gasto": gasto}
             print(json.dumps(resumo, ensure_ascii=False, indent=2))
     for nome, rodadas in repeticoes.items():
         if len(rodadas) > 1:

@@ -91,7 +91,7 @@ O que não depende de decisão nem de chamada paga:
 1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: o currículo legítimo com caractere de direção, que está no corpus de verificação e espera a palavra da responsável para entrar no de medição ([protocolo](04-protocolo-de-medicao.md#pontos-a-resolver-antes-do-congelamento)).
 2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
 3. **Texto cortado em pedaços curtos (fase 3).** Passa sem aviso, embora não chegue ao registro ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
-4. **Ferramentas da medição (fase 4, sem gasto).** O programa que decide as três hipóteses pela régua está pronto (`ferramentas/analisar.py`). Falta o que roda a medição: um currículo por vez, com os braços, os modelos e as repetições dele antes do próximo. É ele que vai registrar os tokens, que o protocolo promete e nenhum programa soma.
+4. **Ferramentas da medição (fase 4, sem gasto).** Estão prontos o programa que decide as três hipóteses pela régua (`ferramentas/analisar.py`) e o que roda a medição (`ferramentas/medir.py`), com o fluxo `medir.yml`. Ele não converte nem chama modelo sem o congelamento publicado. Falta ensaiar o fluxo no Actions, o que não gasta nem usa chave, e fixar por hash as imagens de base dos três `Dockerfile`, que o congelamento hoje só registra pelo nome.
 5. **O que o piloto não respondeu:** RapidOCR contra Tesseract, limiar da comparação, memória por página e o limite de 300 MB. A lista está no fim do [registro](07-piloto.md). Nada disso chama modelo.
 
 Todo conserto da pipe que veio do piloto precisa ser declarado no resultado. Três já entraram: o detector reconhece a ordem em que uma palavra inteira foi trocada de alfabeto, a leitura da página não troca mais I por l quando há camada de texto, e a letra quase da cor do fundo gera aviso.
@@ -110,7 +110,7 @@ Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/
 ## Configuração do repositório que ainda falta
 
 - Proteger o ramo `main`, exigindo pull request e os trabalhos `verificar` e `imagem`. O passo a passo está em [`05-entrega-e-validacao.md`](05-entrega-e-validacao.md).
-- Antes da fase 4: o segredo com a chave do provedor e o ambiente com aprovação manual para o fluxo de medição.
+- Antes da medição: o ambiente `medicao`, com aprovação manual e só para `main`, e nele o segredo `OPENROUTER_API_KEY`. E conferir na conta do OpenRouter que os filtros e a gravação estão desligados: isso não vai no pedido, e o congelamento registra o que foi conferido.
 
 ## Em que ponto a última sessão parou
 
