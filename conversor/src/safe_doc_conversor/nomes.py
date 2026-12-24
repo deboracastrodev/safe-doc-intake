@@ -1,0 +1,143 @@
+"""Os nomes do XML de um DOCX. Cada um só vale no espaço de nomes em que o formato o define.
+
+``x:fldChar`` não é um campo: o Word e o LibreOffice o ignoram. Lido como campo, ele punha na
+página a instrução que os dois escondem.
+"""
+
+from __future__ import annotations
+
+from lxml import etree
+
+from . import Rejeitado
+
+_TEXTO = (
+    "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+    "http://purl.oclc.org/ooxml/wordprocessingml/main",
+)
+"""O espaço comum e o do formato estrito, que tem os mesmos nomes."""
+
+_TEXTO_DE_2010 = "http://schemas.microsoft.com/office/word/2010/wordml"
+_REVISAO_DE_2010 = {"conflictIns", "conflictDel"}
+_LIGACAO = (
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships",
+)
+_EQUACAO = (
+    "http://schemas.openxmlformats.org/officeDocument/2006/math",
+    "http://purl.oclc.org/ooxml/officeDocument/math",
+)
+_ALTERNATIVA = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+_DESENHO = (
+    _ALTERNATIVA,
+    "http://schemas.openxmlformats.org/drawingml/2006/main",
+    "http://purl.oclc.org/ooxml/drawingml/main",
+    "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
+    "http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing",
+    "http://schemas.openxmlformats.org/drawingml/2006/picture",
+    "http://purl.oclc.org/ooxml/drawingml/picture",
+    "http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas",
+    "http://purl.oclc.org/ooxml/drawingml/lockedCanvas",
+    "http://schemas.microsoft.com/office/drawing/2010/main",
+    "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+    "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
+    "http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas",
+    "urn:schemas-microsoft-com:vml",
+    "urn:schemas-microsoft-com:office:office",
+)
+"""Os espaços em que um elemento do desenho pode estar dentro de outro."""
+
+_CAIXAS = {
+    f"{{{_ALTERNATIVA}}}Choice",
+    f"{{{_ALTERNATIVA}}}Fallback",
+    "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}txbx",
+    "{urn:schemas-microsoft-com:vml}textbox",
+}
+"""Fora do texto e da equação, só aqui dentro o formato aceita um elemento do texto."""
+
+_SO_LETRAS = {"t", "delText", "instrText", "delInstrText"}
+
+
+def _espaco(nome: str) -> str:
+    return nome[1:].partition("}")[0] if nome.startswith("{") else ""
+
+
+def nome_local(no: etree._Element) -> str:
+    """Em qualquer espaço, para o que se chama igual em vários."""
+    return etree.QName(no).localname if isinstance(no.tag, str) else ""  # entidade não tem
+
+
+def _nome_em(no: etree._Element, espacos: tuple[str, ...]) -> str:
+    nome = nome_local(no)
+    return nome if nome and _espaco(no.tag) in espacos else ""
+
+
+def do_texto(no: etree._Element) -> str:
+    """O nome de um elemento do WordprocessingML, ou nada."""
+    nome = _nome_em(no, (*_TEXTO, _TEXTO_DE_2010))
+    return nome if nome in _REVISAO_DE_2010 or _espaco(no.tag) in _TEXTO else ""
+
+
+def da_equacao(no: etree._Element) -> str:
+    return _nome_em(no, _EQUACAO)
+
+
+def _atributo_em(no: etree._Element, nome: str, espacos: tuple[str, ...]) -> str:
+    return next((v for e in espacos if (v := no.get(f"{{{e}}}{nome}")) is not None), "")
+
+
+def atributo(no: etree._Element, nome: str) -> str:
+    """O atributo do WordprocessingML."""
+    return _atributo_em(no, nome, _TEXTO)
+
+
+def ligacao(no: etree._Element) -> str:
+    """O nome da relação que o elemento usa."""
+    return _atributo_em(no, "id", _LIGACAO)
+
+
+def escrito(no: etree._Element) -> str:
+    """O texto do próprio elemento, sem o dos que estão nele. No SmartArt, um ``t`` tem outro."""
+    return (no.text or "") + "".join(f.tail or "" for f in no)
+
+
+def _e_texto(no: etree._Element) -> bool:
+    return bool(do_texto(no) or da_equacao(no))
+
+
+def _cabe(no: etree._Element, pai: etree._Element) -> bool:
+    if _e_texto(pai):
+        return True
+    if _e_texto(no):
+        return pai.tag in _CAIXAS
+    return _espaco(no.tag) not in _DESENHO or _espaco(pai.tag) in _DESENHO
+
+
+def tirar_estranhos(raiz: etree._Element) -> list[etree._Element]:
+    """Tira de uma parte do texto o elemento que embrulha outro onde o formato não o prevê.
+
+    O Word ignora o elemento que não conhece, com tudo o que há nele. O LibreOffice ignora só o
+    elemento, e mostra o que há dentro. Devolve os que saíram.
+    """
+    espacos: set[str] = set()
+    embrulhos: dict[etree._Element, None] = {}
+    com_letras: dict[etree._Element, None] = {}
+    for no in raiz.iter("*"):
+        espacos.update(map(_espaco, (no.tag, *no.keys())))
+        pai = no.getparent()
+        if pai is None:
+            continue
+        if (do_texto(pai) or da_equacao(pai)) in _SO_LETRAS:
+            com_letras[pai] = None
+        elif not _cabe(no, pai):
+            embrulhos[pai] = None
+    # Com os dois espaços na mesma parte, haveria dois atributos de mesmo nome para escolher
+    if any(espacos.issuperset(par) for par in (_TEXTO, _LIGACAO)):
+        raise Rejeitado("ARQUIVO_ILEGIVEL")
+    for no in embrulhos:
+        no.getparent().remove(no)
+    fora = list(embrulhos)
+    for no in com_letras:
+        fora += no.iterchildren("*")
+        no.text = escrito(no)
+        del no[:]
+    return fora

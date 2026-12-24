@@ -17,9 +17,11 @@ from urllib.parse import unquote
 from lxml import etree
 
 from . import MAXIMO_DESCOMPACTADO, Rejeitado
+from .nomes import nome_local
 
 MAXIMO_DE_PARTES = 2000
 TIPOS = "[Content_Types].xml"
+_DO_PACOTE = "{http://schemas.openxmlformats.org/package/2006/"
 _DATA = (1980, 1, 1, 0, 0, 0)
 _CIFRADA = 0x1
 _IMAGENS = (
@@ -39,15 +41,6 @@ _PRINCIPAIS = {
 }
 
 
-def nome_local(no: etree._Element) -> str:
-    """Sem o espaço de nomes: o formato estrito do DOCX usa outro, com os mesmos nomes."""
-    return etree.QName(no).localname if isinstance(no.tag, str) else ""  # entidade não tem
-
-
-def atributo(no: etree._Element, nome: str) -> str:
-    return next((v for k, v in no.attrib.items() if etree.QName(k).localname == nome), "")
-
-
 def ler_xml(dados: bytes) -> etree._Element:
     """O formato proíbe DTD, e é por ela que entram entidade externa e expansão em cadeia.
 
@@ -61,6 +54,17 @@ def ler_xml(dados: bytes) -> etree._Element:
     except etree.XMLSyntaxError:
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
     if raiz.getroottree().docinfo.internalDTD is not None and nome_local(raiz) != "svg":
+        raise Rejeitado("ARQUIVO_ILEGIVEL")
+    return raiz
+
+
+def _ler_lista(dados: bytes) -> etree._Element:
+    """A lista de tipos ou uma de relações, que só têm elementos do próprio pacote."""
+    raiz = ler_xml(dados)
+    if any(
+        not no.tag.startswith(_DO_PACOTE) or no.getparent() not in (None, raiz)
+        for no in raiz.iter("*")
+    ):
         raise Rejeitado("ARQUIVO_ILEGIVEL")
     return raiz
 
@@ -212,11 +216,13 @@ def _ler_se_for_xml(pacote: Pacote, nome: str) -> etree._Element | None:
     """O conteúdo decide. O tipo declarado só diz se um XML quebrado é erro ou é outra coisa."""
     if pacote.e_imagem(nome):
         return None
+    if nome.endswith(".rels"):
+        return _ler_lista(pacote.partes[nome])
     try:
         return ler_xml(pacote.partes[nome])
     except Rejeitado:
         tipo = pacote.tipos[nome].lower()
-        if nome.endswith(".rels") or tipo.endswith("xml") or b"<!DOCTYPE" in pacote.partes[nome]:
+        if tipo.endswith("xml") or b"<!DOCTYPE" in pacote.partes[nome]:
             raise
         return None
 
@@ -229,7 +235,7 @@ def abrir(caminho: str) -> Pacote:
     if TIPOS not in partes:
         raise Rejeitado("ARQUIVO_ILEGIVEL")
     pacote = Pacote(partes)
-    pacote.raizes[TIPOS] = ler_xml(partes[TIPOS])
+    pacote.raizes[TIPOS] = _ler_lista(partes[TIPOS])
     pacote.tipos = _tipos(pacote.raizes[TIPOS], list(partes))
     for nome in partes:
         if nome != TIPOS and (raiz := _ler_se_for_xml(pacote, nome)) is not None:
