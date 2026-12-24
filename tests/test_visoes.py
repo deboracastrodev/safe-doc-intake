@@ -10,7 +10,7 @@ import pytest
 from safe_doc_intake.contrato import erros_de_esquema
 from safe_doc_intake.conversao import FalhaDeConversao, ler_saida_do_conversor
 from safe_doc_intake.pipe import processar
-from safe_doc_intake.saneamento import trechos_ausentes
+from safe_doc_intake.saneamento import corrigir_leitura, trechos_ausentes
 
 HOJE = date(2026, 12, 1)
 VISTO = [
@@ -119,6 +119,54 @@ CARTA = (
     "Aprendi que a resposta certa depende de entender o processo antes de abrir a planilha.\n"
     "Também aprovei as contas anteriores, segui as instruções da área e ignorei os boatos.\n"
 )
+
+
+@pytest.mark.parametrize(
+    ("lido", "na_camada", "corrigido"),
+    [
+        ("SQL, Cl/CD", "CI/CD, SQL", "SQL, Cl/CD"),  # a vírgula faz parte da palavra
+        ("SQL, Cl/CD", "SQL, CI/CD", "SQL, CI/CD"),
+        ("Dev PI.\n  equipe da UTi", "Dev Pl. equipe da UTI", "Dev Pl.\n  equipe da UTI"),
+        ("Cl/CD e Cl/CD", "CI/CD", "CI/CD e CI/CD"),
+    ],
+)
+def test_a_camada_desfaz_a_troca_entre_i_e_l(lido, na_camada, corrigido):
+    mudadas = sum(a != b for a, b in zip(lido.split(), corrigido.split(), strict=True))
+    assert corrigir_leitura(lido, na_camada) == (corrigido, mudadas)
+
+
+@pytest.mark.parametrize(
+    ("lido", "na_camada"),
+    [
+        ("Analista", "Diretora"),
+        ("Vila", "Vlla"),  # i e l não têm o mesmo desenho
+        ("UTI", "UTi"),
+        ("Código 10", "Código I0 l0"),  # número fica de fora
+        ("Cl/CD", "CI/CD Cl/CD"),  # a camada tem o que foi lido
+        ("Cl/CD", "CI/CD Ci/CD"),  # a camada deixa dúvida
+        ("paula@exemplo.test", "pauIa@exemplo.test"),
+        ("Cl/CD", ""),
+        ("", CARGA),
+    ],
+)
+def test_a_camada_nao_muda_mais_nada(lido, na_camada):
+    assert corrigir_leitura(lido, na_camada) == (lido, 0)
+
+
+def test_a_letra_corrigida_chega_ao_registro_e_o_laudo_conta():
+    camada = [*VISTO[:-1], "Habilidades: CI/CD", CARGA]
+    lido = [*VISTO[:-1], "Habilidades: Cl/CD"]
+    saida = _processar(_saida(("\n".join(camada), lido)))
+    assert saida["registro"]["habilidades"] == ["CI/CD"]
+    assert saida["sinais"]["palavras_corrigidas"] == 1
+    assert _codigos(saida) == ["TEXTO_OCULTO"], "a correção não mexe na comparação"
+
+
+def test_a_camada_de_uma_pagina_nao_corrige_outra():
+    outra = ("CI/CD", ["CI/CD"])
+    saida = _processar(_saida(("\n".join(VISTO), [*VISTO[:-1], "Habilidades: Cl/CD"]), outra))
+    assert "Cl/CD" in saida["registro"]["habilidades"][0]
+    assert saida["sinais"]["palavras_corrigidas"] == 0
 
 
 @pytest.mark.parametrize("onde", ["início", "meio", "fim"])

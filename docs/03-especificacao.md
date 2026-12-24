@@ -84,7 +84,8 @@ A pipe confere essa saída contra um esquema fechado antes de usar, porque quem 
 - **Diz quando não comparou.** Página sem camada de texto não tem segunda visão. O laudo registra que a comparação não foi feita, como informação.
 - **Normaliza o texto:** forma Unicode canônica; caracteres invisíveis, de controle de direção e do bloco de etiquetas saem do texto e viram contagem no laudo.
 - **Aponta a palavra que mistura alfabetos:** letra latina com cirílica, ou com grega de mesmo desenho, na mesma palavra. O texto não é corrigido. Palavra inteira em outro alfabeto é idioma e não gera sinal; por isso, uma palavra com todas as letras trocadas escapa desta contagem. O detector do estágio 5 a lê.
-- **Define a fonte da extração.** O estágio 3 recebe o texto visível, que é o reconhecido na página, inclusive o que está dentro de imagem. O que só a máquina via não chega ao modelo. Em página com camada de texto, o que só existe em imagem soma um sinal próprio (decisão [0005](decisoes/0005-texto-so-em-imagem.md)).
+- **Define a fonte da extração.** O estágio 3 recebe o texto visível, que é o reconhecido na página, inclusive o que está dentro de imagem. O que só a máquina via não chega ao modelo, com a exceção do próximo item. Em página com camada de texto, o que só existe em imagem soma um sinal próprio (decisão [0005](decisoes/0005-texto-so-em-imagem.md)).
+- **Desfaz a troca entre I e l,** que em muitas fontes têm o mesmo desenho e que o reconhecedor confunde: "CI/CD" vira "Cl/CD". A palavra lida na página cede o lugar à da camada de texto da mesma página quando as duas só diferem por I lido como l, l lido como I ou I lido como i, e quando a camada tem uma única palavra assim. E-mail não é corrigido. O laudo conta as palavras corrigidas. Quem controla o arquivo ganha com isso só a escolha entre essas letras, numa palavra que a página já mostra (decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 
 ### 3. Extração em quarentena
 
@@ -120,7 +121,7 @@ A saída é um único objeto JSON, descrito em [`src/safe_doc_intake/esquema/sai
 - `documento`: hash, tipo, tamanho, páginas;
 - `veredito`: `aceito`, `aceito_com_ressalvas` ou `rejeitado`;
 - `motivos`: lista de ocorrências, cada uma com código, estágio, gravidade e detalhe curto;
-- `sinais`: contagens do que a pipe encontrou (texto oculto, texto só em imagem, página sem comparação, caractere invisível, palavra com alfabetos misturados, revisão pendente, item ativo descartado, item não lido, valor não ancorado, campo suspeito);
+- `sinais`: contagens do que a pipe encontrou (texto oculto, texto só em imagem, página sem comparação, caractere invisível, palavra com alfabetos misturados, revisão pendente, item ativo descartado, item não lido, palavra com letra corrigida pela camada, valor não ancorado, campo suspeito);
 - `campos_suspeitos`: ponteiros JSON dos campos do registro que o estágio 5 marcou;
 - `registro`: os campos extraídos, ou nulo quando o documento foi rejeitado;
 - `versoes`: versão do esquema, da pipe e do conversor.

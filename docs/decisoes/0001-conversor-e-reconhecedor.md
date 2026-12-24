@@ -50,7 +50,7 @@ São páginas fáceis e poucas. A sondagem elimina o `por`; ela não prova que o
 2. **Páginas:** renderizadas pelo pypdfium2, todas, em resolução fixa e registrada. Acima do limite de páginas o documento é rejeitado. A pipe nunca troca de caminho por tamanho.
 3. **Inventário:** varredura dos objetos com pikepdf, com os limites de descompressão ligados, porque vêm desligados. A conferência de linearização não é chamada: tem falha de consumo de memória na versão embutida (CVE-2026-147285).
 4. **Reconhecimento:** RapidOCR com o modelo que vem no pacote, atrás de uma interface trocável. Roda no contêiner do conversor, sem rede. Outro modelo só entra se o arquivo estiver na imagem, porque o RapidOCR baixa o que falta no primeiro documento. O segundo candidato é o Tesseract `por+eng`.
-5. **O extrator recebe o texto reconhecido na página**, e não a camada de texto. É o que a especificação já dizia.
+5. **O extrator recebe o texto reconhecido na página**, e não a camada de texto. É o que a especificação já dizia. A única exceção, a escolha entre I e l numa palavra que a página mostra, está na [0007](0007-dependencias-e-construcao-do-conversor.md).
 
 **DOCX:** o texto declarado e o inventário saem do XML, e o LibreOffice só desenha a página, numa terceira imagem. Com revisão pendente, vale a versão final, com aviso no laudo. Os dois pontos foram decididos por quem responde pelo projeto na issue [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14); a construção está na [0008](0008-docx.md).
 

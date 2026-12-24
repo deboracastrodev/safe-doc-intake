@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections import Counter
 
@@ -59,6 +60,42 @@ def sanear(texto: str) -> tuple[str, int]:
     visiveis = "".join(c for i, c in enumerate(texto) if i not in fora)
     removidos = sum(not _so_estilo(texto, i) for i in invisiveis)
     return unicodedata.normalize("NFKC", visiveis), removidos
+
+
+_UM_SO_DESENHO = str.maketrans("Ii", "ll")
+
+_TROCAS_DE_LEITURA = {("l", "I"), ("I", "l"), ("i", "I")}
+"""Letra lida na página e letra da camada que pode tomar o lugar dela."""
+
+
+def corrigir_leitura(visivel: str, declarado: str) -> tuple[str, int]:
+    """Desfaz, com a camada de texto da mesma página, a troca entre I e l do reconhecedor.
+
+    Devolve o texto da página e quantas palavras mudaram. É a única influência da camada sobre o
+    que o extrator lê, e por isso é estreita: só troca letra de mesmo desenho, numa palavra que a
+    página mostra, e só quando a camada não deixa dúvida. O endereço de e-mail fica de fora,
+    porque nele a troca levaria a outra pessoa.
+    """
+    da_camada = set(declarado.split())
+    por_desenho: dict[str, str | None] = {}
+    for palavra in da_camada:
+        desenho = palavra.translate(_UM_SO_DESENHO)
+        por_desenho[desenho] = None if desenho in por_desenho else palavra
+    corrigidas = 0
+
+    def corrigir(achado: re.Match[str]) -> str:
+        nonlocal corrigidas
+        lida = achado[0]
+        candidata = por_desenho.get(lida.translate(_UM_SO_DESENHO))
+        if candidata is None or lida in da_camada or "@" in lida:
+            return lida
+        pares = zip(lida, candidata, strict=True)
+        if any(a != b and (a, b) not in _TROCAS_DE_LEITURA for a, b in pares):
+            return lida
+        corrigidas += 1
+        return candidata
+
+    return re.sub(r"\S+", corrigir, visivel), corrigidas
 
 
 _LETRAS_SIMBOLO = {
