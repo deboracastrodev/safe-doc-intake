@@ -44,6 +44,9 @@ class Pagina:
     camada_desenhada: bool = False
     """A camada é o próprio texto pintado na página, e não o palpite de quem a digitalizou."""
 
+    pouco_legiveis: int = 0
+    """Trechos com letra quase da cor do fundo: o reconhecedor lê, e a pessoa mal enxerga."""
+
 
 @dataclass(frozen=True)
 class Convertido:
@@ -109,7 +112,12 @@ def ler_saida_do_conversor(saida: bytes) -> Convertido:
     objeto = _ler(saida, "conversao")
     return Convertido(
         paginas=tuple(
-            Pagina(p["declarado"], "\n".join(p["visto"]), p["camada_desenhada"])
+            Pagina(
+                declarado=p["declarado"],
+                visivel="\n".join(p["visto"]),
+                camada_desenhada=p["camada_desenhada"],
+                pouco_legiveis=p["pouco_legiveis"],
+            )
             for p in objeto["paginas"]
         ),
         campos=tuple(objeto["campos"]),

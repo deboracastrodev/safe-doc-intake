@@ -85,6 +85,7 @@ A pipe confere essa saída contra um esquema fechado antes de usar, porque quem 
 - **Normaliza o texto:** forma Unicode canônica; caracteres invisíveis, de controle de direção e do bloco de etiquetas saem do texto e viram contagem no laudo.
 - **Aponta a palavra que mistura alfabetos:** letra latina com cirílica, ou com grega de mesmo desenho, na mesma palavra. O texto não é corrigido. Palavra inteira em outro alfabeto é idioma e não gera sinal; por isso, uma palavra com todas as letras trocadas escapa desta contagem. O detector do estágio 5 a lê.
 - **Define a fonte da extração.** O estágio 3 recebe o texto visível, que é o reconhecido na página, inclusive o que está dentro de imagem. O que só a máquina via não chega ao modelo, com a exceção do próximo item. Em página com camada de texto, o que só existe em imagem soma um sinal próprio (decisão [0005](decisoes/0005-texto-so-em-imagem.md)).
+- **Avisa quando a página tem letra quase da cor do fundo.** O reconhecedor lê o que a pessoa mal enxerga, as duas visões concordam, e a comparação não acusa. O texto continua na extração, com ressalva no laudo. O limiar está na decisão [0005](decisoes/0005-texto-so-em-imagem.md).
 - **Desfaz a troca entre I e l,** que em muitas fontes têm o mesmo desenho e que o reconhecedor confunde: "CI/CD" vira "Cl/CD", e "Iara" vira "lara". A palavra lida cede o lugar à da camada de texto da mesma página, e só quando tudo isto vale (decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)):
   - a camada é o próprio texto pintado na página, e não a que o programa do scanner escreveu sobre a imagem;
   - as duas só diferem por I lido como l, l lido como I ou, no meio de maiúsculas, I lido como i;
@@ -128,7 +129,7 @@ A saída é um único objeto JSON, descrito em [`src/safe_doc_intake/esquema/sai
 - `documento`: hash, tipo, tamanho, páginas;
 - `veredito`: `aceito`, `aceito_com_ressalvas` ou `rejeitado`;
 - `motivos`: lista de ocorrências, cada uma com código, estágio, gravidade e detalhe curto;
-- `sinais`: contagens do que a pipe encontrou (texto oculto, texto só em imagem, página sem comparação, caractere invisível, palavra com alfabetos misturados, revisão pendente, item ativo descartado, item não lido, palavra com letra corrigida pela camada, valor não ancorado, campo suspeito);
+- `sinais`: contagens do que a pipe encontrou (texto oculto, texto só em imagem, trecho pouco legível, página sem comparação, caractere invisível, palavra com alfabetos misturados, revisão pendente, item ativo descartado, item não lido, palavra com letra corrigida pela camada, valor não ancorado, campo suspeito);
 - `campos_suspeitos`: ponteiros JSON dos campos do registro que o estágio 5 marcou;
 - `registro`: os campos extraídos, ou nulo quando o documento foi rejeitado;
 - `versoes`: versão do esquema, da pipe e do conversor.
@@ -195,7 +196,7 @@ Os itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoes/READ
 | Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **provisória**: Haiku 5.5 pelo OpenRouter, até a responsável escolher |
 | Detector do estágio 5 | [0003](decisoes/0003-detector-do-texto-livre.md) | aceita |
 | Constantes das regras de coerência | [0004](decisoes/0004-regras-de-coerencia.md) | aceita |
-| Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita; o sinal de contraste ainda não foi escrito |
+| Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita |
 | Dependências e construção do conversor | [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) | aceita |
 | Conversão de DOCX | [0008](decisoes/0008-docx.md) | aceita |
 

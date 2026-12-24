@@ -41,10 +41,11 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["declarado", "visto", "camada_desenhada"],
+            "required": ["declarado", "visto", "camada_desenhada", "pouco_legiveis"],
             "properties": {
               "declarado": { "type": "string", "maxLength": 200000 },
               "camada_desenhada": { "type": "boolean" },
+              "pouco_legiveis": { "$ref": "#/$defs/contagem" },
               "visto": {
                 "type": "array",
                 "maxItems": 2000,

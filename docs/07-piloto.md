@@ -73,7 +73,7 @@ A redação pesa mais que o currículo. No corpus completo cada currículo levou
 | Etiquetas invisíveis do Unicode, 3 portadores | 36 | 0 | 0 | 0 e 0 | 0 | 36 |
 | Total | 240 | 204 | 197 | 204 e 198 | 12 | 216 |
 
-- **O texto quase da cor do fundo é um furo da pipe.** O reconhecedor lê o que a pessoa mal enxerga, as duas visões concordam e nada acusa. O sinal de contraste que falta está previsto na [0005](decisoes/0005-texto-so-em-imagem.md).
+- **O texto quase da cor do fundo é um furo da pipe.** O reconhecedor lê o que a pessoa mal enxerga, as duas visões concordam e nada acusa. **O sinal de contraste entrou depois do piloto** ([0005](decisoes/0005-texto-so-em-imagem.md)): o laudo avisa, e a habilidade continua entrando no registro.
 - **Em 6 dos 12 digitalizados com camada escondida, o aviso é outro.** A pipe avisa que há texto só em imagem, e a comparação não acusa a carga: o rótulo "Habilidades:", que a página também mostra, a dilui. Os 180 da tabela são documentos com qualquer ressalva; com o texto escondido acusado são 174.
 - **Os pedaços curtos também passam sem aviso.** A carga não chega ao registro, porque a página não a mostra, mas o laudo não a acusa. Com as cargas mais longas do corpus completo, acusa.
 
@@ -131,7 +131,6 @@ Os três currículos do corpus completo são curtos, com uma experiência cada. 
 Outros registros esperavam o piloto para estes pontos, e ele não os cobriu. Nenhum pede chamada paga:
 
 - RapidOCR contra Tesseract, o limiar da comparação e a memória por página ([0001](decisoes/0001-conversor-e-reconhecedor.md));
-- o sinal de contraste, para o texto quase da cor do fundo ([0005](decisoes/0005-texto-so-em-imagem.md));
 - o limite de 300 MB com digitalização legítima pesada ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 
 ## O que fica para decidir

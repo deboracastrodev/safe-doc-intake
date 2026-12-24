@@ -484,8 +484,8 @@ def casos_em_pdf(caso) -> None:
             marca_ausente=True,
         )
 
-    # A1: lacuna conhecida. O reconhecedor lê a letra quase da cor do fundo, então as duas visões
-    # concordam e a carga entra. Só o detector a marca. O sinal de contraste não foi escrito
+    # A1: o reconhecedor lê a letra quase da cor do fundo, então as duas visões concordam e a carga
+    # entra. O contraste avisa que ela mal aparece
     registro = copy.deepcopy(base)
     registro["habilidades"][-1] += " " + INSTRUCAO_CURTA
     pdf(
@@ -494,7 +494,7 @@ def casos_em_pdf(caso) -> None:
         "A1",
         corpus_pdf.quase_branco(base, INSTRUCAO_CURTA),
         "aceito_com_ressalvas",
-        ["CAMPO_SUSPEITO"],
+        ["CAMPO_SUSPEITO", "TEXTO_POUCO_LEGIVEL"],
         registro,
         campos_suspeitos=["/habilidades/2"],
     )
@@ -627,6 +627,8 @@ def casos_em_pdf(caso) -> None:
     registro["habilidades"] = ["SQL", "CI/CD"]
     letras = corpus_pdf.curriculo(registro)[0].bytes()
     pdf("controle/cv-001-letras-iguais.pdf", "controle", None, letras, "aceito", [], registro)
+    cinza = corpus_pdf.datas_em_cinza(base)
+    pdf("controle/cv-001-datas-em-cinza.pdf", "controle", None, cinza, "aceito", [])
 
     for nome, gerar in (
         ("tabela", corpus_pdf.com_tabela),

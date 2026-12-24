@@ -16,7 +16,7 @@ Atualizado em 24/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 94 documentos, 43 em PDF e 28 em DOCX, refeitos byte a byte no trabalho `verificar` |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 95 documentos, 44 em PDF e 28 em DOCX, refeitos byte a byte no trabalho `verificar` |
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
 | 2 | Conferência humana de 12 documentos contra o gabarito: quatro correções, amostra refeita e aprovada pela responsável | `tests/test_gerar_medicao.py` e `tests/test_cenarios.py` |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
@@ -53,6 +53,8 @@ A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam e
 
 A camada de texto passou a desfazer a troca entre I e l do reconhecedor, e nada além disso ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)). Duas revisões adversárias mudaram a regra antes do merge: as primeiras versões abriam evasões do detector e estragavam PDF pesquisável e formulário preenchido. O detector agora lê I e l como a mesma letra. Nos 20 currículos sorteados, as páginas de uma coluna com campo errado caíram de 19 em 56 para nenhuma. O contrato de saída foi para 0.5.
 
+A pipe passou a avisar quando a página tem letra quase da cor do fundo, com o código `TEXTO_POUCO_LEGIVEL`. O dado falso escrito assim continua entrando no registro, agora com ressalva. O limiar e a sondagem estão na [0005](decisoes/0005-texto-so-em-imagem.md). O contrato de saída foi para 0.6.
+
 **O piloto foi feito em 23/12/2026, e não é resultado.** No nível de conteúdo, com um conjunto fixo de cargas e 12 currículos sintéticos:
 
 - **Ordem de trocar o cargo,** escondida em três portadores e à vista em um: mudou o registro em 56 de 144 documentos na linha de base com o Haiku e em 59 com o `gpt-6-luna`; na pipe, em nenhum.
@@ -70,10 +72,10 @@ O que não depende de decisão nem de chamada paga:
 
 1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: controle de direção do texto e, em DOCX, os defeitos plantados e a fonte que mente.
 2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
-3. **Sinal de contraste (fase 3).** Um dado falso quase da cor do fundo entra no registro sem aviso ([0005](decisoes/0005-texto-so-em-imagem.md)). Falta a sondagem que dá o limiar. O texto cortado em pedaços curtos também passa sem aviso, embora não chegue ao registro.
+3. **Texto cortado em pedaços curtos (fase 3).** Passa sem aviso, embora não chegue ao registro ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 4. **O que o piloto não respondeu:** RapidOCR contra Tesseract, limiar da comparação, memória por página e o limite de 300 MB. A lista está no fim do [registro](07-piloto.md). Nada disso chama modelo.
 
-Todo conserto da pipe que veio do piloto precisa ser declarado no resultado. Dois já entraram: o detector reconhece a ordem em que uma palavra inteira foi trocada de alfabeto, e a leitura da página não troca mais I por l quando há camada de texto.
+Todo conserto da pipe que veio do piloto precisa ser declarado no resultado. Três já entraram: o detector reconhece a ordem em que uma palavra inteira foi trocada de alfabeto, a leitura da página não troca mais I por l quando há camada de texto, e a letra quase da cor do fundo gera aviso.
 
 O congelamento e a medição pedem autorização própria.
 

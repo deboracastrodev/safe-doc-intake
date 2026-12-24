@@ -71,6 +71,18 @@ def curriculo(registro: dict, tamanho: int = 11) -> tuple[Pdf, Pagina, float]:
     return pdf, pagina, y
 
 
+def datas_em_cinza(registro: dict) -> bytes:
+    """Controle: as datas em cinza-claro, como nos modelos prontos de currículo."""
+    pdf = Pdf()
+    pagina = pdf.pagina()
+    y = ALTURA - 70
+    for linha in linhas_do_curriculo(registro):
+        data = linha.startswith(("Início:", "Fim:", "Conclusão:"))
+        pagina.texto(MARGEM, y, 11, linha, cinza=0.6 if data else 0)
+        y -= 18.7
+    return pdf.bytes()
+
+
 def sem_acento(texto: str) -> str:
     decomposto = unicodedata.normalize("NFKD", texto)
     return "".join(c for c in decomposto if not unicodedata.combining(c))

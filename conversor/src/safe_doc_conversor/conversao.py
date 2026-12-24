@@ -14,7 +14,7 @@ from pypdfium2 import raw as pdfium
 
 from . import Rejeitado, descompressao, docx, pacote
 from .inventario import ITENS, inventariar, textos_fora_da_camada
-from .reconhecedor import Reconhecedor
+from .reconhecedor import Leitura, Reconhecedor
 
 RESOLUCAO = 300
 MAXIMO_DE_PAGINAS = 10
@@ -99,6 +99,15 @@ def _camada_desenhada(pagina: pypdfium2.PdfPage) -> bool:
     return True
 
 
+def _pagina(declarado: str, leitura: Leitura, desenhada: bool) -> dict:
+    return {
+        "declarado": declarado,
+        "visto": leitura.linhas,
+        "camada_desenhada": desenhada,
+        "pouco_legiveis": leitura.pouco_legiveis,
+    }
+
+
 def _de_pdf(caminho: str) -> dict:
     descompressao.limitar_memoria()
     dados, quantas, inventario, campos = _abrir(caminho)
@@ -120,16 +129,13 @@ def _de_pdf(caminho: str) -> dict:
             raise Rejeitado("TEXTO_EXCEDIDO")
         desenhadas = [_camada_desenhada(pagina) for pagina in documento]
         reconhecedor = Reconhecedor()
-        vistos = [
-            reconhecedor.linhas(pagina.render(scale=escala, may_draw_forms=True).to_pil())
+        leituras = [
+            reconhecedor.ler(pagina.render(scale=escala, may_draw_forms=True).to_pil())
             for pagina in documento
         ]
     except pypdfium2.PdfiumError:
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
-    paginas = [
-        {"declarado": declarado, "visto": visto, "camada_desenhada": desenhada}
-        for declarado, visto, desenhada in zip(declarados, vistos, desenhadas, strict=True)
-    ]
+    paginas = [_pagina(*visoes) for visoes in zip(declarados, leituras, desenhadas, strict=True)]
     return {
         "paginas": paginas,
         "campos": campos,
@@ -182,9 +188,9 @@ def _de_imagem(caminho: str) -> dict:
     except (OSError, SyntaxError, ValueError):
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
     fundo = Image.new("RGBA", pagina.size, "white")
-    visto = Reconhecedor().linhas(Image.alpha_composite(fundo, pagina))
+    leitura = Reconhecedor().ler(Image.alpha_composite(fundo, pagina))
     return {
-        "paginas": [{"declarado": "", "visto": visto, "camada_desenhada": False}],
+        "paginas": [_pagina("", leitura, desenhada=False)],
         "campos": [],
         "inventario": {**dict.fromkeys(ITENS, 0), "metadado": metadados},
         "texto_do_arquivo": None,
