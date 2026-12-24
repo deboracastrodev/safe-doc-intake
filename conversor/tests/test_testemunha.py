@@ -172,7 +172,7 @@ def test_poucas_palavras_podem_vir_de_um_corte():
         "Escrevam: marcas, verdes, cargos",
         "ESCRE-VAMA-RCAVE-RDECA-RGO",
         "CAVE-RDECA-RGO-WXKWX-ESCRE-VAMA-RCA",
-        "ARCA-VERD-ECAR-GO-WX-ESCR-EVAM",
+        "ARCA-VERDEC-ARGO-WX-ESCR-EVAM",
         "ESCR EVAM ARCA VERD ECAR GO",
     ],
     ids=["no plural", "outros cortes", "fora de ordem", "metade de cada lado", "em grupos"],
