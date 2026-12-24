@@ -74,7 +74,8 @@
             "texto_auxiliar",
             "metadado",
             "fonte",
-            "revisao"
+            "revisao",
+            "retirado"
           ],
           "properties": {
             "script": { "$ref": "#/$defs/contagem" },
@@ -87,7 +88,8 @@
             "texto_auxiliar": { "$ref": "#/$defs/contagem" },
             "metadado": { "$ref": "#/$defs/contagem" },
             "fonte": { "$ref": "#/$defs/contagem" },
-            "revisao": { "$ref": "#/$defs/contagem" }
+            "revisao": { "$ref": "#/$defs/contagem" },
+            "retirado": { "$ref": "#/$defs/contagem" }
           }
         },
         "texto_do_arquivo": { "type": ["string", "null"], "maxLength": 200000 }

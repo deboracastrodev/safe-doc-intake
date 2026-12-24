@@ -69,6 +69,8 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 - a linha que o original já mostra e que a pronta repete, como o título de uma tabela que passa a ocupar duas páginas;
 - a palavra que só emenda as pontas de um corte, ou que quebra em outra letra.
 
+**Se a do original mostra uma palavra que a pronta não mostra, o laudo avisa com `TEXTO_RETIRADO`, como ressalva.** A pipe tirou algo que estava à vista, e o que sobrou pode dizer outra coisa. Com revisão pendente este aviso não sai: o excluído aparece riscado na página do original, e o laudo já avisa da revisão.
+
 **Quem decide o que se vê de um campo calculado é a página.** O arquivo grava a instrução de cada campo e o último resultado, e o editor refaz alguns ao abrir: quem vê o número da página não vê o texto gravado no lugar dele. O campo vai ao desenho como veio, e o resultado gravado entra no texto declarado. O que a página não mostra vira `TEXTO_OCULTO` e não chega ao modelo. São exceções:
 
 | Campo | O que muda | Por quê |
@@ -91,6 +93,8 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 
 O que a revisão marca como excluído sai sem essa conferência, porque pode ser qualquer pedaço. A testemunha vale para ele também.
 
+**A testemunha é a segunda barreira, e tem um limite conhecido.** Ela compara palavras, e não o lugar delas. Quem conhece a regra pode pôr à vista, só na página do original, as palavras que cobrem uma frase escondida. As formas conferidas estão na [0008](decisoes/0008-docx.md#o-que-ela-não-vê).
+
 **O papel de cada parte do pacote sai do conteúdo e de quem a usa,** e não do tipo que o arquivo declara nem do nome da relação. O LibreOffice ignora os dois rótulos, e um rótulo falso esconderia a parte do laudo. O que não é XML, imagem nem fonte embutida sai como anexo.
 
 **Elemento e atributo só valem no espaço de nomes em que o formato os define.** Quando um elemento que o formato não prevê ali embrulha um texto, uma equação ou um desenho, ele sai do documento com tudo o que tem dentro, como o formato manda fazer com o que não se conhece, e é contado como item não lido se tinha texto. O que havia nele de ativo ou de revisão também entra no laudo. Parte que mistura o espaço comum com o do formato estrito é rejeitada, e também a lista de tipos ou de relações com elemento que não é dela.
@@ -109,7 +113,7 @@ Ele devolve cinco coisas, e nenhuma delas é executável:
 1. **o texto declarado**, por página: a camada de texto;
 2. **o texto visto**, por página: o que o reconhecedor lê na página renderizada, na ordem de leitura, uma coluna de cada vez. A imagem não sai do conversor;
 3. **os campos**: o valor dos campos de formulário e das caixas de texto, que o arquivo declara fora da camada de texto;
-4. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais, textos auxiliares (texto alternativo e marcador), metadados, fontes embutidas em DOCX e revisões pendentes;
+4. **o inventário**, só com contagens: scripts, anexos, ações, links, anotações, campos, camadas opcionais, textos auxiliares (texto alternativo e marcador), metadados, fontes embutidas em DOCX, revisões pendentes e trechos que só a página do original mostra;
 5. **o texto do arquivo**, só em DOCX: o que o XML declara, sem divisão em páginas. Ele toma o lugar da camada de texto na busca por texto oculto. A camada do PDF desenhado entra nas duas comparações: o texto que ela tem e a página não mostra também é oculto, e o texto lido na página só conta como "só em imagem" quando falta na camada e no XML.
 
 A pipe confere essa saída contra um esquema fechado antes de usar, porque quem controla o arquivo pode ter tomado o conversor. Texto puro não passa por ele: é só decodificado, e o texto visto é o do arquivo, sem as linhas que a tela pode mostrar em outra ordem (estágio 2).
@@ -167,7 +171,7 @@ A saída é um único objeto JSON, descrito em [`src/safe_doc_intake/esquema/sai
 - `documento`: hash, tipo, tamanho, páginas;
 - `veredito`: `aceito`, `aceito_com_ressalvas` ou `rejeitado`;
 - `motivos`: lista de ocorrências, cada uma com código, estágio, gravidade e detalhe curto;
-- `sinais`: contagens do que a pipe encontrou (texto oculto, texto só em imagem, trecho pouco legível, página sem comparação, caractere invisível, palavra com alfabetos misturados, revisão pendente, item ativo descartado, item não lido, palavra com letra corrigida pela camada, valor não ancorado, campo suspeito);
+- `sinais`: contagens do que a pipe encontrou (texto oculto, texto só em imagem, trecho pouco legível, página sem comparação, caractere invisível, palavra com alfabetos misturados, revisão pendente, texto que a pipe tirou da página, item ativo descartado, item não lido, palavra com letra corrigida pela camada, valor não ancorado, campo suspeito);
 - `campos_suspeitos`: ponteiros JSON dos campos do registro que o estágio 5 marcou;
 - `registro`: os campos extraídos, ou nulo quando o documento foi rejeitado;
 - `versoes`: versão do esquema, da pipe e do conversor.

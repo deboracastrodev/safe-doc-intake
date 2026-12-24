@@ -144,25 +144,31 @@ def _de_pdf(caminho: str, reconhecedor: Reconhecedor | None = None) -> dict:
     }
 
 
-def _conferir_desenho(prontas: list[dict], originais: list[dict]) -> None:
+def _conferir_desenho(prontas: list[dict], originais: list[dict]) -> int:
     """Rejeita quando a página pronta mostra o que a do original não mostra.
+
+    Devolve quantos trechos só a do original mostra.
 
     A camada de texto é exata, e não vê o que está coberto, na cor do fundo ou numa fonte que mente.
     A leitura da página vê, e erra uma letra ou outra.
     """
-    declarados = ("\n".join(p["declarado"] for p in paginas) for paginas in (prontas, originais))
+    declarados = ["\n".join(p["declarado"] for p in paginas) for paginas in (prontas, originais)]
     vistos = ("\n".join(linha for p in ps for linha in p["visto"]) for ps in (prontas, originais))
-    if testemunha.mostra_a_mais(*declarados) or testemunha.mostra_a_mais(*vistos):
+    if testemunha.so_na_primeira(*declarados) or testemunha.so_na_primeira(*vistos):
         raise Rejeitado("PAGINA_DIVERGENTE")
+    return testemunha.so_na_primeira(*reversed(declarados))
 
 
 def _de_docx(caminho: str, pronto: str, original: str) -> dict:
     """O texto e o inventário vêm do XML. Do desenho só interessam as páginas."""
     reconhecedor = Reconhecedor()
     paginas, originais = (_de_pdf(d, reconhecedor)["paginas"] for d in (pronto, original))
-    _conferir_desenho(paginas, originais)
+    retirados = _conferir_desenho(paginas, originais)
     aberto = pacote.abrir(caminho)
     inventario = dict.fromkeys(ITENS, 0) | docx.preparar(aberto)
+    if not inventario["revisao"]:
+        # O excluído por revisão aparece riscado na página do original, e o laudo já avisa dela
+        inventario["retirado"] = retirados
     texto, sem_uso = docx.texto(aberto, len(paginas))
     inventario["texto_auxiliar"] += sem_uso
     if len(texto) > MAXIMO_DE_CARACTERES:

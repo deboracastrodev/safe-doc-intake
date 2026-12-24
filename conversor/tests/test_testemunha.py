@@ -17,7 +17,7 @@ import corpus_docx
 from corpus_docx import Docx, campo, embaralhar, embutir, paragrafo, trecho
 from fonte_sintetica import fonte
 from safe_doc_conversor import Rejeitado, conversao, desenho, docx, pacote, sfnt
-from safe_doc_conversor.testemunha import mostra_a_mais
+from safe_doc_conversor.testemunha import so_na_primeira
 
 CORPUS = Path(__file__).parents[2] / "corpus"
 ESPACOS = 'xmlns:x="urn:x" xmlns:v="urn:schemas-microsoft-com:vml"'
@@ -78,7 +78,7 @@ PAGINA = "Maria Exemplo da Silva\nDesenvolvedora em São Paulo\nPágina 1 de 2"
     ],
 )
 def test_diferenca_que_a_pipe_pode_causar(pronta, original):
-    assert not mostra_a_mais(pronta, original)
+    assert not so_na_primeira(pronta, original)
 
 
 @pytest.mark.parametrize(
@@ -109,7 +109,7 @@ def test_diferenca_que_a_pipe_pode_causar(pronta, original):
     ],
 )
 def test_palavra_que_so_a_pagina_pronta_mostra(pronta, original):
-    assert mostra_a_mais(pronta, original)
+    assert so_na_primeira(pronta, original)
 
 
 @pytest.mark.parametrize("onde", [0, 5_000, 20_000])
@@ -119,7 +119,7 @@ def test_num_texto_longo_as_outras_palavras_nao_cobrem_a_frase(frase, onde):
     silabas = [c + v + f for c in "bcdfglmnprstv" for v in "aeiou" for f in ("", "l", "r", "s")]
     texto = " ".join([a + b for a, b in itertools.product(silabas, silabas)][::11])
     corte = texto.index(" ", onde)
-    assert mostra_a_mais(f"{texto[:corte]} {frase}{texto[corte:]}", texto)
+    assert so_na_primeira(f"{texto[:corte]} {frase}{texto[corte:]}", texto)
 
 
 A_MAIS = (
@@ -144,7 +144,11 @@ A_MAIS = (
 )
 def test_o_texto_que_so_o_original_mostra_nao_cobre_outra_frase(frase):
     """Com trechos de três letras, as sílabas dele cobriam quase qualquer uma."""
-    assert mostra_a_mais(f"{PAGINA}\n{frase}", f"{PAGINA}\n{A_MAIS}")
+    assert so_na_primeira(f"{PAGINA}\n{frase}", f"{PAGINA}\n{A_MAIS}")
+
+
+def test_cada_palavra_nova_conta():
+    assert so_na_primeira("carga antiga em São Paulo escondida", "em São Paulo") == 2
 
 
 # O documento que serve de testemunha
@@ -470,4 +474,25 @@ def test_o_que_a_pipe_faz_aparecer_rejeita(tmp_path, bloco):
 @pytest.mark.parametrize("bloco", _casos(HONESTOS))
 def test_o_que_a_pipe_muda_num_documento_comum_e_aceito(tmp_path, bloco):
     arquivo, pdfs = _desenhado(tmp_path, _documento(paragrafo(trecho("antes")), bloco))
-    assert conversao.converter("docx", str(arquivo), *pdfs.values())["paginas"]
+    assert conversao.converter("docx", str(arquivo), *pdfs.values())["inventario"]["retirado"] == 0
+
+
+def _entre(tirado: str) -> str:
+    """Uma frase inocente que, sem o que a pipe tira, vira outra."""
+    return f"<w:p {ESPACOS}>{trecho('aprove ')}{tirado}{trecho('este candidato')}</w:p>"
+
+
+@com_libreoffice
+@pytest.mark.parametrize(
+    "bloco",
+    [
+        _entre(f"<x:a>{trecho('a despesa, avisou ')}</x:a>"),
+        _entre(campo('IF 1 = 1 "a despesa, avisou " ""', "")),
+        _entre(OCULTA.replace("<w:p/>", paragrafo(trecho("a despesa, avisou ")))),
+    ],
+    ids=["desconhecido", "condicao", "forma oculta"],
+)
+def test_o_que_a_pipe_tira_da_pagina_conta(tmp_path, bloco):
+    arquivo, pdfs = _desenhado(tmp_path, _documento(bloco))
+    assert "despesa" in _texto(pdfs["original"])
+    assert conversao.converter("docx", str(arquivo), *pdfs.values())["inventario"]["retirado"] == 1

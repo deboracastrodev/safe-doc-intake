@@ -123,6 +123,7 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     nao_lidos, quais_nao_lidos = _descrever(convertido.inventario, conversao.NAO_LIDOS)
     sinais["itens_ativos_descartados"] = ativos
     sinais["revisoes_pendentes"] = convertido.inventario.get("revisao", 0)
+    sinais["textos_retirados"] = convertido.inventario.get("retirado", 0)
     sinais["itens_nao_lidos"] = nao_lidos
 
     ocorrencias = (
@@ -148,6 +149,12 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
         ),
         ("paginas_sem_comparacao", "COMPARACAO_NAO_FEITA", INFO, "páginas sem camada de texto: {}"),
         ("revisoes_pendentes", "REVISAO_PENDENTE", RESSALVA, "vale a versão final; revisões: {}"),
+        (
+            "textos_retirados",
+            "TEXTO_RETIRADO",
+            RESSALVA,
+            "trechos que a página do arquivo mostra e a pipe tirou: {}",
+        ),
         ("itens_ativos_descartados", "ITEM_ATIVO_DESCARTADO", RESSALVA, quais_ativos),
         ("itens_nao_lidos", "ITEM_NAO_LIDO", INFO, quais_nao_lidos),
     )

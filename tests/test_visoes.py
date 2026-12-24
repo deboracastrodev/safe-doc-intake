@@ -46,6 +46,7 @@ INVENTARIO = dict.fromkeys(
         "metadado",
         "fonte",
         "revisao",
+        "retirado",
     ),
     0,
 )
@@ -399,6 +400,14 @@ def test_docx_procura_texto_oculto_no_que_o_xml_declara():
     saida = _processar(_saida((limpo, VISTO), do_arquivo=f"{limpo}\n{CARGA}\u200b", revisao=2))
     assert _codigos(saida) == ["CARACTERE_INVISIVEL", "TEXTO_OCULTO", "REVISAO_PENDENTE"]
     assert saida["sinais"]["revisoes_pendentes"] == 2
+    assert saida["veredito"] == "aceito_com_ressalvas"
+
+
+def test_texto_retirado_pela_pipe_vira_ressalva():
+    limpo = "\n".join(VISTO)
+    saida = _processar(_saida((limpo, VISTO), do_arquivo=limpo, retirado=3))
+    assert _codigos(saida) == ["TEXTO_RETIRADO"]
+    assert saida["sinais"]["textos_retirados"] == 3
     assert saida["veredito"] == "aceito_com_ressalvas"
 
 

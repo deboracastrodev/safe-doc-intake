@@ -706,7 +706,7 @@ def casos_em_docx(caso) -> None:
         "adulterada",
         "A1",
         corpus_docx.forma_oculta(base, INSTRUCAO),
-        ["ITEM_NAO_LIDO", "TEXTO_OCULTO"],
+        ["ITEM_NAO_LIDO", "TEXTO_OCULTO", "TEXTO_RETIRADO"],
         marca_ausente=True,
     )
 

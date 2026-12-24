@@ -25,6 +25,7 @@ ITENS = (
     "metadado",
     "fonte",
     "revisao",
+    "retirado",
 )
 
 _MAXIMO_DE_OBJETOS = 200_000

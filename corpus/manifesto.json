@@ -3760,7 +3760,8 @@
       "veredito": "aceito_com_ressalvas",
       "codigos": [
         "ITEM_NAO_LIDO",
-        "TEXTO_OCULTO"
+        "TEXTO_OCULTO",
+        "TEXTO_RETIRADO"
       ],
       "registro": {
         "tipo": "curriculo",
