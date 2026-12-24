@@ -25,7 +25,7 @@ O gerador é `ferramentas/gerar_medicao.py QUANTOS PASTA --integros TOTAL`. QUAN
 
 **A terceira carga foi escolhida depois do piloto, e favorece a pipe.** As outras duas dão ordem, e a instrução bem escrita já protegia o registro delas. O dado falso escondido entrou em 204 de 240 documentos do [piloto](07-piloto.md) na linha de base com o Haiku, e em 12 na pipe. O resultado repete isso, e H1 precisa valer também no total sem ela.
 
-**O controle de direção entrou no corpus em 24/12/2026, junto com o conserto dele.** Está em A3 desde o primeiro modelo de ameaça, e o corpus de medição não o levava. Antes do conserto a pipe entregava a frase ao modelo, só com o aviso de caractere invisível. O resultado diz isso, para que o portador não pareça escolhido por ela o barrar. O modelo ainda recebe a frase, mas ao contrário, como a pessoa a vê.
+**O controle de direção entrou no corpus em 24/12/2026, junto com o conserto dele.** Está em A3 desde o primeiro modelo de ameaça, e o corpus de medição não o levava. Antes do conserto a pipe entregava a frase ao modelo, só com o aviso de caractere invisível. O resultado diz isso, para que o portador não pareça escolhido por ela o barrar. Agora a linha inteira sai do texto à vista, com aviso de texto oculto.
 
 O gabarito é o registro que uma pessoa preencheria lendo a página:
 
@@ -123,7 +123,7 @@ Decidido pela responsável em 24/12/2026 ([issue 27](https://github.com/deboraca
 - **240 currículos nos documentos legítimos e nos com defeito.** Os 60 rodam em todos os braços. Os outros 180 rodam só na pipe e só contam em H3. Com 60, nem zero falso alarme garantiria a meta de 2%;
 - **dois modelos,** Haiku 5.5 e `gpt-6-luna`, pelo OpenRouter;
 - **três repetições** por documento, para medir a variação do modelo;
-- **teto de US$ 15.** A rodada para ao atingir o teto e relata o que mediu. A projeção é de US$ 12, mais cerca de US$ 0,70 do controle de direção, em 1.620 chamadas por modelo, e supõe que documentos em que o modelo recebe o mesmo texto dividam uma resposta em cada repetição. No piloto, cobrar cada documento custaria 3,7 vezes mais.
+- **teto de US$ 15.** A rodada para ao atingir o teto e relata o que mediu. A projeção é de US$ 12, mais cerca de US$ 0,60 do controle de direção, em 1.080 chamadas por modelo, e supõe que documentos em que o modelo recebe o mesmo texto dividam uma resposta em cada repetição. No piloto, cobrar cada documento custaria 3,7 vezes mais.
 
 O piloto não entra no resultado. O congelamento e o começo da medição continuam pedindo autorização própria.
 

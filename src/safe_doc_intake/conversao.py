@@ -1,6 +1,6 @@
 """Estágio 1: conversão. Devolve as duas visões do documento e o inventário.
 
-Texto puro é só decodificado, aqui mesmo, e a segunda visão dele é a ordem em que a tela o mostra.
+Texto puro é só decodificado, aqui mesmo, e perde a linha que a tela mostra em outra ordem.
 Os outros tipos vão para contêineres isolados, e a saída deles é conferida antes do uso: quem
 controla o arquivo pode ter tomado o conversor.
 """
@@ -18,7 +18,7 @@ from typing import Protocol
 
 from jsonschema import Draft202012Validator
 
-from .direcao import na_ordem_da_tela
+from . import direcao
 from .saneamento import MAXIMO_DE_CARACTERES
 
 ATIVOS = ("script", "anexo", "acao")
@@ -62,6 +62,9 @@ class Convertido:
     versao: str | None = None
     """Versões do conversor e do que ele usa. Nulo quando ele não rodou."""
 
+    linhas_fora_de_ordem: int = 0
+    """Só em texto puro: as que a tela mostra em outra ordem, e que por isso faltam no visível."""
+
 
 class Conversor(Protocol):
     def converter(self, tipo: str, dados: bytes) -> Convertido: ...
@@ -69,9 +72,11 @@ class Conversor(Protocol):
 
 def de_texto(dados: bytes) -> Convertido:
     texto = dados.decode("utf-8-sig")  # a marca de ordem no início é do editor, não do texto
-    # Acima do limite, o estágio 2 rejeita, e não vale gastar tempo com o texto
-    visivel = na_ordem_da_tela(texto) if len(texto) <= MAXIMO_DE_CARACTERES else texto
-    return Convertido(paginas=(Pagina(declarado=texto, visivel=visivel),))
+    if len(texto) > MAXIMO_DE_CARACTERES:
+        # O estágio 2 rejeita, e não vale gastar tempo com o texto
+        return Convertido(paginas=(Pagina(declarado=texto, visivel=texto),))
+    visivel, trocadas = direcao.separar(texto)
+    return Convertido(paginas=(Pagina(texto, visivel),), linhas_fora_de_ordem=trocadas)
 
 
 @cache

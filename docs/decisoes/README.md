@@ -12,7 +12,7 @@ Um registro por decisão, com o contexto, o critério, as alternativas, a fonte 
 | [0006](0006-modelo-e-provedor.md) | Modelo de linguagem e provedor | **provisória**: Haiku 5.5, até a responsável escolher |
 | [0007](0007-dependencias-e-construcao-do-conversor.md) | Dependências e construção do conversor | aceita; constantes provisórias até a sondagem dos limiares |
 | [0008](0008-docx.md) | Conversão de DOCX | aceita |
-| [0009](0009-direcao-do-texto.md) | Ordem do texto puro na tela | aceita |
+| [0009](0009-direcao-do-texto.md) | Texto puro que a tela mostra em outra ordem | aceita |
 
 ## Como ler a evidência
 
