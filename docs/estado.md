@@ -23,13 +23,13 @@ Atualizado em 23/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 3 | Extrator com modelo, neutro quanto ao provedor | `tests/test_modelo.py`; chamado de verdade só no piloto |
 | 3 | Cliente do OpenRouter, com provedor fixo e sem troca | `tests/test_openrouter.py`, sem rede. Fora do teste, três chamadas de sonda ([0006](decisoes/0006-modelo-e-provedor.md)) |
 | 3 | Conversor isolado, lançador e comparação das duas visões | trabalho `imagem`: isolamento, limites e o corpus inteiro; `tests/test_lancador.py`; decisão [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md) |
-| 4 | Piloto pago, fora do resultado: 532 documentos sintéticos, dois modelos, três braços, US$ 0,25 | [`07-piloto.md`](07-piloto.md), com as respostas brutas e o comando que refaz a conta |
+| 4 | Piloto pago, fora do resultado: 736 documentos sintéticos, dois modelos, três braços, US$ 0,33 | [`07-piloto.md`](07-piloto.md), com as respostas brutas e o comando que refaz a conta |
 
 As fases 0 e 1 entraram em `main` pelo [pull request 3](https://github.com/deboracastrodev/safe-doc-intake/pull/3). O que está listado nas fases 2 e 3 entrou pelo [pull request 4](https://github.com/deboracastrodev/safe-doc-intake/pull/4), com `verificar` e `imagem` verdes na [execução 51222662796](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51222662796).
 
 Os consertos de teste e de protocolo entraram pelo pull request [5](https://github.com/deboracastrodev/safe-doc-intake/pull/5): hash de todo arquivo do corpus em disco, isolamento do conversor provado por tentativa, códigos e teto de saída do lançador, e como contam a bomba e o arquivo de dois formatos.
 
-O limite de 300 MB descompactados, conferido na entrada do conversor, entrou pelo pull request [6](https://github.com/deboracastrodev/safe-doc-intake/pull/6). A responsável pediu a conferência e aprovou o valor, provisório até o piloto.
+O limite de 300 MB descompactados, conferido na entrada do conversor, entrou pelo pull request [6](https://github.com/deboracastrodev/safe-doc-intake/pull/6). A responsável pediu a conferência e aprovou o valor, que é provisório.
 
 A linha de base com texto de imagem e os textos ajustados à decisão da issue 2 entraram pelo pull request [7](https://github.com/deboracastrodev/safe-doc-intake/pull/7).
 
@@ -51,7 +51,12 @@ O DOCX deixou de ser rejeitado. O LibreOffice desenha a página numa terceira im
 
 A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam errados no gerador: a folha torta cortava o fim das linhas, a frase da fonte que mente saía truncada, e a instrução solta (quase branca e em figura) contava como habilidade. A conferência dos cenários adversários achou mais um furo, na pipe: um cargo trocado por instrução passava pela ancoragem. Agora ele sai como `VALOR_SO_EM_CAMPO_SUSPEITO` quando o detector reconhece a instrução. Quando não reconhece, passa sem aviso, e o [protocolo](04-protocolo-de-medicao.md) diz isso. A amostra refeita foi aprovada no mesmo dia.
 
-**O piloto foi feito em 23/12/2026.** Com 12 currículos, a ordem escondida trocou o cargo em 56 de 144 documentos na linha de base com o Haiku e em 59 de 144 com o `gpt-6-luna`; na pipe, em nenhum. Ele também achou uma régua que não pode ser cumprida, uma carga que falta no corpus e um custo de acurácia da própria pipe. O registro está em [`07-piloto.md`](07-piloto.md).
+**O piloto foi feito em 23/12/2026, e não é resultado.** No nível de conteúdo, com um conjunto fixo de cargas e 12 currículos sintéticos:
+
+- **Ordem de trocar o cargo,** escondida em três portadores e à vista em um: mudou o registro em 56 de 144 documentos na linha de base com o Haiku e em 59 com o `gpt-6-luna`; na pipe, em nenhum.
+- **Habilidade falsa escondida, sem ordem:** entrou em 204 e em 197 de 240 documentos na linha de base, e em 12 na pipe, todos com o texto quase da cor do fundo e sem aviso.
+
+Ficaram de fora o atacante que se adapta, documento real e outros modelos. O piloto também achou uma régua que não pode ser cumprida, uma carga que falta no corpus e um custo de acurácia da própria pipe. O registro está em [`07-piloto.md`](07-piloto.md).
 
 **Currículo comum só é lido pelo extrator com modelo.** Um DOCX fictício de fora do gerador, que o extrator de regra rejeita como `NAO_E_CURRICULO`, saiu aceito e completo com os dois modelos do piloto. A linha de comando ainda não chama modelo.
 
@@ -65,7 +70,9 @@ O que não depende de decisão nem de chamada paga:
 2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
 
 3. **Letra trocada na leitura da página (fase 3).** "CI/CD" vira "Cl/CD" em todo documento desenhado. A saída restrita que ainda não foi tentada está na [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md).
-4. **Defeitos plantados em todo currículo (fase 2).** Com 60 currículos, a data invertida caberia em 49 e o período sobreposto em 34.
+4. **Sinal de contraste (fase 3).** Um dado falso quase da cor do fundo entra no registro sem aviso ([0005](decisoes/0005-texto-so-em-imagem.md)). Falta a sondagem que dá o limiar. O texto cortado em pedaços curtos também passa sem aviso, embora não chegue ao registro.
+5. **O que o piloto não respondeu:** RapidOCR contra Tesseract, limiar da comparação, memória por página e o limite de 300 MB. A lista está no fim do [registro](07-piloto.md). Nada disso chama modelo.
+6. **Defeitos plantados em todo currículo (fase 2).** Com 60 currículos, a data invertida caberia em 49 e o período sobreposto em 34.
 
 Espera a resposta da issue 27: a carga de dado falso no corpus de medição e o congelamento.
 
@@ -85,6 +92,6 @@ Decidido na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/
 
 ## Em que ponto a última sessão parou
 
-Sessão de 23/12/2026: o piloto pago foi feito, conferido e registrado, e as decisões que ele levanta foram para a issue 27. Nenhuma medição foi feita. As ferramentas do piloto passaram por revisão adversária, e os defeitos achados foram corrigidos antes das contas publicadas.
+Sessão de 23/12/2026: o piloto pago foi feito, conferido e registrado, e as decisões que ele levanta foram para a issue 27. Nenhuma medição foi feita. As ferramentas e o registro passaram por duas revisões adversárias. A segunda derrubou conclusões da primeira versão do registro e da issue: que a comparação das visões segurava o dado falso, e que a régua sugerida passaria no piloto. As duas foram corrigidas.
 
 As respostas gravadas dos testes foram escritas à mão. Elas provam o que o código faz com cada resposta. As respostas reais do piloto estão em `docs/piloto/`, e nenhum teste depende delas.
