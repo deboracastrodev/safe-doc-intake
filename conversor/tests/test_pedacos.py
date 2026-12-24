@@ -156,6 +156,29 @@ def test_o_pedaco_inteiro_sai(tmp_path, onde):
 
 
 @pytest.mark.parametrize(
+    "aninhado",
+    [
+        "w:tbl w:tr w:tc w:p w:r w:t",
+        "w:sdt w:sdtContent w:smartTag w:hyperlink w:ins w:r",
+        "m:oMathPara m:oMath m:r m:t",
+        "w:p w:fldSimple",
+    ],
+)
+def test_o_que_e_conteudo_por_si_sai(tmp_path, aninhado):
+    for nome in aninhado.split():
+        corpo, _ = _desenhado(tmp_path, _documento(CARGA, f"<x:a><{nome}>fora</{nome}></x:a>"))
+        assert "carga" in corpo
+        assert "fora" not in corpo
+
+
+@pytest.mark.parametrize("ativo", ["altChunk", "control", "subDoc"])
+def test_o_elemento_ativo_sai_com_as_opcoes_dele(tmp_path, ativo):
+    dentro = "<w:altChunkPr><w:matchSrc/></w:altChunkPr>"
+    corpo, _ = _desenhado(tmp_path, _documento(f"<w:{ativo}>{dentro}</w:{ativo}>", CARGA))
+    assert ativo not in corpo
+
+
+@pytest.mark.parametrize(
     "embrulho",
     [
         "<w:r><x:a>{}</x:a><w:t>carga</w:t></w:r>",
@@ -195,6 +218,23 @@ def test_elemento_do_formato_dentro_das_letras_rejeita(tmp_path, letras, dentro)
 def test_a_caixa_num_elemento_desconhecido_rejeita(tmp_path):
     """Dentro de um índice, ela esconde no original o resto do documento."""
     _rejeita(tmp_path, _documento(f"<x:a>{_caixa(trecho('a'), '')}</x:a>", CARGA))
+
+
+def test_o_ativo_sai_ainda_que_a_raiz_da_parte_seja_outro(tmp_path):
+    documento = Docx()
+    documento.corpo.append(paragrafo(CARGA))
+    corpus_docx._cabecalho(documento, "")
+    partes = documento.partes()
+    cabecalho = next(nome for nome in partes if "header" in nome)
+    raiz = f"<w:control {W}>{trecho('fica')}<w:altChunk>{trecho('fora')}</w:altChunk></w:control>"
+    partes[cabecalho] = raiz.encode()
+    (tmp_path / "x.docx").write_bytes(corpus_docx.empacotar(partes))
+    aberto = pacote.abrir(str(tmp_path / "x.docx"))
+    docx.preparar(aberto)
+    with zipfile.ZipFile(io.BytesIO(aberto.bytes())) as novo:
+        regravado = novo.read(cabecalho)
+    assert b"fica" in regravado
+    assert b"altChunk" not in regravado
 
 
 # O cabeçalho que nenhuma página usa e a nota sem chamada

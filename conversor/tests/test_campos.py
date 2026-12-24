@@ -110,13 +110,14 @@ def test_texto_longo_nao_passa_por_valor_da_maquina(tmp_path, codigo, limite, le
     for tamanho in (limite, limite + 1):
         texto = "a" * tamanho
         partido = letras * tamanho if len(letras) == 1 else [texto[len(letras) :], *letras]
-        lido = _ler(tmp_path, campo(codigo, "".join(map(trecho, partido))))[0]
-        assert lido == ("" if tamanho == limite else texto)
+        lido = _ler(tmp_path, campo(codigo, "".join(map(trecho, partido))))
+        assert lido == (("", CONTADO) if tamanho == limite else (texto, {}))
 
 
 @pytest.mark.parametrize("trava", ["1", "true", "On"])
-def test_o_valor_travado_e_o_que_a_pagina_mostra(tmp_path, trava):
-    corpo = _travado("DATE", trecho("3 de janeiro"), trava)
+@pytest.mark.parametrize("codigo", ["DATE", "TIME"])
+def test_o_valor_travado_e_o_que_a_pagina_mostra(tmp_path, codigo, trava):
+    corpo = _travado(codigo, trecho("3 de janeiro"), trava)
     assert _ler(tmp_path, corpo) == ("3 de janeiro", {})
 
 
@@ -313,6 +314,11 @@ def test_o_que_nao_traz_letra_nao_muda_o_numero(tmp_path, junto):
     assert "fldChar" not in _no_desenho(tmp_path, corpo)
 
 
+def test_o_numero_numa_caixa_tambem_fica(tmp_path):
+    corpo = _na_caixa(paragrafo(campo("SEQ x", trecho("7"))))
+    assert "fldChar" not in _no_desenho(tmp_path, corpo)
+
+
 @pytest.mark.parametrize(
     ("corpo", "ficam"),
     [
@@ -377,6 +383,10 @@ def _na_caixa(dentro: str) -> str:
     )
 
 
+def _numa_caixa_so(dentro: str) -> str:
+    return f"<w:r><w:pict><w:txbxContent>{dentro}</w:txbxContent></w:pict></w:r>"
+
+
 def _numa_versao(nome: str, dentro: str) -> str:
     alternativa = f"<mc:{nome}>{dentro}</mc:{nome}>"
     return f"<mc:AlternateContent {MC}>{alternativa}</mc:AlternateContent>"
@@ -392,6 +402,7 @@ ATRAVESSA = {
     "abre na caixa": _na_caixa(paragrafo(ABERTO)) + CARGA + FIM,
     "fecha na caixa": ABERTO + CARGA + _na_caixa(paragrafo(FIM)),
     "separa na caixa": INICIO + instrucao("x") + _na_caixa(paragrafo(MEIO)) + CARGA + FIM,
+    "abre na caixa antiga": _numa_caixa_so(paragrafo(ABERTO)) + CARGA + FIM,
     "abre so na versao nova": _numa_versao("Choice", ABERTO) + CARGA + FIM,
     "abre so na versao antiga": _numa_versao("Fallback", ABERTO) + CARGA + FIM,
     "abre na base do ruby": _ruby("", ABERTO) + CARGA + FIM,
@@ -399,6 +410,8 @@ ATRAVESSA = {
     "abre na equacao": f"<m:oMath {M}>{ABERTO}</m:oMath>{CARGA}{FIM}",
     "fecha no ruby": ABERTO + _ruby(FIM, ""),
     "abre no simples": _simples("MERGEFIELD x", ABERTO) + CARGA + FIM,
+    "abre no simples e nao fecha": _simples("MERGEFIELD x", ABERTO) + CARGA,
+    "separa no simples": _simples("MERGEFIELD x", CARGA + MEIO),
     "fecha no simples": ABERTO + _simples("MERGEFIELD x", FIM) + CARGA,
     "abre no que sai": f"<w:r><w:control>{ABERTO}</w:control></w:r>{CARGA}{FIM}",
     "fecha no que sai": f"{ABERTO}{CARGA}<w:r><w:control>{FIM}</w:control></w:r>",
@@ -437,10 +450,13 @@ SUMARIO = campo("TOC", trecho("a"))
         _simples("TITLE", CARGA),
         INICIO + instrucao("MERGEFIELD x"),
         _na_caixa(paragrafo("")),
-        "<w:r><w:object/></w:r>",
+        *(f"<w:r><w:{desenho}/></w:r>" for desenho in ("object", "pict", "drawing")),
         f"<m:oMath {M}/>",
     ],
-    ids=["campo", "campo simples", "instrucao", "caixa", "objeto", "equacao"],
+    ids=[
+        *("campo", "campo simples", "instrucao", "caixa"),
+        *("objeto", "desenho antigo", "desenho", "equacao"),
+    ],
 )
 def test_indice_no_meio_do_paragrafo_rejeita(tmp_path, codigo, antes):
     """O LibreOffice perde o texto da volta, e o que ele perde muda com o que a pipe tira."""
