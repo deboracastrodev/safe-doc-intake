@@ -265,6 +265,31 @@ def test_a_palavra_curta_segue_o_lado_da_pagina(graus, reconhecedor, monkeypatch
     assert sentidos == [graus == 0] * 6, "a posição das letras acompanha o lado da página"
 
 
+def _trecho(texto: str) -> numpy.ndarray:
+    fonte = ImageFont.load_default(46)
+    folha = Image.new("RGB", (int(fonte.getlength(texto)) + 8, 60), "white")
+    ImageDraw.Draw(folha).text((4, 2), texto, fill="black", font=fonte)
+    return numpy.asarray(folha)
+
+
+@pytest.mark.parametrize("meias_voltas", [0, 1])
+@pytest.mark.parametrize(
+    "textos",
+    [
+        ["Telefone 0069-0909 para recado"],
+        ["Telefone 9900-0699 para recado"],
+        ["Organizou a agenda da equipe e", "uso do", "99,9%"],
+    ],
+    ids=["número no meio", "outro número", "palavra duvidosa segue a página"],
+)
+def test_o_trecho_fica_do_lado_em_que_se_le(textos, meias_voltas, reconhecedor):
+    """O motor julgava só o meio, e 0069 de ponta-cabeça é 6900."""
+    trechos = [_trecho(texto) for texto in textos]
+    virados = [numpy.rot90(trecho, 2 * meias_voltas) for trecho in trechos]
+    no_prumo, _ = reconhecedor._motor.cls_and_rotate(virados)
+    assert all(map(numpy.array_equal, no_prumo, trechos))
+
+
 def _linha(*partes: tuple[str, str], tarja: str = "", risco: str = "", pontilhado: str = ""):
     """Uma linha em pedaços de várias cores. Tarja e risco vão só no último."""
     folha = Image.new("RGB", (1400, 1400), "white")
