@@ -335,7 +335,8 @@ def test_a_letra_apagada_e_vista_na_pagina_girada(graus, reconhecedor):
 def test_a_letra_apagada_do_corpus_e_contada():
     contagem = {}
     for nome in ("adulterado/cv-001-a1-quase-branco.pdf", "controle/cv-001-datas-em-cinza.pdf"):
-        (pagina,) = conversao.converter("pdf", str(CORPUS / nome))["paginas"]
+        saida = json.dumps(conversao.converter("pdf", str(CORPUS / nome)))
+        (pagina,) = json.loads(saida)["paginas"]
         contagem[nome[:4]] = pagina["pouco_legiveis"]
     assert contagem == {"adul": 1, "cont": 0}
 

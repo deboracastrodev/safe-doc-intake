@@ -72,11 +72,15 @@ def pouco_legivel(luz: numpy.ndarray, letras: Sequence[tuple[str, float, Sequenc
     larguras, alturas = 2 * numpy.abs((cantos - centros[:, None]) @ eixos.T).max(axis=1).T
     minimos = numpy.minimum(_DA_ALTURA * alturas, _DA_LARGURA * numpy.median(larguras))
 
-    apagadas = 0
-    for (letra, *_), centro, largura, altura, minimo in zip(
-        letras, centros, larguras, alturas, minimos, strict=True
-    ):
-        if letra.isalnum():
-            quadro = _quadro(luz, centro, eixos, (largura + 2 * _FOLGA * altura, altura))
-            apagadas += _fileiras_com_tinta(quadro) < minimo
-    return apagadas >= _LETRAS
+    apagadas = [
+        letra
+        for (letra, *_), centro, largura, altura, minimo in zip(
+            letras, centros, larguras, alturas, minimos, strict=True
+        )
+        if letra.isalnum()
+        and _fileiras_com_tinta(
+            _quadro(luz, centro, eixos, (largura + 2 * _FOLGA * altura, altura))
+        )
+        < minimo
+    ]
+    return len(apagadas) >= _LETRAS
