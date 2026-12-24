@@ -19,7 +19,8 @@ from urllib.parse import unquote
 from lxml import etree
 
 from .marcas import filho, ligado, limpar, remover, somar
-from .pacote import Pacote, Relacao, atributo, nome_local
+from .nomes import atributo, do_texto, ligacao, nome_local, so_do_formato
+from .pacote import Pacote, Relacao
 
 _NA_PAGINA = {"footnotes", "endnotes", "chartSpace", "dataModel"}
 """Raízes das partes que a página mostra, além do corpo, dos cabeçalhos e dos rodapés."""
@@ -100,7 +101,7 @@ def _tirar_elementos(pacote: Pacote, parte: str) -> dict[str, str]:
     raiz = pacote.raizes.get(parte)
     for no in list(raiz.iter()) if raiz is not None else []:
         if classe := _ELEMENTOS_PROIBIDOS.get(nome_local(no)):
-            usadas[atributo(no, "id")] = classe
+            usadas[ligacao(no)] = classe
             remover(no)
     return usadas
 
@@ -158,12 +159,12 @@ def _secoes(pacote: Pacote) -> list[_Secao]:
     secoes: list[_Secao] = []
     herdadas: dict[tuple[str, str], str] = {}
     for no in pacote.raizes[pacote.principal].iter():
-        if nome_local(no) != "sectPr":
+        if do_texto(no) != "sectPr":
             continue
         proprias = {
-            (nome_local(f), atributo(f, "type") or "default"): alvos.get(atributo(f, "id"), "")
+            (do_texto(f), atributo(f, "type") or "default"): alvos.get(ligacao(f), "")
             for f in no
-            if nome_local(f) in ("headerReference", "footerReference")
+            if do_texto(f) in ("headerReference", "footerReference")
         }
         herdadas = herdadas | proprias
         secoes.append(_Secao(ligado(filho(no, "titlePg")), herdadas))
@@ -204,7 +205,7 @@ def _tirar_cabecalhos_sem_uso(pacote: Pacote) -> int:
     relacoes = pacote.relacoes(pacote.principal)
     nomes = {r.nome for r in relacoes if r.alvo in saem and not r.externa}
     for no in list(pacote.raizes[pacote.principal].iter()):
-        if nome_local(no) in ("headerReference", "footerReference") and atributo(no, "id") in nomes:
+        if do_texto(no) in ("headerReference", "footerReference") and ligacao(no) in nomes:
             remover(no)
     for relacao in relacoes:
         if relacao.nome in nomes:
@@ -215,14 +216,12 @@ def _tirar_cabecalhos_sem_uso(pacote: Pacote) -> int:
 def _tirar_notas_sem_uso(pacote: Pacote, partes: list[str]) -> int:
     """O LibreOffice liga nota e chamada pela ordem: uma nota sem chamada desloca as outras."""
     chamadas = {
-        (nome_local(no), atributo(no, "id"))
-        for parte in partes
-        for no in pacote.raizes[parte].iter()
+        (do_texto(no), atributo(no, "id")) for parte in partes for no in pacote.raizes[parte].iter()
     }
     tiradas = 0
     for parte in partes:
         for no in list(pacote.raizes[parte]):
-            chamada = _NOTAS.get(nome_local(no))
+            chamada = _NOTAS.get(do_texto(no))
             separador = atributo(no, "type") not in ("", "normal")
             if chamada and not separador and (chamada, atributo(no, "id")) not in chamadas:
                 tiradas += bool(_texto(no))
@@ -262,10 +261,8 @@ def _classes(no: etree._Element) -> list[str]:
     classes = ["texto_auxiliar"] if _oculta(no) else []
     if nome in ("docPr", "cNvPr") and (descricao := _descricao(no)):
         # A imagem repete a descrição do desenho em volta dela
-        desenho = next(
-            (p for p in no.iterancestors() if nome_local(p) in ("inline", "anchor")), None
-        )
-        do_desenho = filho(desenho, "docPr") if desenho is not None else None
+        desenho = next((p for p in no.iterancestors() if nome_local(p) in ("inline", "anchor")), ())
+        do_desenho = next((f for f in desenho if nome_local(f) == "docPr"), None)
         repetida = (
             nome == "cNvPr" and do_desenho is not None and _descricao(do_desenho) == descricao
         )
@@ -298,6 +295,9 @@ def _partes_na_pagina(pacote: Pacote, paginas: int = 0) -> list[str]:
 def preparar(pacote: Pacote) -> dict[str, int]:
     """Deixa o pacote na versão final e sem o que é ativo. Devolve o inventário."""
     contagem: Counter[str] = Counter(anexo=len(pacote.soltas()), metadado=pacote.listas_sem_dona())
+    contagem["texto_auxiliar"] = sum(
+        so_do_formato(pacote.raizes[p]) for p in pacote.alcancadas() if p in pacote.raizes
+    )
     dados_do_autor = {
         r.alvo
         for p in ["", *pacote.alcancadas()]

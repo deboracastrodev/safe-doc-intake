@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from lxml import etree
 
-from .pacote import atributo, nome_local
+from .nomes import atributo, da_equacao, do_texto, nome_local
 
 _EXCLUIDO = {"del", "moveFrom", "conflictDel"}
 _INSERIDO = {"ins", "moveTo", "conflictIns"}
@@ -71,7 +71,7 @@ def _desembrulhar(no: etree._Element) -> None:
 
 def filho(no: etree._Element, *caminho: str) -> etree._Element | None:
     for nome in caminho:
-        no = next((f for f in no if nome_local(f) == nome), None)
+        no = next((f for f in no if do_texto(f) == nome), None)
         if no is None:
             return None
     return no
@@ -97,16 +97,16 @@ def somar(no: etree._Element, classes: dict[etree._Element, list[str]]) -> Count
 
 def _marcado(no: etree._Element, *caminho: str) -> bool:
     propriedades = filho(no, *caminho)
-    return propriedades is not None and any(nome_local(f) in _EXCLUIDO for f in propriedades)
+    return propriedades is not None and any(do_texto(f) in _EXCLUIDO for f in propriedades)
 
 
 def _e_revisao(no: etree._Element) -> bool:
-    nome = nome_local(no)
+    nome = do_texto(no)
     if nome.endswith("PrChange"):
         # Mudança só de formato não conta. Com conteúdo dentro, ela esconde texto
         return any(nome_local(n) in _COM_CONTEUDO | _SO_DO_EXCLUIDO for n in no.iter())
     if nome in _SO_DO_EXCLUIDO:
-        return not any(nome_local(pai) in _EXCLUIDO for pai in no.iterancestors())
+        return not any(do_texto(pai) in _EXCLUIDO for pai in no.iterancestors())
     return nome in _EXCLUIDO | _INSERIDO | _CELULA
 
 
@@ -115,14 +115,14 @@ def _juntar_ao_seguinte(paragrafo: etree._Element) -> None:
     entre = []
     seguinte = paragrafo.getnext()
     while seguinte is not None and (
-        nome_local(seguinte) in _ENTRE_PARAGRAFOS or "Range" in nome_local(seguinte)
+        do_texto(seguinte) in _ENTRE_PARAGRAFOS or "Range" in do_texto(seguinte)
     ):
         entre.append(seguinte)
         seguinte = seguinte.getnext()
-    if seguinte is None or nome_local(seguinte) != "p":
+    if seguinte is None or do_texto(seguinte) != "p":
         return
     inicio = int(filho(seguinte, "pPr") is not None)
-    seguinte[inicio:inicio] = [f for f in paragrafo if nome_local(f) != "pPr"] + entre
+    seguinte[inicio:inicio] = [f for f in paragrafo if do_texto(f) != "pPr"] + entre
     remover(paragrafo)
 
 
@@ -130,7 +130,7 @@ def _versao_final(raiz: etree._Element) -> None:
     """Aplica as revisões: o excluído sai e o inserido fica."""
     juntar = []
     for no in list(raiz.iter()):
-        nome = nome_local(no)
+        nome = do_texto(no)
         if nome == "p" and _marcado(no, "pPr", "rPr"):
             juntar.append(no)
         elif (nome == "tr" and _marcado(no, "trPr")) or (
@@ -138,11 +138,11 @@ def _versao_final(raiz: etree._Element) -> None:
         ):
             remover(no)
     for no in list(raiz.iter()):
-        nome = nome_local(no)
+        nome = do_texto(no)
         if nome in _EXCLUIDO | _CELULA | _SO_DO_EXCLUIDO or nome.endswith("PrChange"):
             remover(no)
     for no in list(raiz.iter()):
-        if nome_local(no) in _INSERIDO:
+        if do_texto(no) in _INSERIDO:
             _desembrulhar(no)
     # Do último para o primeiro, o conteúdo de cada parágrafo muda de lugar uma vez só
     for paragrafo in reversed(juntar):
@@ -179,7 +179,7 @@ def _campos(raiz: etree._Element) -> tuple[list[_Campo], list[_Campo], list[etre
     fechados: list[_Campo] = []
     soltas = []
     for no in raiz.iter():
-        nome = nome_local(no)
+        nome = do_texto(no)
         if nome == "fldChar":
             tipo = atributo(no, "fldCharType")
             if tipo == "begin":
@@ -199,7 +199,7 @@ def _campos(raiz: etree._Element) -> tuple[list[_Campo], list[_Campo], list[etre
                 abertos[-1].marcas.append(no)
             else:
                 soltas.append(no)
-        elif nome in _COM_CONTEUDO and sem_resultado:
+        elif nome_local(no) in _COM_CONTEUDO and sem_resultado:
             sem_resultado[0].na_instrucao.append(no)
     return fechados, abertos, soltas
 
@@ -224,7 +224,7 @@ def _achatar_campos(raiz: etree._Element) -> Counter[str]:
     for no in soltas:
         tirar.append(no)
         classes[no] = ["texto_auxiliar"]
-    simples = [no for no in raiz.iter() if nome_local(no) == "fldSimple"]
+    simples = [no for no in raiz.iter() if do_texto(no) == "fldSimple"]
     for no in simples:
         classes[no] = _classes_do_campo(atributo(no, "instr"))
     contagem = somar(raiz, classes)
@@ -242,13 +242,13 @@ def _achatar_campos(raiz: etree._Element) -> Counter[str]:
 def _escrever_equacoes(raiz: etree._Element) -> None:
     """Escreve a equação como texto corrido: a imagem não tem o módulo que a desenha."""
     espaco = etree.QName(raiz).namespace
-    for no in [n for n in raiz.iter() if nome_local(n) == "oMath"]:
+    for no in [n for n in raiz.iter() if da_equacao(n) == "oMath"]:
         trecho = etree.Element(f"{{{espaco}}}r")
         texto = etree.SubElement(trecho, f"{{{espaco}}}t")
         texto.text = " ".join(t.text or "" for t in no.iter() if nome_local(t) == "t")
         no.addprevious(trecho)
         remover(no)
-    for no in [n for n in raiz.iter() if nome_local(n) == "oMathPara"]:
+    for no in [n for n in raiz.iter() if da_equacao(n) == "oMathPara"]:
         _desembrulhar(no)
 
 

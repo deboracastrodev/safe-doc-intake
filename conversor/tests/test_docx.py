@@ -22,6 +22,7 @@ CORPUS = Path(__file__).parent.parent.parent / "corpus"
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 ESTRITO = 'xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main"'
 AUTOR = 'w:id="1" w:author="x"'
+PACOTE = "http://schemas.openxmlformats.org/package/2006/"
 
 
 def _abrir(pasta: Path, dados: bytes) -> pacote.Pacote:
@@ -243,6 +244,103 @@ def test_do_campo_fica_o_resultado(tmp_path, corpo, linhas, inventario):
     achadas, achado = _ler(tmp_path, paragrafo(corpo))
     assert achadas == linhas
     assert achado == inventario
+
+
+# Espaço de nomes
+
+
+ESTRANHO = 'xmlns:x="urn:exemplo"'
+DE_2010 = 'xmlns:x="http://schemas.microsoft.com/office/word/2010/wordml"'
+
+
+@pytest.mark.parametrize("espaco", [ESTRANHO, DE_2010], ids=["estranho", "do formato"])
+@pytest.mark.parametrize(
+    "marca",
+    [
+        '<x:fldChar {} x:fldCharType="separate"/>',
+        '<w:r><x:fldChar {} x:fldCharType="separate"/></w:r>',
+        '<w:r><x:fldChar {} w:fldCharType="separate"/></w:r>',
+        '<w:r><w:fldChar {} fldCharType="separate"/></w:r>',
+        '<w:r><w:fldChar {} x:fldCharType="separate"/></w:r>',
+    ],
+)
+def test_marca_de_outro_espaco_nao_abre_o_resultado_do_campo(tmp_path, marca, espaco):
+    """O Word e o LibreOffice a ignoram, e escondem o que está na instrução."""
+    na_instrucao = marca.format(espaco) + trecho("carga")
+    campo = INICIO + _instrucao("PAGE") + na_instrucao + MEIO + trecho("7") + FIM
+    assert _ler(tmp_path, paragrafo(campo)) == (["7"], {"texto_auxiliar": 1})
+
+
+@pytest.mark.parametrize(
+    ("corpo", "inventario"),
+    [
+        ('<w:fldSimple {} x:instr="PAGE" w:instr="DDEAUTO x"/>', {"acao": 1}),
+        ('<w:fldSimple {} x:instr="FORMTEXT" w:instr="INCLUDETEXT x"/>', {"acao": 1}),
+        ('<w:tblPr><w:tblCaption {} x:val="" w:val="a"/></w:tblPr>', {"texto_auxiliar": 1}),
+        ("<x:oMath {}>" + trecho("carga") + "</x:oMath>", {"texto_auxiliar": 1}),
+        ("<x:nota {}>" + trecho("carga") + "</x:nota>", {"texto_auxiliar": 1}),
+        ("<x:nota {}/>", {}),
+    ],
+    ids=["dde", "formulario", "legenda", "equacao", "com texto", "sem texto"],
+)
+def test_o_que_e_de_espaco_estranho_nao_conta_como_do_formato(tmp_path, corpo, inventario):
+    assert _ler(tmp_path, paragrafo(corpo.format(ESTRANHO))) == ([], inventario)
+
+
+def test_o_texto_depois_do_elemento_estranho_fica(tmp_path):
+    corpo = paragrafo(f"<w:r><w:t>a<x:y {ESTRANHO}>carga</x:y>b</w:t></w:r>")
+    assert _ler(tmp_path, corpo) == (["ab"], {"texto_auxiliar": 1})
+
+
+@pytest.mark.parametrize("disfarce", ['x:id="2"', 'r:id="2"', 'x:type="separator"', 'type="x"'])
+def test_a_nota_sem_chamada_nao_se_disfarca(tmp_path, disfarce):
+    """Mantida, o LibreOffice a mostraria no lugar da verdadeira."""
+    documento = _com_notas(2)
+    nota = documento._partes["word/footnotes.xml"]
+    declarados = f'{ESTRANHO} xmlns:r="{corpus_docx._REL}" {disfarce} w:id="1"'.encode()
+    documento._partes["word/footnotes.xml"] = nota.replace(b'w:id="1"', declarados)
+    _, inventario, texto = _preparado(tmp_path, documento.bytes())
+    assert texto.splitlines() == ["corpo", "nota 2"]
+    assert inventario == {"texto_auxiliar": 2}
+
+
+def test_o_que_embute_e_contado_pela_relacao_que_usa(tmp_path):
+    documento = Docx()
+    relacao = documento.parte("image", "x.xml", "<svg xmlns='http://www.w3.org/2000/svg'/>", "a/b")
+    nome = f'xmlns:r="{corpus_docx._REL}" r:id="{relacao}"'
+    documento.corpo.append(f'<w:altChunk {ESTRANHO} x:id="nada" w:id="nada" {nome}/>')
+    assert _preparado(tmp_path, documento.bytes())[1] == {"anexo": 1}
+
+
+@pytest.mark.parametrize("espaco", [W, ESTRITO], ids=["comum", "estrito"])
+def test_a_revisao_do_word_2010_tambem_se_aplica(tmp_path, espaco):
+    corpo = f"<x:conflictDel {DE_2010}>{trecho('a')}</x:conflictDel>" + trecho("b")
+    assert _ler(tmp_path, paragrafo(corpo), espaco=espaco) == (["b"], {"revisao": 1})
+
+
+@pytest.mark.parametrize(
+    "xml",
+    [
+        f'<y:fldChar {ESTRITO.replace(":w", ":y")} y:fldCharType="separate"/>',
+        f'<w:fldChar {ESTRITO.replace(":w", ":y")} y:fldCharType="separate"/>',
+        '<w:altChunk xmlns:a="http://purl.oclc.org/ooxml/officeDocument/relationships" '
+        f'xmlns:r="{corpus_docx._REL}" a:id="a" r:id="b"/>',
+    ],
+    ids=["elemento", "atributo", "relacao"],
+)
+def test_o_comum_e_o_estrito_na_mesma_parte_nao_se_leem(tmp_path, xml):
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        _ler(tmp_path, paragrafo(xml))
+
+
+@pytest.mark.parametrize("parte", ["[Content_Types].xml", "_rels/.rels"])
+@pytest.mark.parametrize("dentro", [f"<x:y {ESTRANHO}/>", "<{0}><{0}/></{0}>"])
+def test_as_listas_do_pacote_so_tem_o_que_e_delas(tmp_path, parte, dentro):
+    partes = Docx().partes()
+    nome = "Relationship" if parte.endswith(".rels") else "Default"
+    fim = partes[parte].rindex(b"</")
+    partes[parte] = partes[parte][:fim] + dentro.format(nome).encode() + partes[parte][fim:]
+    assert _codigo(tmp_path, empacotar(partes)) == "ARQUIVO_ILEGIVEL"
 
 
 # Texto
@@ -485,7 +583,7 @@ def test_relacao_para_a_lista_de_tipos_nao_apaga_o_anexo(tmp_path):
 
 
 def test_lista_de_relacoes_sem_dona_e_contada(tmp_path):
-    vazia = b"<Relationships/>"
+    vazia = f'<Relationships xmlns="{PACOTE}relationships"/>'.encode()
     dados = empacotar(Docx().partes() | {"word/_rels/nada.xml.rels": vazia})
     assert _preparado(tmp_path, dados)[1] == {"metadado": 1}
 
