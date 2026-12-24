@@ -355,8 +355,9 @@ def test_saida_estranha_do_conversor_e_rejeitada(objeto):
     assert saida["registro"] is None
 
 
-def test_erro_do_conversor_vira_rejeicao_com_o_codigo_dele():
-    assert _codigos(_processar({"erro": "ARQUIVO_CIFRADO"})) == ["ARQUIVO_CIFRADO"]
+@pytest.mark.parametrize("codigo", ["ARQUIVO_CIFRADO", "PAGINA_DIVERGENTE"])
+def test_erro_do_conversor_vira_rejeicao_com_o_codigo_dele(codigo):
+    assert _codigos(_processar({"erro": codigo})) == [codigo]
 
 
 def test_substituto_solto_nao_derruba_a_pipe():

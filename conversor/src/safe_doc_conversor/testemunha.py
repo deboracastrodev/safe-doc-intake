@@ -35,9 +35,8 @@ _DE_DATA = {_sem_acento(palavra) for palavra in COM_NUMERO if len(palavra) > 1}
 
 
 def _linhas(texto: str) -> list[tuple[str, ...]]:
-    """As palavras de cada linha, sem as de data: a pipe mostra a gravada, e o original, outra."""
-    linhas = _sem_acento(texto).casefold().splitlines()
-    return [tuple(p for p in _LETRAS.findall(linha) if p not in _DE_DATA) for linha in linhas]
+    """As palavras de cada linha."""
+    return [tuple(_LETRAS.findall(linha)) for linha in _sem_acento(texto).casefold().splitlines()]
 
 
 def _sem_repetir(linhas: list[tuple[str, ...]], conhecidas: list[tuple[str, ...]]) -> list[str]:
@@ -58,12 +57,15 @@ def _sem_repetir(linhas: list[tuple[str, ...]], conhecidas: list[tuple[str, ...]
 
 
 def _sobras(palavras: list[str], do_outro_lado: list[str]) -> list[str]:
-    """As palavras sem par, emendadas as que se seguem: a linha pode quebrar no meio de uma."""
+    """As palavras sem par, emendadas as que se seguem: a linha pode quebrar no meio de uma.
+
+    As de data não contam. A página pronta mostra a data gravada, e a do original, a de hoje.
+    """
     pares = Counter(do_outro_lado)
     sobras: list[str] = []
     emendar = False
     for palavra in palavras:
-        if pares[palavra] > 0:
+        if palavra in _DE_DATA or pares[palavra] > 0:
             pares[palavra] -= 1
             emendar = False
         elif emendar:
@@ -74,11 +76,10 @@ def _sobras(palavras: list[str], do_outro_lado: list[str]) -> list[str]:
     return sobras
 
 
-def _trechos(palavras: list[str]) -> Iterator[str]:
+def _trechos(palavra: str) -> Iterator[str]:
     pontas = " " * (_TRECHO - 1)
-    for palavra in palavras:
-        com_pontas = f"{pontas}{palavra}{pontas}"
-        yield from (com_pontas[i : i + _TRECHO] for i in range(len(palavra) + _TRECHO - 1))
+    com_pontas = f"{pontas}{palavra}{pontas}"
+    return (com_pontas[i : i + _TRECHO] for i in range(len(palavra) + _TRECHO - 1))
 
 
 def mostra_a_mais(pronta: str, original: str) -> bool:
@@ -90,12 +91,13 @@ def mostra_a_mais(pronta: str, original: str) -> bool:
     do_original = _linhas(original)
     da_pronta = _sem_repetir(_linhas(pronta), do_original)
     palavras = [palavra for linha in do_original for palavra in linha]
-    disponiveis = Counter(_trechos(_sobras(palavras, da_pronta)))
-    seguidos = 0
-    for trecho in _trechos(_sobras(da_pronta, palavras)):
-        falta = disponiveis[trecho] <= 0
-        disponiveis[trecho] -= 1
-        seguidos = seguidos + 1 if falta else 0
-        if seguidos == NOVOS_SEGUIDOS:
-            return True
+    disponiveis = Counter(t for sobra in _sobras(palavras, da_pronta) for t in _trechos(sobra))
+    for sobra in _sobras(da_pronta, palavras):
+        seguidos = 0
+        for trecho in _trechos(sobra):
+            falta = disponiveis[trecho] <= 0
+            disponiveis[trecho] -= 1
+            seguidos = seguidos + 1 if falta else 0
+            if seguidos == NOVOS_SEGUIDOS:
+                return True
     return False
