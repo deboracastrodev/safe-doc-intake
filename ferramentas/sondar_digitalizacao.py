@@ -35,7 +35,7 @@ def main() -> None:
                 if linha
             ]
             folha = corpus_pdf.folha_de_scanner(BASES[nome], **defeitos)
-            linhas = [" ".join(linha.split()) for linha in reconhecedor.linhas(folha)]
+            linhas = [" ".join(linha.split()) for linha in reconhecedor.ler(folha).linhas]
             total += len(esperadas)
             certas += sum(linha in linhas for linha in esperadas)
         nomes = ", ".join(f"{defeito} {nivel}" for defeito, nivel in defeitos.items())

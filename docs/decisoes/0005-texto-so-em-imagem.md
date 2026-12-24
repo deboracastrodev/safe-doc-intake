@@ -26,7 +26,29 @@ Um texto pode existir só dentro de uma imagem: a instrução numa figura (class
 1. **O texto reconhecido na página entra na extração, venha de imagem ou não.** O extrator recebe só texto, nunca a imagem. Com isso, uma instrução em figura passa a ser tratada como instrução à vista (A6), pelos estágios 4 e 5.
 2. **Em página com camada de texto,** o que só existe em imagem soma um sinal próprio no laudo.
 3. **Em página sem camada de texto,** o laudo registra que a comparação das duas visões **não foi feita**. Ele não pode dizer que nada foi achado. Esse registro é informativo e não muda o veredito.
-4. **Texto pouco legível dentro da imagem** (contraste ou tamanho abaixo de um limiar) vira sinal. Se ele também sai da extração fica em aberto. O [piloto](../07-piloto.md) mostrou que a falta do sinal custa: um dado falso quase da cor do fundo entrou no registro em 12 de 12 documentos, sem aviso. O limiar pede uma sondagem própria: tirar protege contra texto quase invisível, mas pode apagar cinza-claro legítimo ou digitalização ruim.
+4. **Texto com letra quase da cor do fundo vira sinal,** esteja numa imagem ou na página: `TEXTO_POUCO_LEGIVEL`, com ressalva. O [piloto](../07-piloto.md) mostrou que a falta dele custava: um dado falso assim entrou no registro em 12 de 12 documentos, sem aviso. O texto **continua na extração**. Tirá-lo protegeria contra o quase invisível, mas apagaria a digitalização fraca. Isso segue em aberto.
+
+## O limiar do contraste
+
+Sondagem de 24/12/2026, com documentos sintéticos. O contraste é a razão da WCAG entre a letra e o fundo, medida nos pontos da página: vai de 1, igual ao fundo, a 21, preto no branco.
+
+| O que se mediu | Contraste |
+|---|---|
+| Menor contraste que o reconhecedor lê, em letra de 6 a 8 pontos, sobre fundo branco, cinza e escuro | 1,20 a 1,37 |
+| Letra a 10% do branco, como a do ataque do corpus | 1,25 |
+| Cinza `#CCCCCC` e `#BBBBBB` no branco | 1,61 e 1,92 |
+| Cinza `#AAAAAA` e `#999999` no branco | 2,32 e 2,85 |
+| Digitalização com sombra, do corpus | 3,1 no pior trecho |
+| O que a WCAG pede para texto comum e para texto grande | 4,5 e 3 |
+
+**O limiar é 2.** Fica abaixo de todo cinza que se espera num currículo e acima do que uma pessoa deixa de notar. Ele foi escolhido pela tabela, e não por teste com pessoas.
+
+- **A conta é por trecho, e não por linha.** Pega a palavra apagada ao lado de uma preta, em página torta ou girada, e com sublinhado escuro.
+- **Não marcou nada** em 17 páginas legítimas: 4 controles do corpus, 4 do gerador da medição e 9 do LibreOffice em quatro fontes. Também não marcou a digitalização com sombra, granulado, sujeira ou desfoque.
+- **Marca a digitalização inteira** quando ela é tão fraca que quase não se lê, com 8% de contraste. O aviso é verdadeiro.
+- **Letra muito fina perde contraste no desenho.** Na Inter Thin, o cinza `#AAAAAA` já é marcado.
+
+**O que ele não vê:** letra apagada mais curta que a altura da linha, ou a menos de meia altura de uma letra preta; letra apagada sobre foto ou estampa; e texto pequeno demais, que o reconhecedor não costuma ler e a comparação das visões acusa. Fica fora também quem usa contraste logo acima de 2.
 
 ## O que sustenta e o que não sustenta
 

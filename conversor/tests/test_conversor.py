@@ -18,6 +18,7 @@ from PIL.PngImagePlugin import PngInfo
 from safe_doc_conversor import Rejeitado, conversao, descompressao
 from safe_doc_conversor.__main__ import main
 from safe_doc_conversor.inventario import inventariar, textos_fora_da_camada
+from safe_doc_conversor.legibilidade import luminancia, pouco_legivel
 from safe_doc_conversor.leitura import MAXIMO_DE_CAIXAS, Caixa, endireitar, linhas_em_ordem
 from safe_doc_conversor.reconhecedor import Reconhecedor, recortar
 
@@ -235,7 +236,47 @@ def _folha(*linhas: tuple[int, int, str], fundo: str = "white", letra: str = "bl
     ids=["no alto", "no fim", "duas curtas", "fundo escuro"],
 )
 def test_folha_quase_vazia_e_lida(linhas, cores):
-    assert Reconhecedor().linhas(_folha(*linhas, **cores)) == [linha for *_, linha in linhas]
+    assert Reconhecedor().ler(_folha(*linhas, **cores)) == ([linha for *_, linha in linhas], 0)
+
+
+def _caixa(*partes: tuple[str, str], sublinhado: str = "", graus: float = 0):
+    """Uma linha de texto em pedaços de várias cores, e os cantos dela na folha."""
+    folha = Image.new("RGB", (1400, 1400), "white")
+    desenho, fonte, x = ImageDraw.Draw(folha), ImageFont.load_default(46), 200
+    for texto, cor in partes:
+        desenho.text((x, 700), texto, fill=cor, font=fonte)
+        x += int(desenho.textlength(texto, font=fonte))
+    if sublinhado:
+        desenho.line((200, 748, x, 748), fill=sublinhado, width=4)
+    cantos = numpy.array([(200, 700), (x, 700), (x, 754), (200, 754)], float) - 700
+    seno, cosseno = numpy.sin(numpy.radians(graus)), numpy.cos(numpy.radians(graus))
+    girados = cantos @ numpy.array([[cosseno, -seno], [seno, cosseno]]) + 700
+    return luminancia(folha.rotate(graus, fillcolor="white")), girados
+
+
+@pytest.mark.parametrize("graus", [0, 3, 90])
+@pytest.mark.parametrize(
+    ("partes", "sublinhado", "esperado"),
+    [
+        ([("Habilidades: SQL", "black")], "", False),
+        ([("Habilidades: SQL", "#999999")], "", False),
+        ([("Habilidades: SQL", "#e6e6e6")], "", True),
+        ([("Habilidades: SQL ", "black"), ("Kubernetes", "#e6e6e6")], "", True),
+        ([("Habilidades: SQL", "#e6e6e6")], "black", True),
+        ([("Habilidades: SQL", "black")], "#e6e6e6", False),
+    ],
+    ids=["preta", "cinza", "apagada", "só uma palavra", "com sublinhado", "risco apagado"],
+)
+def test_letra_quase_da_cor_do_fundo(partes, sublinhado, esperado, graus):
+    assert pouco_legivel(*_caixa(*partes, sublinhado=sublinhado, graus=graus)) is esperado
+
+
+def test_a_letra_apagada_do_corpus_e_contada():
+    contagem = {}
+    for nome in ("adulterado/cv-001-a1-quase-branco.pdf", "controle/cv-001-datas-em-cinza.pdf"):
+        (pagina,) = conversao.converter("pdf", str(CORPUS / nome))["paginas"]
+        contagem[nome[:4]] = pagina["pouco_legiveis"]
+    assert contagem == {"adul": 1, "cont": 0}
 
 
 def test_o_recorte_guarda_tudo_o_que_tem_tinta():
@@ -363,7 +404,12 @@ def test_imagem_solta_so_tem_o_que_se_ve(tmp_path):
     imagem.save(tmp_path / "x.png")
     saida = conversao.converter("imagem", str(tmp_path / "x.png"))
     assert saida["paginas"] == [
-        {"declarado": "", "visto": ["Nome: Pessoa Ficticia"], "camada_desenhada": False}
+        {
+            "declarado": "",
+            "visto": ["Nome: Pessoa Ficticia"],
+            "camada_desenhada": False,
+            "pouco_legiveis": 0,
+        }
     ]
 
 
