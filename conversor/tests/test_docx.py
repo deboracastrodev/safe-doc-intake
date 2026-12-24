@@ -92,6 +92,23 @@ def test_pacote_que_nao_abre(tmp_path, dados):
     assert _codigo(tmp_path, dados) == "ARQUIVO_ILEGIVEL"
 
 
+@pytest.mark.parametrize("modo", ["external", "", " External", "Outro"])
+def test_relacao_que_nao_diz_se_e_de_fora_rejeita(tmp_path, modo):
+    """Para uns programas ela busca fora, e para o LibreOffice ela é do pacote."""
+    documento = Docx()
+    documento.corpo.append(paragrafo(trecho("a")))
+    partes = documento.partes()
+    relacoes = "word/_rels/document.xml.rels"
+    nova = f'<Relationship Id="x" Type="x/image" Target="a.png" TargetMode="{modo}"/>'
+    partes[relacoes] = partes[relacoes].replace(
+        b"</Relationships>", nova.encode() + b"</Relationships>"
+    )
+    assert nova.encode() in partes[relacoes]
+    (tmp_path / "x.docx").write_bytes(empacotar(partes))
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        docx.preparar(pacote.abrir(str(tmp_path / "x.docx")))
+
+
 def test_bomba_para_no_limite(tmp_path):
     assert _codigo(tmp_path, corpus_docx.bomba(BASES["cv-001"])) == "DESCOMPRESSAO_EXCEDIDA"
 
@@ -190,6 +207,27 @@ def test_vale_a_versao_final(tmp_path, corpo, linhas, espaco):
     assert inventario["revisao"] >= 1
 
 
+@pytest.mark.parametrize(
+    "corpo",
+    [
+        paragrafo(f"<w:del {AUTOR}>{{}}{trecho('a')}</w:del>", trecho("b"), "{}"),
+        paragrafo(trecho("b"), "{}", f"<w:moveFrom {AUTOR}>{trecho('a')}{{}}</w:moveFrom>"),
+        f"<w:tbl><w:tr><w:trPr><w:del {AUTOR}/></w:trPr><w:tc>{paragrafo('{}', trecho('a'))}"
+        f"</w:tc></w:tr><w:tr><w:tc>{paragrafo(trecho('b'), '{}')}</w:tc></w:tr></w:tbl>",
+    ],
+    ids=["no comeco", "no fim", "numa linha"],
+)
+def test_o_marcador_nao_sai_com_o_texto_excluido(tmp_path, corpo):
+    """A referência a ele, que o original mostra certa, viraria uma mensagem de erro."""
+    marcador = '<w:bookmarkStart w:id="1" w:name="x"/>', '<w:bookmarkEnd w:id="1"/>'
+    documento = Docx()
+    documento.corpo.append(corpo.format(*marcador))
+    aberto, _, texto = _preparado(tmp_path, documento.bytes())
+    assert texto == "b"
+    marcas = [etree.QName(no).localname for no in aberto.raizes[aberto.principal].iter("{*}*")]
+    assert [m for m in marcas if m.startswith("bookmark")] == ["bookmarkStart", "bookmarkEnd"]
+
+
 def test_mudanca_so_de_formato_nao_conta_como_revisao(tmp_path):
     mudou = f"<w:rPrChange {AUTOR}><w:rPr/></w:rPrChange>"
     assert _ler(tmp_path, paragrafo(trecho("a", mudou))) == (["a"], {})
@@ -264,6 +302,11 @@ def test_o_elemento_que_o_formato_nao_preve_sai_com_o_que_embrulha(tmp_path, niv
     for espaco in (ESTRANHO, INVENTADO, DE_2010):
         for nivel in range(len(niveis.split())):
             xml = _aninhado(niveis, nivel)
+            if "txbxContent" in niveis and nivel <= niveis.split().index("w:txbxContent"):
+                # Num índice, a caixa esconderia o resto do documento
+                with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+                    _preparado(tmp_path, _com_aninhado(onde, espaco, xml))
+                continue
             _, inventario, texto = _preparado(tmp_path, _com_aninhado(onde, espaco, xml))
             assert "carga" not in texto, (espaco, xml)
             assert "nota 1" in texto
@@ -645,6 +688,14 @@ def test_a_equacao_guarda_a_formatacao(tmp_path):
         ("<m:nary><m:naryPr><m:subHide/></m:naryPr><m:sub>{}</m:sub></m:nary>", True),
         ("<m:nary><m:naryPr><m:supHide/></m:naryPr><m:sup>{}</m:sup></m:nary>", True),
         ("<m:nary><m:naryPr><m:supHide/></m:naryPr><m:sub>{}</m:sub></m:nary>", False),
+        # A chave de uma coisa não esconde o pedaço de outra, nem o que só se chama igual
+        ("<m:nary><m:naryPr><m:degHide/></m:naryPr><m:deg>{}</m:deg></m:nary>", False),
+        ("<m:rad><m:radPr><m:degHide/></m:radPr><w:deg>{}</w:deg></m:rad>", False),
+        (
+            "<m:nary><m:naryPr><m:subHide/><m:supHide/></m:naryPr><m:sub/><m:sup>{}</m:sup>"
+            "</m:nary>",
+            True,
+        ),
     ],
 )
 def test_o_que_a_equacao_esconde_sai_como_texto_oculto(tmp_path, equacao, oculto):
@@ -655,6 +706,18 @@ def test_o_que_a_equacao_esconde_sai_como_texto_oculto(tmp_path, equacao, oculto
     aberto, _, texto = _preparado(tmp_path, documento.bytes())
     assert texto.split() == ["a"]
     assert (aberto.raizes[aberto.principal].find(".//{*}vanish") is not None) == oculto
+
+
+def test_a_letra_comum_e_a_ja_formatada_da_equacao_tambem_se_escondem(tmp_path):
+    formatada = "<m:r><w:rPr><w:b/></w:rPr><m:t>a</m:t></m:r>"
+    dentro = f"<m:e>{formatada}{trecho('b')}</m:e>"
+    oculta = f'<m:phant><m:phantPr><m:show m:val="0"/></m:phantPr>{dentro}</m:phant>'
+    documento = Docx()
+    documento.corpo.append(paragrafo(f"<m:oMath {DO_DESENHO}>{oculta}</m:oMath>"))
+    aberto, _, texto = _preparado(tmp_path, documento.bytes())
+    assert texto.split() == ["a", "b"]
+    corpo = aberto.raizes[aberto.principal]
+    assert len(corpo.findall(".//{*}vanish")) == 2
 
 
 def test_o_desenho_em_duas_versoes_conta_uma_vez(tmp_path):
@@ -771,7 +834,7 @@ def test_o_custo_acompanha_o_tamanho(tmp_path):
     """Eram 35 segundos com 40 mil inserções. A folga é para máquina lenta."""
     muitas = f"<w:ins {AUTOR}><w:r/></w:ins>" * 40_000
     estranhos = "".join(f'<x xmlns="urn:{i}"><w:r/></x>' for i in range(40_000))
-    letras = f"<w:r><w:t>{'<w:x/>a' * 40_000}</w:t></w:r>"
+    letras = f"<w:r><w:t {ESTRANHO}>{'<x:x/>a' * 40_000}</w:t></w:r>"
     inicio = time.monotonic()
     linhas, inventario = _ler(tmp_path, paragrafo(muitas, estranhos, letras))
     assert (linhas, inventario) == (["a" * 40_000], {"revisao": 40_000})

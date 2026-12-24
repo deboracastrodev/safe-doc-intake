@@ -22,8 +22,18 @@ from . import fontes
 from .arvore import filho, ligado, remover, somar
 from .campos import exigir_campos_inteiros, valores_da_maquina
 from .marcas import limpar
-from .nomes import atributo, do_texto, escrito, ligacao, nome_local, tirar_estranhos
+from .nomes import (
+    atributo,
+    do_desenho,
+    do_texto,
+    do_vml,
+    escrito,
+    ligacao,
+    nome_local,
+    tirar_estranhos,
+)
 from .pacote import Pacote, Relacao
+from .pedacos import exigir_forma_inteira, exigir_inteiro, tirar
 
 _NA_PAGINA = {"footnotes", "endnotes", "chartSpace", "dataModel"}
 """Raízes das partes que a página mostra, além do corpo, dos cabeçalhos e dos rodapés."""
@@ -100,14 +110,11 @@ def _raiz(pacote: Pacote, parte: str) -> str:
 
 def _tirar_elementos(pacote: Pacote, parte: str) -> dict[str, str]:
     """Tira da parte o que embute ou chama. Devolve a classe de cada relação que ele usava."""
-    usadas = {}
-    raiz = pacote.raizes.get(parte)
-    for no in list(raiz.iter()) if raiz is not None else []:
-        if classe := _ELEMENTOS_PROIBIDOS.get(nome_local(no)):
-            exigir_campos_inteiros(no)
-            usadas[ligacao(no)] = classe
-            remover(no)
-    return usadas
+    if (raiz := pacote.raizes.get(parte)) is None:
+        return {}
+    ativos = [no for no in raiz.iter() if nome_local(no) in _ELEMENTOS_PROIBIDOS]
+    tirar(raiz, set(ativos))
+    return {ligacao(no): _ELEMENTOS_PROIBIDOS[nome_local(no)] for no in ativos}
 
 
 def _classe_da_relacao(pacote: Pacote, parte: str, relacao: Relacao) -> str | None:
@@ -207,6 +214,9 @@ def _tirar_cabecalhos_sem_uso(pacote: Pacote) -> int:
     em_uso = _cabecalhos_em_uso(pacote)
     saem = {p for secao in _secoes(pacote) for p in secao.partes.values() if p} - set(em_uso)
     saem |= {p for p in pacote.alcancadas() if _raiz(pacote, p) in ("hdr", "ftr")} - set(em_uso)
+    textos = [pacote.raizes[p] for p in saem if p in pacote.raizes]
+    for raiz in textos:
+        exigir_campos_inteiros(raiz)
     relacoes = pacote.relacoes(pacote.principal)
     nomes = {r.nome for r in relacoes if r.alvo in saem and not r.externa}
     for no in list(pacote.raizes[pacote.principal].iter()):
@@ -215,7 +225,7 @@ def _tirar_cabecalhos_sem_uso(pacote: Pacote) -> int:
     for relacao in relacoes:
         if relacao.nome in nomes:
             remover(relacao.no)
-    return sum(bool(_texto(pacote.raizes[p])) for p in saem if p in pacote.raizes)
+    return sum(bool(_texto(raiz)) for raiz in textos)
 
 
 def _tirar_notas_sem_uso(pacote: Pacote, partes: list[str]) -> int:
@@ -229,6 +239,7 @@ def _tirar_notas_sem_uso(pacote: Pacote, partes: list[str]) -> int:
             chamada = _NOTAS.get(do_texto(no))
             separador = atributo(no, "type") not in ("", "normal")
             if chamada and not separador and (chamada, atributo(no, "id")) not in chamadas:
+                exigir_campos_inteiros(no)
                 tiradas += bool(_texto(no))
                 remover(no)
     return tiradas
@@ -241,12 +252,18 @@ def _tem_texto(no: etree._Element) -> bool:
     return bool("".join(no.itertext()).strip())
 
 
-def _oculta(no: etree._Element) -> bool:
-    """A forma que o formato manda não mostrar, e que o LibreOffice desenha."""
-    if nome_local(no) in ("docPr", "cNvPr"):
-        return no.get("hidden", "").lower() in ("1", "true", "on")
-    estilo = no.get("style", "").lower().replace(" ", "")
-    return "visibility:hidden" in estilo or "display:none" in estilo
+def _forma_oculta(no: etree._Element) -> etree._Element | None:
+    """A forma que este elemento manda não mostrar, e que o LibreOffice desenha."""
+    if do_vml(no):
+        estilo = no.get("style", "").lower().replace(" ", "")
+        return no if "visibility:hidden" in estilo or "display:none" in estilo else None
+    nome = do_desenho(no)
+    if nome not in ("docPr", "cNvPr") or no.get("hidden", "").lower() not in ("1", "true", "on"):
+        return None
+    if nome == "docPr":
+        return next((p for p in no.iterancestors() if do_texto(p) == "drawing"), None)
+    forma = next((p for p in no.iterancestors() if not do_desenho(p).startswith("nv")), None)
+    return forma if forma is not None and do_desenho(forma) else None
 
 
 def _descricao(no: etree._Element) -> str:
@@ -263,7 +280,7 @@ def _classes(no: etree._Element) -> list[str]:
         return ["metadado"]
     if nome in ("tblCaption", "tblDescription"):
         return ["texto_auxiliar"] if atributo(no, "val").strip() else []
-    classes = ["texto_auxiliar"] if _oculta(no) else []
+    classes = [] if _forma_oculta(no) is None else ["texto_auxiliar"]
     if nome in ("docPr", "cNvPr") and (descricao := _descricao(no)):
         # A imagem repete a descrição do desenho em volta dela
         desenho = next((p for p in no.iterancestors() if nome_local(p) in ("inline", "anchor")), ())
@@ -302,7 +319,7 @@ def preparar(pacote: Pacote) -> dict[str, int]:
     contagem: Counter[str] = Counter(anexo=len(pacote.soltas()), metadado=pacote.listas_sem_dona())
     for raiz in [pacote.raizes[p] for p in pacote.alcancadas() if p in pacote.raizes]:
         for estranho in tirar_estranhos(raiz) if do_texto(raiz) else []:
-            exigir_campos_inteiros(estranho)
+            exigir_inteiro(estranho)
             contagem["texto_auxiliar"] += bool("".join(estranho.itertext()).strip())
             contagem += limpar(estranho)
     dados_do_autor = {
@@ -313,9 +330,8 @@ def preparar(pacote: Pacote) -> dict[str, int]:
     }
     contagem["metadado"] += len(dados_do_autor)
     contagem.update(_cortar_relacoes(pacote))
-    contagem += limpar(
-        pacote.raizes[pacote.principal]
-    )  # as seções que valem são as da versão final
+    # Antes dos cabeçalhos: as seções que valem são as da versão final
+    contagem += limpar(pacote.raizes[pacote.principal])
     contagem["texto_auxiliar"] += _tirar_cabecalhos_sem_uso(pacote)
     na_pagina = _partes_na_pagina(pacote)
     # O desenho pronto do SmartArt repete o texto do modelo de dados, e por isso só é limpo
@@ -331,15 +347,9 @@ def preparar(pacote: Pacote) -> dict[str, int]:
 
 def tirar_formas_ocultas(pacote: Pacote) -> None:
     """Só para o desenho. O texto delas continua declarado, e por isso aparece como oculto."""
-    for raiz in list(pacote.raizes.values()):
-        for no in [n for n in raiz.iter("*") if _oculta(n)]:
-            if nome_local(no) == "docPr":
-                no = next((p for p in no.iterancestors() if nome_local(p) == "drawing"), no)
-            elif nome_local(no) == "cNvPr":
-                pai = no.getparent()
-                no = pai.getparent() if nome_local(pai).startswith("nv") else pai
-            exigir_campos_inteiros(no)
-            remover(no)
+    for raiz in pacote.raizes.values():
+        formas = (_forma_oculta(no) for no in raiz.iter("*"))
+        tirar(raiz, {f for f in formas if f is not None}, exigir_forma_inteira)
 
 
 _ESPACO = {"tab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "-"}

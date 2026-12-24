@@ -6,6 +6,8 @@ O que o LibreOffice esconde não chega ao modelo, e a comparação das visões a
 
 A exceção é o resultado que só tem número ou data. O gravado fica, porque o LibreOffice erra a conta
 e troca a data sem avisar, e um número não leva instrução.
+
+O campo mal montado que faz o LibreOffice esconder o resto do documento rejeita o arquivo.
 """
 
 from __future__ import annotations
@@ -47,21 +49,19 @@ _VAZIOS = {nome: f" {nome} " for nome in _DE_FORA} | {"IF": ' IF 1 = 1 " " " " '
 """A instrução que vai ao desenho no lugar da gravada. O campo ativo perde o endereço. A condição
 perde os dois textos: o LibreOffice poria um deles na página, no lugar do gravado."""
 
-_DA_MAQUINA = {
-    "DATE",
-    "FILENAME",
-    "TEMPLATE",
-    "TIME",
-    "USERINITIALS",
-    "USERNAME",
-}
-"""O valor depende de quando, onde e por quem o arquivo é aberto. Quase nunca é o gravado."""
+_HORA = {"DATE", "TIME"}
+_DA_MAQUINA = _HORA | {"FILENAME", "TEMPLATE"}
+"""O valor depende de quando e onde o arquivo é aberto. Quase nunca é o gravado."""
 
-_REFEITOS = {"DATE", "NUMPAGES", "PAGE", "SECTION", "SECTIONPAGES", "TIME"}
-"""Todo editor calcula de novo ao abrir, a não ser que o campo esteja travado."""
+_REFEITOS = _HORA | {"NUMPAGES", "PAGE"}
+"""O editor calcula de novo ao abrir, a não ser que o campo esteja travado."""
 
-_SEM_RESULTADO = {"ASK", "NEXT", "NEXTIF", "PRIVATE", "RD", "SET", "SKIPIF", "TA", "TC", "XE"}
-"""Nenhum editor mostra o que está gravado."""
+_SEM_RESULTADO = {"NEXT", "NEXTIF", "SET"}
+"""O LibreOffice não mostra o que está gravado, nem quando é um número."""
+
+_INDICES = {"BIBLIOGRAPHY", "INDEX", "TOC"}
+"""O LibreOffice os escreve numa parte própria do documento, e perde texto quando o índice não abre
+o parágrafo ou tem uma caixa no resultado. O que se perde muda com o que a pipe tira."""
 
 _SEM_TEXTO_LIVRE = {
     "AUTHOR",
@@ -87,26 +87,55 @@ _SEM_TEXTO_LIVRE = {
 """A instrução de qualquer outro pode trazer texto, e por isso é contada como texto não lido."""
 
 _VALOR_CURTO = 60
-"""Letras. Uma data por extenso com a hora cabe. O que passa disto não é data nem nome de arquivo,
-e entra na comparação como qualquer texto."""
+_CAMINHO = 260
+"""Letras. No primeiro cabe uma data por extenso com a hora, e no segundo o maior caminho de arquivo
+do Windows. O que passa disto entra na comparação como qualquer texto."""
 
 _NOMES_DE_DATA = (
     "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro "
-    "january february march april may june july august september october november december "
     "segunda terça quarta quinta sexta sábado domingo feira "
-    "monday tuesday wednesday thursday friday saturday sunday"
+    "january february march april may june july august september october november december "
+    "monday tuesday wednesday thursday friday saturday sunday "
+    "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre "
+    "lunes martes miércoles jueves viernes sábado domingo "
+    "janvier février mars avril mai juin juillet août septembre octobre novembre décembre "
+    "lundi mardi mercredi jeudi vendredi samedi dimanche "
+    "januar februar märz april mai juni juli august september oktober november dezember "
+    "montag dienstag mittwoch donnerstag freitag samstag sonntag "
+    "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre dicembre "
+    "lunedì martedì mercoledì giovedì venerdì sabato domenica"
 ).split()
 _COM_NUMERO = {*_NOMES_DE_DATA, *(nome[:3] for nome in _NOMES_DE_DATA)}
-_COM_NUMERO |= {"de", "a", "às", "h", "am", "pm", "r"}
-"""As palavras que podem estar num valor: as da data, as da hora e o R de R$."""
+_COM_NUMERO |= {"hora", "horas", "dia", "dias", "mês", "meses", "ano", "anos"}
+_COM_NUMERO |= {"de", "del", "a", "às", "h", "am", "pm", "st", "nd", "rd", "th", "r"}
+"""As palavras que podem estar num valor: as da data, as do tempo e o R de R$."""
 
 _NOME = re.compile(r'[\s"\\]*(=|\w+)')
-_PALAVRA = re.compile(r"[^\W\d_]+")
+_SERIE = re.compile(r'[\s"\\]*SEQ\W+(\w+)', re.IGNORECASE)
+_PALAVRA = re.compile(r"[^\W\dºª_]+")
+_SEM_PALAVRA = re.compile(r"[\d\s.,:;/()+*=%$€£°ºª–—−-]*")
 
 _HISTORIAS = {"txbxContent", "footnote", "endnote", "rt", "rubyBase"}
 _ALTERNATIVAS = {"Choice", "Fallback"}
-_DO_CAMPO = {"ffData", "fldData", "numberingChange"}
-_SO_TEXTO = {"r", "rPr", "t", "fldChar", "instrText", "bookmarkStart", "bookmarkEnd", "proofErr"}
+_DESENHOS = {"drawing", "object", "pict"}
+_SO_TEXTO = {
+    "attr",
+    "bookmarkEnd",
+    "bookmarkStart",
+    "commentRangeEnd",
+    "commentRangeStart",
+    "commentReference",
+    "fldChar",
+    "instrText",
+    "lastRenderedPageBreak",
+    "noBreakHyphen",
+    "proofErr",
+    "r",
+    "rPr",
+    "smartTag",
+    "smartTagPr",
+    "t",
+}
 """O que pode haver num campo cujo resultado é um valor solto."""
 
 
@@ -118,8 +147,13 @@ class _Campo:
     dentro: bool = False
     """Está dentro de outro campo. O de fora aparece ou não conforme os que ele tem dentro."""
 
+    no_meio: bool = False
+    """Vem, no parágrafo, depois de outro campo, de um desenho ou de uma equação."""
+
     marcas: list[etree._Element] = field(default_factory=list)
     instrucoes: list[etree._Element] = field(default_factory=list)
+    """As letras antes do resultado. As do texto comum também contam para o LibreOffice."""
+
     desde: int | None = None
     """Quantos textos da parte vêm antes do resultado. Nulo enquanto só há instrução."""
 
@@ -145,10 +179,18 @@ class _Campo:
         """O editor não o calcula de novo."""
         return atributo(self.no, "fldLock").lower() in ("1", "true", "on")
 
+    @property
+    def serie(self) -> str:
+        """A sequência que um SEQ conta, como a das figuras."""
+        instrucao = atributo(self.no, "instr") if self.simples else ""
+        achada = _SERIE.match(instrucao or "".join(map(escrito_com_espacos, self.instrucoes)))
+        return achada[1].lower() if achada else ""
+
     def fechar(self, textos: list[etree._Element]) -> None:
         if self.desde is not None:
-            gravados = textos[self.desde : self.desde + _VALOR_CURTO + 1]
-            if sum(len(escrito(no)) for no in gravados) <= _VALOR_CURTO:
+            limite = _CAMINHO if self.nome == "FILENAME" else _VALOR_CURTO
+            gravados = textos[self.desde : self.desde + limite + 1]
+            if sum(len(escrito(no)) for no in gravados) <= limite:
                 self.gravados = gravados
 
     @property
@@ -160,12 +202,17 @@ class _Campo:
             return False
         if nome in _SEM_RESULTADO or nome.startswith("FORM"):
             return False
-        palavras = _PALAVRA.findall("".join(map(escrito, self.gravados)).lower())
-        return bool(self.gravados) and _COM_NUMERO.issuperset(palavras)
+        valor = "".join(map(escrito, self.gravados)).lower()
+        return (
+            any(map(str.isdecimal, valor))
+            and _COM_NUMERO.issuperset(_PALAVRA.findall(valor))
+            and _SEM_PALAVRA.fullmatch(_PALAVRA.sub("", valor)) is not None
+        )
 
     @property
     def da_maquina(self) -> bool:
-        return bool(self.gravados) and self.nome in _DA_MAQUINA and not self.travado
+        travado = self.travado and self.nome in _HORA
+        return bool(self.gravados) and self.nome in _DA_MAQUINA and not travado
 
     def classes(self) -> list[str]:
         nome = self.nome
@@ -200,6 +247,14 @@ def _e_historia(no: etree._Element) -> bool:
     return nome_local(no) in _ALTERNATIVAS
 
 
+def _esconde_o_resto(no: etree._Element) -> bool:
+    """O LibreOffice guarda o que vem depois da anotação de ruby até achar o texto anotado."""
+    nome = do_texto(no)
+    if nome == "ruby":
+        return [n for f in no if (n := do_texto(f)) in ("rt", "rubyBase")] != ["rt", "rubyBase"]
+    return nome == "rt" and do_texto(no.getparent()) != "ruby"
+
+
 class _Leitura:
     """Os campos de uma parte, na ordem do documento."""
 
@@ -212,24 +267,35 @@ class _Leitura:
         self._abertos: list[_Campo] = []
         self._de_fora: list[list[_Campo]] = []
         self._formatos = 0
+        self._em_indice = 0
+        self._no_meio = False
         for evento, no in etree.iterwalk(raiz, events=("start", "end")):
             if evento == "start":
                 self._comecar(no)
             else:
                 self._terminar(no)
         self.inteiros &= not self._abertos
+        if any(campo.no_meio and campo.nome in _INDICES for campo in self.campos):
+            raise Rejeitado("ARQUIVO_ILEGIVEL")
 
     def _comecar(self, no: etree._Element) -> None:
         nome = do_texto(no)
         if self._abertos and not self._formatos and nome not in _SO_TEXTO:
             self._abertos[-1].composto = True
+        if _esconde_o_resto(no) or (nome == "txbxContent" and self._em_indice):
+            raise Rejeitado("ARQUIVO_ILEGIVEL")
         if _e_historia(no):
             self._de_fora.append(self._abertos)
             self._abertos = []
+        elif nome == "p":
+            self._no_meio = False
+        elif nome in _DESENHOS:
+            self._no_meio = True
         elif nome == "rPr":
             self._formatos += 1
         elif nome == "fldSimple":
-            self._abrir(_Campo(no, desde=len(self._textos)))
+            self._abrir(_Campo(no))
+            self._separar()
         elif nome == "fldChar":
             self._ler_marca(no)
         elif nome == "instrText" and self._abertos and self._abertos[-1].desde is None:
@@ -237,10 +303,12 @@ class _Leitura:
         elif nome == "instrText" and escrito(no).strip():
             # O LibreOffice a mostraria na página como texto
             raise Rejeitado("ARQUIVO_ILEGIVEL")
-        elif nome == "t" and escrito(no).strip():
-            self._textos.append(no)
+        elif nome == "t" and escrito(no):
+            if escrito(no).strip():
+                self._textos.append(no)
             if self._abertos and self._abertos[-1].desde is None:
                 self._abertos[-1].composto = True
+                self._abertos[-1].instrucoes.append(no)
 
     def _terminar(self, no: etree._Element) -> None:
         nome = do_texto(no)
@@ -248,19 +316,32 @@ class _Leitura:
             if self._abertos:
                 raise Rejeitado("ARQUIVO_ILEGIVEL")
             self._abertos = self._de_fora.pop()
+            self._no_meio = True
         elif nome == "rPr":
             self._formatos -= 1
         elif nome == "fldSimple":
-            if not self._abertos or self._abertos[-1].no is not no:
+            if self._abertos[-1].no is not no:
                 raise Rejeitado("ARQUIVO_ILEGIVEL")
-            self._abertos.pop().fechar(self._textos)
+            self._fechar()
 
     def _abrir(self, campo: _Campo) -> None:
         if self._abertos:
             self._abertos[-1].composto = True
         campo.dentro = bool(self._abertos) or any(self._de_fora)
+        campo.no_meio, self._no_meio = self._no_meio, True
         self._abertos.append(campo)
         self.campos.append(campo)
+
+    def _separar(self) -> None:
+        campo = self._abertos[-1]
+        if campo.desde is None:
+            campo.desde = len(self._textos)
+            self._em_indice += campo.nome in _INDICES
+
+    def _fechar(self) -> None:
+        campo = self._abertos.pop()
+        self._em_indice -= campo.desde is not None and campo.nome in _INDICES
+        campo.fechar(self._textos)
 
     def _ler_marca(self, no: etree._Element) -> None:
         tipo = atributo(no, "fldCharType")
@@ -272,40 +353,31 @@ class _Leitura:
             self.inteiros = False  # no texto principal ela não fecha nada, e o LibreOffice a ignora
             return
         self._abertos[-1].marcas.append(no)
-        if tipo == "separate" and self._abertos[-1].desde is None:
-            self._abertos[-1].desde = len(self._textos)
+        if tipo == "separate":
+            self._separar()
         elif tipo == "end":
-            self._abertos.pop().fechar(self._textos)
+            self._fechar()
 
 
 def exigir_campos_inteiros(raiz: etree._Element) -> None:
     """Confere um pedaço que vai sair do documento.
 
-    Com uma marca só dele, o campo vizinho terminaria em outro lugar, e a página mostraria o que
-    ele esconde.
+    Com uma marca só dele, o campo vizinho terminaria em outro lugar. E o índice pode esconder o
+    que vem depois dele.
     """
-    if not _Leitura(raiz).inteiros:
+    leitura = _Leitura(raiz)
+    if not leitura.inteiros or any(campo.nome in _INDICES for campo in leitura.campos):
         raise Rejeitado("ARQUIVO_ILEGIVEL")
-
-
-def _esvaziar_marcas(raiz: etree._Element) -> int:
-    """Tira o que alguns programas gravam dentro da marca, onde nada aparece. Conta os com texto."""
-    tirados = 0
-    for marca in [no for no in raiz.iter() if do_texto(no) == "fldChar"]:
-        for no in [f for f in marca if do_texto(f) not in _DO_CAMPO]:
-            exigir_campos_inteiros(no)
-            tirados += bool("".join(no.itertext()).strip())
-            remover(no)
-    return tirados
 
 
 def limpar_campos(raiz: etree._Element) -> Counter[str]:
     """Deixa os campos como vão ao desenho, e conta o que eles trazem."""
-    contagem = Counter(texto_auxiliar=_esvaziar_marcas(raiz))
     campos = _Leitura(raiz).campos
-    contagem += somar(raiz, {campo.no: campo.classes() for campo in campos})
+    contagem = somar(raiz, {campo.no: campo.classes() for campo in campos})
+    # O LibreOffice conta a sequência pelos campos que sobram: ou saem todos, ou não sai nenhum
+    contadas = {campo.serie for campo in campos if campo.nome == "SEQ" and not campo.so_valor}
     for campo in campos:
-        if campo.so_valor:
+        if campo.so_valor and not (campo.nome == "SEQ" and campo.serie in contadas):
             campo.trocar_pelo_valor()
         else:
             campo.esvaziar()

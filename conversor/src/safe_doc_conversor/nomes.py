@@ -27,6 +27,7 @@ _EQUACAO = (
     "http://purl.oclc.org/ooxml/officeDocument/math",
 )
 _ALTERNATIVA = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+_VML = "urn:schemas-microsoft-com:vml"
 _DESENHO = (
     _ALTERNATIVA,
     "http://schemas.openxmlformats.org/drawingml/2006/main",
@@ -41,7 +42,7 @@ _DESENHO = (
     "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
     "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
     "http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas",
-    "urn:schemas-microsoft-com:vml",
+    _VML,
     "urn:schemas-microsoft-com:office:office",
 )
 """Os espaços em que um elemento do desenho pode estar dentro de outro."""
@@ -50,7 +51,7 @@ _CAIXAS = {
     f"{{{_ALTERNATIVA}}}Choice",
     f"{{{_ALTERNATIVA}}}Fallback",
     "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}txbx",
-    "{urn:schemas-microsoft-com:vml}textbox",
+    f"{{{_VML}}}textbox",
 }
 """Fora do texto e da equação, só aqui dentro o formato aceita um elemento do texto."""
 
@@ -81,6 +82,15 @@ def do_texto(no: etree._Element) -> str:
 
 def da_equacao(no: etree._Element) -> str:
     return _nome_em(no, _EQUACAO)
+
+
+def do_desenho(no: etree._Element) -> str:
+    return _nome_em(no, _DESENHO)
+
+
+def do_vml(no: etree._Element) -> str:
+    """O desenho do Word até 2007, com o estilo escrito como numa página da web."""
+    return _nome_em(no, (_VML,))
 
 
 def _chave_em(no: etree._Element, nome: str, espacos: tuple[str, ...]) -> str:
@@ -150,6 +160,8 @@ def tirar_estranhos(raiz: etree._Element) -> list[etree._Element]:
         if pai is None:
             continue
         if (do_texto(pai) or da_equacao(pai)) in _SO_LETRAS:
+            if _e_texto(no):
+                raise Rejeitado("ARQUIVO_ILEGIVEL")
             com_letras[pai] = None
         elif not _cabe(no, pai):
             embrulhos[pai] = None

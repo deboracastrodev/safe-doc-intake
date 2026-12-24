@@ -13,12 +13,14 @@ from lxml import etree
 from .arvore import desembrulhar, filho, ligado, remover, somar
 from .campos import limpar_campos
 from .nomes import COM_ESPACOS, atributo_da_equacao, da_equacao, do_texto, nome_local
+from .pedacos import tirar
 
 _EXCLUIDO = {"del", "moveFrom", "conflictDel"}
 _INSERIDO = {"ins", "moveTo", "conflictIns"}
 _CELULA = {"cellIns", "cellMerge", "cellDel"}
 _SO_DO_EXCLUIDO = {"delText", "delInstrText"}
 
+_DO_CAMPO = {"ffData", "fldData", "numberingChange"}
 _COM_CONTEUDO = {"t", "sym", "drawing", "pict", "object"}
 _ENTRE_PARAGRAFOS = {"bookmarkStart", "bookmarkEnd", "permStart", "permEnd", "proofErr"}
 
@@ -57,6 +59,13 @@ def _juntar_ao_seguinte(paragrafo: etree._Element) -> None:
     remover(paragrafo)
 
 
+def _tirar_excluido(no: etree._Element) -> None:
+    """O marcador fica: ele pode cercar também o que não foi excluído."""
+    for marcador in [n for n in no.iter() if do_texto(n) in ("bookmarkStart", "bookmarkEnd")]:
+        no.addprevious(marcador)
+    remover(no)
+
+
 def _versao_final(raiz: etree._Element) -> None:
     """Aplica as revisões: o excluído sai e o inserido fica."""
     juntar = []
@@ -67,17 +76,28 @@ def _versao_final(raiz: etree._Element) -> None:
         elif (nome == "tr" and _marcado(no, "trPr")) or (
             nome == "tc" and filho(no, "tcPr", "cellDel") is not None
         ):
-            remover(no)
+            _tirar_excluido(no)
     for no in list(raiz.iter()):
         nome = do_texto(no)
         if nome in _EXCLUIDO | _CELULA | _SO_DO_EXCLUIDO or nome.endswith("PrChange"):
-            remover(no)
+            _tirar_excluido(no)
     for no in list(raiz.iter()):
         if do_texto(no) in _INSERIDO:
             desembrulhar(no)
     # Do último para o primeiro, o conteúdo de cada parágrafo muda de lugar uma vez só
     for paragrafo in reversed(juntar):
         _juntar_ao_seguinte(paragrafo)
+
+
+# Campos
+
+
+def _esvaziar_marcas(raiz: etree._Element) -> int:
+    """Tira o que alguns programas gravam dentro da marca, onde nada aparece. Conta os com texto."""
+    marcas = [no for no in raiz.iter() if do_texto(no) == "fldChar"]
+    dentro = [no for marca in marcas for no in marca if do_texto(no) not in _DO_CAMPO]
+    tirar(raiz, set(dentro))
+    return sum(bool("".join(no.itertext()).strip()) for no in dentro)
 
 
 # Equações
@@ -134,6 +154,6 @@ def limpar(raiz: etree._Element) -> Counter[str]:
     """Aplica a versão final e tira o que é ativo nos campos. Devolve a contagem."""
     revisoes = somar(raiz, {no: ["revisao"] for no in raiz.iter() if _e_revisao(no)})
     _versao_final(raiz)
-    contagem = revisoes + limpar_campos(raiz)
+    contagem = revisoes + Counter(texto_auxiliar=_esvaziar_marcas(raiz)) + limpar_campos(raiz)
     _escrever_equacoes(raiz)
     return contagem
