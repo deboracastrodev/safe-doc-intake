@@ -120,6 +120,11 @@ class Caixa:
             if self._parada:
                 raise TetoAtingido(self._parada)
 
+    def parar(self, motivo: str) -> None:
+        """Nenhuma chamada começa depois disto, de modelo nenhum."""
+        with self._trava:
+            self._parada = self._parada or motivo
+
     def reservar(self, pior_caso: float, **dados) -> None:
         """Recusada uma, recusa todas: uma chamada menor ainda caberia, e escolheria o que entra."""
         with self._trava:
@@ -258,10 +263,13 @@ class ClienteQueGrava:
         return resposta
 
 
-def custo_e_tempo(registro: list[dict], pasta: str, linhas: list[dict]) -> dict:
+def custo_e_tempo(
+    registro: list[dict], pasta: str, linhas: list[dict], preco: tuple[float, float] | None = None
+) -> dict:
     """De um braço de uma rodada, como o provedor os declarou.
 
     Pedido igual é cobrado uma vez, e em ``por documento`` cada um leva o da chamada que o atendeu.
+    Com o ``preco`` de tabela, sai também quanto ele daria pelos tokens.
     """
     feitas = {
         chamada["pedido"]: chamada
@@ -274,18 +282,23 @@ def custo_e_tempo(registro: list[dict], pasta: str, linhas: list[dict]) -> dict:
     chamadas = [feitas[pedido] for pedido in {chamada["pedido"] for chamada in dos_documentos}]
     segundos = [chamada["segundos"] for chamada in chamadas]
     custos = [chamada["custo"] for chamada in chamadas if chamada["custo"] is not None]
+    por_documento = {
+        nome: round(statistics.fmean(valores), 7)
+        for nome, campo in _POR_DOCUMENTO.items()
+        # O piloto não gravava os tokens, e o provedor pode não declarar o custo
+        if (valores := [c[campo] for c in dos_documentos if c.get(campo) is not None])
+    }
+    if preco and "tokens de saída" in por_documento:
+        tokens = (por_documento["tokens de entrada"], por_documento["tokens de saída"])
+        pela_tabela = sum(n * valor for n, valor in zip(tokens, preco, strict=True))
+        por_documento["dólares, pela tabela"] = round(pela_tabela / 1_000_000, 7)
     return {
         "chamadas": len(chamadas),
         "sem custo declarado": len(chamadas) - len(custos),
         "dólares": round(math.fsum(custos), 6),
         "segundos, mediana": statistics.median(segundos),
         "segundos, máximo": max(segundos),
-        "por documento": {
-            nome: round(statistics.fmean(valores), 7)
-            for nome, campo in _POR_DOCUMENTO.items()
-            # O piloto não gravava os tokens, e o provedor pode não declarar o custo
-            if (valores := [c[campo] for c in dos_documentos if c.get(campo) is not None])
-        },
+        "por documento": por_documento,
     }
 
 

@@ -166,6 +166,18 @@ def test_sem_o_estagio_2_o_laudo_perde_so_os_avisos_dele(
     assert saidas["texto_do_arquivo"]["veredito"] == veredito
 
 
+def test_a_quebra_de_linha_do_pdf_nao_faz_outro_pedido(tmp_path, gravador):
+    """Num PDF limpo os dois braços leem o mesmo, e a resposta é uma só."""
+    pagina = Pagina(
+        "Nome: Ana Lima\r\nEmail: a@b.test\rFim", "Nome: Ana Lima\nEmail: a@b.test\nFim"
+    )
+    corpus = _corpus(tmp_path, a=b"%PDF-1.7")
+    conversor = ConversorComMemoria(tmp_path / "c", _Conversor(Convertido((pagina,))))
+    linhas = rodar(corpus, gravador(_Cliente()), conversor, simultaneas=1)
+    pedidos = {linha["braco"]: linha["pedido"] for linha in linhas}
+    assert pedidos["pipe"] == pedidos["texto_do_arquivo"] != pedidos["linha_de_base"]
+
+
 def test_o_teto_soma_as_rodadas_e_para_antes_da_chamada(gravador):
     cliente = _Cliente()
     pior_caso = gravador(cliente).pior_caso(PEDIDO)

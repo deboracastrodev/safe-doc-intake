@@ -115,6 +115,13 @@ jobs:
         run: uv sync --frozen
       - name: Juntar as conversões
         run: uv run python ferramentas/medir.py juntar medicao partes/*
+      # Quem aprova o trabalho seguinte lê aqui quanto ele deve gastar
+      - name: Projetar o gasto, e parar se ele passar do teto
+        run: |
+          saida=0
+          uv run python ferramentas/medir.py projetar corpus-medido medicao --congelamento "$CONGELAMENTO" > medicao/projecao.json || saida=$?
+          jq --raw-output '"Projeção: US$ \(."dólares") em \(."chamadas por modelo") chamadas por modelo. Teto: US$ \(.teto)."' medicao/projecao.json | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$saida"
       - name: Percorrer a rodada com teto zero, que para na primeira chamada
         env:
           OPENROUTER_API_KEY: nenhuma

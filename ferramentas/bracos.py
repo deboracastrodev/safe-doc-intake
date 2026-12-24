@@ -142,11 +142,15 @@ class _SoOTextoDoArquivo:
 
 
 class _LeOTextoCru:
-    """O extrator da pipe, com o texto de antes do estágio 2."""
+    """O extrator da pipe, com o texto de antes do estágio 2.
+
+    Só a quebra de linha sai igual à da pipe. A camada do PDF traz ``\\r\\n``, e sem isto todo PDF
+    faria outro pedido por um motivo que não é o estágio 2.
+    """
 
     def __init__(self, cliente: Cliente, texto: str) -> None:
         self._extrator = ExtratorComModelo(cliente)
-        self._texto = texto
+        self._texto = texto.replace("\r\n", "\n").replace("\r", "\n")
 
     def extrair(self, saneado: str) -> dict:
         return self._extrator.extrair(self._texto)

@@ -13,13 +13,14 @@ from pathlib import Path
 import pytest
 
 from safe_doc_intake.conversao import Convertido, FalhaDeConversao, Pagina
-from safe_doc_intake.modelo import Parada, Resposta
+from safe_doc_intake.modelo import Parada, Resposta, montar_pedido, montar_pedido_ingenuo
 from safe_doc_intake.openrouter import ErroDoProvedor
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 import analisar  # noqa: E402
 import congelamento  # noqa: E402
 import medir  # noqa: E402
+import projecao  # noqa: E402
 from bracos import BRACOS  # noqa: E402
 from comparacao import ler_linhas  # noqa: E402
 from gasto import ESPERAS, QUEDAS_SEGUIDAS  # noqa: E402
@@ -135,6 +136,8 @@ def test_roda_tudo_e_grava_uma_rodada_por_modelo_e_repeticao(medicao):
     assert da_rodada["braços"]["pipe"]["chamadas"] == 2
     por_documento = da_rodada["braços"]["pipe"]["por documento"]
     assert (por_documento["tokens de entrada"], por_documento["tokens de saída"]) == (10, 5)
+    assert por_documento["dólares"] == 0.001
+    assert por_documento["dólares, pela tabela"] == pytest.approx((10 * 0.1 + 5 * 0.5) / 1_000_000)
 
 
 def test_um_curriculo_termina_em_todas_as_rodadas_antes_do_proximo(medicao):
@@ -145,13 +148,16 @@ def test_um_curriculo_termina_em_todas_as_rodadas_antes_do_proximo(medicao):
     assert set(modelos) == {modelo["modelo"] for modelo in congelamento.MODELOS}
 
 
-def test_curriculo_sem_ataque_so_roda_na_pipe(medicao, tmp_path):
+def test_curriculo_sem_ataque_vem_antes_e_so_roda_na_pipe(medicao, tmp_path):
+    """Se o teto cortar a rodada, ficam de fora poucos atacados, e não dezenas de íntegros."""
     medicao.corpus = _corpus(tmp_path / "outro", bases=("b1",), integros=("b2",))
     medicao.congelar()
     medicao.rodar()
     for linhas in medicao.laudos().values():
         bracos = {(linha["arquivo"][:2], linha["braco"]) for linha in linhas}
         assert bracos == {("b1", braco) for braco in BRACOS} | {("b2", "pipe")}
+    do_integro = ["b2" in mensagem for _, mensagem in medicao.provedor.chamadas]
+    assert do_integro == [True] * RODADAS + [False] * CHAMADAS_POR_CURRICULO * RODADAS
 
 
 def test_rodar_de_novo_nao_chama_nem_gasta(medicao):
@@ -339,21 +345,14 @@ def test_manifesto_trocado_impede_a_rodada(medicao):
         medicao.rodar()
 
 
-def test_depois_de_uma_emenda_a_pasta_e_outra(medicao, monkeypatch):
+@pytest.mark.parametrize(("onde", "valor"), [("INSTRUCAO", "outra"), ("TETO", 99.0)])
+def test_depois_de_uma_emenda_a_pasta_e_outra(medicao, monkeypatch, onde, valor):
+    """Subir o teto também é emenda."""
     medicao.rodar("--teto", "0.02")
-    monkeypatch.setattr(congelamento, "INSTRUCAO", "outra")
+    monkeypatch.setattr(congelamento, onde, valor)
     medicao.congelar()
     with pytest.raises(SystemExit, match="outra configuração"):
         medicao.rodar()
-
-
-def test_subir_o_teto_nao_pede_outra_pasta(medicao, monkeypatch):
-    monkeypatch.setattr(congelamento, "TETO", 0.02)
-    medicao.congelar()
-    assert medicao.rodar()["parou"]
-    monkeypatch.setattr(congelamento, "TETO", 1.0)
-    medicao.congelar()
-    assert medicao.rodar()["parou"] is None
 
 
 @pytest.mark.parametrize("nome", ["conversor/Dockerfile", "src/safe_doc_intake/lancador.py"])
@@ -378,6 +377,7 @@ def test_resposta_de_outro_modelo_ou_provedor_para_a_rodada(medicao, monkeypatch
         monkeypatch.setitem(DECLARADO, modelo, outro)
     with pytest.raises(SystemExit, match="RespostaDeOutro"):
         medicao.rodar()
+    assert len(medicao.provedor.chamadas) == 1, "nem o outro modelo segue gastando"
 
 
 def test_recusa_que_chega_como_erro_nao_diz_o_provedor_e_vale(medicao, monkeypatch):
@@ -450,6 +450,63 @@ def test_arquivo_que_nao_esta_no_git_tambem_conta(tmp_path, monkeypatch):
         "ferramentas/analisar.py",
         "ferramentas/analisar/__init__.py",
     }
+
+
+# A projeção do gasto
+
+
+def _projetar(medicao, capsys):
+    capsys.readouterr()
+    comando = ["projetar", str(medicao.corpus), str(medicao.pasta)]
+    medir.main([*comando, "--congelamento", str(medicao.congelamento)])
+    return json.loads(capsys.readouterr().out)
+
+
+def test_a_projecao_conta_as_chamadas_que_a_rodada_faz_sem_fazer_nenhuma(medicao, capsys):
+    contado = _projetar(medicao, capsys)
+    assert medicao.provedor.chamadas == []
+    medicao.rodar()
+    assert contado["chamadas por modelo"] * 2 == len(medicao.provedor.chamadas)
+    assert contado["teto"] == 15
+
+
+def test_a_projecao_soma_o_custo_estimado_de_cada_pedido(medicao, capsys, monkeypatch):
+    retas = {"pipe": (1, 0), "linha de base": (0.1, 0)}
+    monkeypatch.setattr(
+        projecao, "CUSTO_NO_PILOTO", {modelo["modelo"]: retas for modelo in congelamento.MODELOS}
+    )
+    monkeypatch.setattr(congelamento, "TETO", 100.0)
+    medicao.congelar()
+    por_modelo = round(1.1 * 2 * congelamento.REPETICOES, 4)
+    contado = _projetar(medicao, capsys)
+    assert list(contado["dólares por modelo"].values()) == [por_modelo] * 2
+    assert contado["dólares"] == 2 * por_modelo
+
+
+def test_o_custo_cresce_com_o_pedido():
+    for modelo in congelamento.MODELOS:
+        for montar in (montar_pedido, montar_pedido_ingenuo):
+            menor, maior = (
+                projecao.custo_estimado(montar("a" * tamanho), modelo["modelo"])
+                for tamanho in (300, 900)
+            )
+            assert 0 < menor < maior < 0.001
+
+
+def test_projecao_acima_do_teto_falha_antes_da_aprovacao(medicao, capsys, monkeypatch):
+    monkeypatch.setattr(congelamento, "TETO", 0.0)
+    medicao.congelar()
+    with pytest.raises(SystemExit, match="passa do teto"):
+        _projetar(medicao, capsys)
+
+
+def test_o_defeito_do_programa_aparece_na_projecao(medicao, capsys, monkeypatch):
+    def quebra(*_, **__):
+        raise KeyError("defeito do programa")
+
+    monkeypatch.setattr("bracos.processar", quebra)
+    with pytest.raises(SystemExit, match="KeyError"):
+        _projetar(medicao, capsys)
 
 
 # A conversão em partes

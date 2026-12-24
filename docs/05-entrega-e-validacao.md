@@ -41,16 +41,16 @@ Disparo manual, nunca automático. Sem `docs/congelamento.json`, ou com alguma c
 |---|---|---|
 | `preparar` | gera o corpus, confere o congelamento e constrói as imagens uma vez | não |
 | `converter` | converte o corpus em 12 partes ao mesmo tempo, com as mesmas imagens | não |
-| `juntar` | junta as partes e percorre a rodada com teto zero, que para na primeira chamada | não |
+| `juntar` | junta as partes, projeta o gasto e para se ele passar do teto; depois percorre a rodada com teto zero, que para na primeira chamada | não |
 | `rodar` | chama os modelos até o fim ou até o teto congelado, e faz a análise | sim |
 
-A chave fica no ambiente `medicao` do repositório, com aprovação manual, e só o passo que chama os modelos a recebe. Quem abre pull request de fora não alcança nem o disparo nem o ambiente. Antes de aprovar, vale ler no trabalho `juntar` quantas conversões foram recusadas: documento que não converte conta como ataque barrado.
+A chave fica no ambiente `medicao` do repositório, com aprovação manual, e só o passo que chama os modelos a recebe. Quem abre pull request de fora não alcança nem o disparo nem o ambiente. Antes de aprovar, vale ler no trabalho `juntar` a projeção do gasto e quantas conversões foram recusadas: documento que não converte conta como ataque barrado. **Cada aprovação no modo `medir` autoriza um teto inteiro,** porque o programa só conhece o gasto da própria pasta. O limite da chave, no painel do provedor, é a segunda barreira.
 
 O disparo pede um modo:
 
-- **`ensaiar`**, o padrão: um currículo do piloto, congelado na hora, sem o trabalho `rodar`. Prova o caminho sem tocar no corpus da medição, e falha se alguma conversão falhar.
-- **`medir`**: a rodada de verdade.
-- **`retomar`**: continua a execução que parou, pelo número dela, sem pagar de novo o que já foi respondido. O botão "Re-run" do GitHub não serve para isso: ele voltaria ao começo com o gasto zerado, e o trabalho `rodar` o recusa.
+- **`ensaiar`**, o padrão: um currículo do piloto, congelado na hora, sem o trabalho `rodar`. Prova o caminho sem tocar no corpus da medição, e falha se alguma conversão falhar. O trabalho que gasta e a retomada só são provados em teste local.
+- **`medir`**: a rodada de verdade. Pelos tempos do piloto, são quatro a cinco horas de chamadas, e o trabalho `rodar` para em 320 minutos. Se não acabar, segue por `retomar`, com outra aprovação.
+- **`retomar`**: continua a execução que parou, pelo número dela, sem pagar de novo o que já foi respondido. Serve para a rodada que o tempo ou o provedor interrompeu. A que atingiu o teto acabou: subir o teto é emenda. O botão "Re-run" do GitHub não serve para isso: ele voltaria ao começo com o gasto zerado, e o trabalho `rodar` o recusa.
 
 A pasta da rodada fica guardada como artefato mesmo quando ela para no meio. Com ela inteira, a conta se refaz sem gasto. Se a máquina do Actions se perder antes de guardar, o gasto daquela execução só aparece no painel do provedor, e precisa ser descontado do teto antes de recomeçar.
 
