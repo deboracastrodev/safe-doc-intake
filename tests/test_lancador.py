@@ -176,7 +176,9 @@ def test_interrupcao_da_linha_de_comando_remove_o_conteiner(docker, tmp_path, si
     assert [c.split()[0] for c in chamadas()] == ["run", "rm"]
 
 
-INVENTARIO = "script anexo acao link anotacao campo camada texto_auxiliar metadado revisao".split()
+INVENTARIO = (
+    "script anexo acao link anotacao campo camada texto_auxiliar metadado fonte revisao".split()
+)
 CONVERTIDO = json.dumps(
     {
         "versoes": {"conversor": "0.1.0", "pdfium": "x 1", "reconhecedor": "y 2"},

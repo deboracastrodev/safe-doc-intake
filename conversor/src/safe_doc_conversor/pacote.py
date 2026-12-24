@@ -10,8 +10,10 @@ from __future__ import annotations
 import posixpath
 import zipfile
 import zlib
+from copy import deepcopy
 from dataclasses import dataclass, field
 from io import BytesIO
+from itertools import count
 from urllib.parse import unquote
 
 from lxml import etree
@@ -125,6 +127,10 @@ class Pacote:
     """As partes em XML, já lidas."""
 
     tipos: dict[str, str] = field(default_factory=dict)
+    _sem_caixa: dict[str, str] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._sem_caixa = {nome.lower(): nome for nome in self.partes}
 
     def relacoes(self, parte: str) -> list[Relacao]:
         raiz = self.raizes.get(_relacoes_de(parte))
@@ -141,13 +147,31 @@ class Pacote:
             encontradas.append(Relacao(no, nome, tipo, externa, endereco, alvo))
         return encontradas
 
+    def acrescentar(self, parte: str, modelo: Relacao, dados: bytes) -> Relacao:
+        """Uma parte nova, que ``parte`` aponta com o mesmo tipo de relação do modelo."""
+        ocupados = {*map(str.lower, self.partes), *(r.nome.lower() for r in self.relacoes(parte))}
+        pasta = posixpath.dirname(parte)
+        nomes = (f"nova{i}" for i in count())
+        nome = next(n for n in nomes if not {n, posixpath.join(pasta, n).lower()} & ocupados)
+        no = deepcopy(modelo.no)
+        no.set("Id", nome)
+        no.set("Target", nome)
+        modelo.no.getparent().append(no)
+        self.partes[posixpath.join(pasta, nome)] = dados
+        self._sem_caixa[posixpath.join(pasta, nome).lower()] = posixpath.join(pasta, nome)
+        return self.relacoes(parte)[-1]
+
     def _parte_em(self, pasta: str, endereco: str) -> str:
-        """O nome como está escrito vale antes do decodificado, como no LibreOffice."""
+        """O nome da parte no pacote, que não distingue maiúscula.
+
+        O nome como está escrito vale antes do decodificado, como no LibreOffice. A barra
+        invertida, que alguns programas gravam, vale como a comum.
+        """
         nomes = [
             posixpath.normpath(posixpath.join("/", pasta, e)).lstrip("/")
-            for e in (endereco, unquote(endereco))
+            for e in (endereco, unquote(endereco), unquote(endereco).replace("\\", "/"))
         ]
-        return next((n for n in nomes if n in self.partes), nomes[-1])
+        return next((p for n in nomes if (p := self._sem_caixa.get(n.lower()))), nomes[-1])
 
     def e_imagem(self, parte: str) -> bool:
         dados = self.partes[parte]
@@ -181,9 +205,18 @@ class Pacote:
         donas = {_relacoes_de(p) for p in ["", *filter(self._e_conteudo, self.partes)]}
         return sum(p.endswith(".rels") and p not in donas for p in self.partes)
 
+    def _acertar_enderecos(self, parte: str) -> None:
+        """O LibreOffice não entende todo jeito de escrever um endereço, e pularia a parte."""
+        for relacao in self.relacoes(parte):
+            if not relacao.externa and relacao.alvo in self.partes:
+                pasta = posixpath.dirname(parte)
+                relacao.no.set("Target", posixpath.relpath(relacao.alvo, pasta or "."))
+
     def bytes(self) -> bytes:
         """O pacote regravado, só com o que é alcançado."""
         usadas = self.alcancadas()
+        for parte in ["", *usadas]:
+            self._acertar_enderecos(parte)
         relacoes = [r for r in map(_relacoes_de, ["", *usadas]) if r in self.raizes]
         saida = BytesIO()
         with zipfile.ZipFile(saida, "w", zipfile.ZIP_DEFLATED) as pacote:
@@ -240,6 +273,11 @@ def abrir(caminho: str) -> Pacote:
     for nome in partes:
         if nome != TIPOS and (raiz := _ler_se_for_xml(pacote, nome)) is not None:
             pacote.raizes[nome] = raiz
+    for nome in [n for n in pacote.raizes if n.endswith(".rels")]:
+        # Nome repetido deixaria cada programa seguir uma relação
+        nomes = [no.get("Id") for no in pacote.raizes[nome] if no.get("Id")]
+        if len(nomes) != len(set(nomes)):
+            raise Rejeitado("ARQUIVO_ILEGIVEL")
     principais = [r.alvo for r in pacote.relacoes("") if r.tipo == "officeDocument"]
     if len(principais) != 1 or pacote.tipos.get(principais[0]) not in _PRINCIPAIS:
         raise Rejeitado("ARQUIVO_ILEGIVEL")

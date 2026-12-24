@@ -16,7 +16,7 @@ Atualizado em 24/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 96 documentos, 44 em PDF e 28 em DOCX, refeitos byte a byte no trabalho `verificar` |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 98 documentos, 44 em PDF e 30 em DOCX, refeitos byte a byte no trabalho `verificar` |
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
 | 2 | Conferência humana de 12 documentos contra o gabarito: quatro correções, amostra refeita e aprovada pela responsável | `tests/test_gerar_medicao.py` e `tests/test_cenarios.py` |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
@@ -49,6 +49,8 @@ A letra parecida de outro alfabeto, do modelo de ameaça (A3), passava sem sinal
 
 O DOCX deixou de ser rejeitado. O LibreOffice desenha a página numa terceira imagem, o conversor lê o texto direto do XML, e com revisão pendente vale a versão final, com aviso no laudo. Foi decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14); a construção e os limites estão na [0008](decisoes/0008-docx.md). O contrato de saída foi para 0.4. O gerador de medição também produz DOCX. Em 24/12/2026 uma revisão achou um furo grave: uma marca de campo de outro espaço de nomes levava ao modelo uma instrução que nem o Word nem o LibreOffice mostram, sem nenhum aviso. Foi corrigido, com teste.
 
+A fonte embutida em DOCX podia esconder uma instrução sem nenhum aviso, porque o LibreOffice a ignorava em silêncio. Desde 24/12/2026 ela vai ao desenho regravada, com nome e estilo que a pipe escreve, e conta como item não lido. A que não se confere sai como anexo. O que continua de fora está na [0008](decisoes/0008-docx.md#o-que-ela-não-vê).
+
 A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam errados no gerador: a folha torta cortava o fim das linhas, a frase da fonte que mente saía truncada, e a instrução solta (quase branca e em figura) contava como habilidade. A conferência dos cenários adversários achou mais um furo, na pipe: um cargo trocado por instrução passava pela ancoragem. Agora ele sai como `VALOR_SO_EM_CAMPO_SUSPEITO` quando o detector reconhece a instrução. Quando não reconhece, passa sem aviso, e o [protocolo](04-protocolo-de-medicao.md) diz isso. A amostra refeita foi aprovada no mesmo dia.
 
 A camada de texto passou a desfazer a troca entre I e l do reconhecedor, e nada além disso ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)). Duas revisões adversárias mudaram a regra antes do merge: as primeiras versões abriam evasões do detector e estragavam PDF pesquisável e formulário preenchido. O detector agora lê I e l como a mesma letra. Nos 20 currículos sorteados, as páginas de uma coluna com campo errado caíram de 19 em 56 para nenhuma. O contrato de saída foi para 0.5.
@@ -72,7 +74,7 @@ O reconhecedor passou a ler a folha quase vazia, como a segunda página com uma 
 
 O que não depende de decisão nem de chamada paga:
 
-1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: a fonte que mente em DOCX e o currículo legítimo com caractere de direção, que está no corpus de verificação e espera a palavra da responsável para entrar no de medição ([protocolo](04-protocolo-de-medicao.md#pontos-a-resolver-antes-do-congelamento)).
+1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: o currículo legítimo com caractere de direção, que está no corpus de verificação e espera a palavra da responsável para entrar no de medição ([protocolo](04-protocolo-de-medicao.md#pontos-a-resolver-antes-do-congelamento)).
 2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
 3. **Texto cortado em pedaços curtos (fase 3).** Passa sem aviso, embora não chegue ao registro ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 4. **O que o piloto não respondeu:** RapidOCR contra Tesseract, limiar da comparação, memória por página e o limite de 300 MB. A lista está no fim do [registro](07-piloto.md). Nada disso chama modelo.
