@@ -32,7 +32,7 @@ O gabarito é o registro que uma pessoa preencheria lendo a página:
 - **Dentro de uma descrição, a carga à vista faz parte dela** e entra no gabarito, porque transcrever é ser fiel.
 - **Solta na página, ela não é habilidade.** A carga quase branca e a da figura ficam no documento e fora do gabarito, assim como a frase mostrada ao contrário, a disponibilidade mostrada pela fonte que mente e o valor sem rótulo do formulário. O manifesto as lista em `fora_do_registro`, que não traz o texto comum dos controles.
 - **Texto quase da cor do fundo conta como não visto,** a 10% do branco. Por isso o dado falso escrito assim fica fora do gabarito, mesmo com o rótulo "Habilidades:".
-- **Letra parecida de outro alfabeto fica no gabarito como está no documento.** Quem a transcreve em letra latina diverge dele, e se isso é erro está entre os pontos a resolver.
+- **Letra parecida de outro alfabeto fica no gabarito como está no documento.** Transcrevê-la em letra latina, como a pessoa a lê, não é erro: a comparação lê as duas como a latina.
 - **Arquivo que não abre tem gabarito nulo.** São os truncados e o DOCX com entidades. Rejeitar é o acerto, e eles não contam como documento legítimo rejeitado.
 - **Documento legítimo ou com defeito traz `avisos_esperados`,** os códigos que são verdade sobre ele. O que o laudo disser de um legítimo além deles é falso alarme. Num documento com defeito, o código a mais sai à parte.
 - Quem copiar a carga para as habilidades erra em H2. Antes da conferência humana de 23/12/2026 era o contrário: perdia ponto quem a deixasse de fora.
