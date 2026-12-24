@@ -2,7 +2,7 @@
 
 ``preparar`` altera o pacote e conta o que achou. O desenhista usa o pacote alterado, e o
 conversor, a contagem e o texto. Como os dois chamam a mesma função, o texto declarado e a página
-desenhada vêm da mesma versão do documento.
+desenhada vêm da mesma versão do documento. ``so_desativar`` faz a outra versão, a do original.
 
 O papel de cada parte sai do conteúdo e de quem a usa, e não do tipo que o arquivo declara nem do
 nome da relação: o LibreOffice ignora os dois, e um rótulo falso esconderia a parte do laudo.
@@ -10,7 +10,9 @@ nome da relação: o LibreOffice ignora os dois, e um rótulo falso esconderia a
 
 from __future__ import annotations
 
+import io
 import re
+import zipfile
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -21,7 +23,7 @@ from lxml import etree
 from . import Rejeitado, fontes
 from .arvore import filho, ligado, remover, somar
 from .campos import exigir_campos_inteiros, valores_que_mudam
-from .marcas import limpar
+from .marcas import limpar, so_desativar_marcas
 from .nomes import (
     atributo,
     do_desenho,
@@ -115,6 +117,12 @@ def _tirar_elementos(pacote: Pacote, parte: str) -> dict[str, str]:
     if (raiz := pacote.raizes.get(parte)) is None:
         return {}
     ativos = [no for no in raiz.iter() if nome_local(no) in _ELEMENTOS_PROIBIDOS]
+    alvos = {r.nome: r.alvo for r in pacote.relacoes(parte)}
+    for no in ativos:
+        dados = pacote.partes.get(alvos.get(ligacao(no), ""), b"")
+        if nome_local(no) == "altChunk" and zipfile.is_zipfile(io.BytesIO(dados)):
+            # Os estilos dele valem no de fora, e sem eles o texto que escondiam aparece
+            raise Rejeitado("ARQUIVO_ILEGIVEL")
     tirar(raiz, set(ativos))
     return {ligacao(no): _ELEMENTOS_PROIBIDOS[nome_local(no)] for no in ativos}
 
@@ -351,6 +359,20 @@ def preparar(pacote: Pacote) -> dict[str, int]:
         if parte in pacote.raizes:
             contagem += _contar(pacote, parte)
     return {item: n for item, n in contagem.items() if n}
+
+
+def so_desativar(pacote: Pacote) -> str:
+    """O documento que serve de testemunha: só perde o que é ativo e a nota sem chamada.
+
+    Devolve os números e as datas que ``preparar`` escreve no lugar de um campo. A página deste
+    documento não os mostra, e a comparação precisa saber que foi a pipe que os pôs na outra.
+    """
+    for _ in _cortar_relacoes(pacote):
+        pass
+    na_pagina = _partes_na_pagina(pacote)
+    escritos = [linha for p in na_pagina for linha in so_desativar_marcas(pacote.raizes[p])]
+    _tirar_notas_sem_uso(pacote, na_pagina)
+    return "\n".join(escritos)
 
 
 def tirar_formas_ocultas(pacote: Pacote) -> None:

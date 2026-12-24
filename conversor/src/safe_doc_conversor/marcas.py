@@ -13,7 +13,7 @@ from lxml import etree
 
 from . import Rejeitado
 from .arvore import desembrulhar, filho, ligado, mais_de_fora, remover, somar
-from .campos import limpar_campos
+from .campos import desativar_campos, limpar_campos
 from .nomes import COM_ESPACOS, atributo_da_equacao, da_equacao, do_texto, nome_local
 from .pedacos import tirar
 
@@ -153,6 +153,14 @@ def _escrever_equacoes(raiz: etree._Element) -> None:
         remover(no)
     for no in [n for n in raiz.iter() if da_equacao(n) == "oMathPara"]:
         desembrulhar(no)
+
+
+def so_desativar_marcas(raiz: etree._Element) -> list[str]:
+    """Só tira o que é ativo nos campos e escreve as equações. Devolve os valores que ``limpar``
+    escreveria no lugar de um campo."""
+    valores = desativar_campos(raiz)
+    _escrever_equacoes(raiz)
+    return valores
 
 
 def limpar(raiz: etree._Element) -> Counter[str]:

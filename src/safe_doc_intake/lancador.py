@@ -26,7 +26,7 @@ from .conversao import (
     ler_saida_do_desenhista,
 )
 
-_MAXIMO_DE_SAIDA = 16 * 1024 * 1024
+_MAXIMO_DE_SAIDA = 32 * 1024 * 1024
 CODIGOS_DO_DOCKER = {125, 126, 127}
 """O Docker os usa quando falta a imagem, o runtime ou o comando. O conversor não os usa, mas um
 conversor tomado pode imitá-los."""
@@ -119,9 +119,9 @@ class ConversorEmConteiner:
                 if tipo != "docx":
                     return ler_saida_do_conversor(self._rodar(self._imagem, [tipo], documento))
                 saida = self._rodar(self._desenhista, [], documento)
-                pdf, versao = ler_saida_do_desenhista(saida)
-                desenho = _gravar(Path(pasta) / "desenho", pdf)
-                saida = self._rodar(self._imagem, [tipo], documento, desenho)
+                pdfs, versao = ler_saida_do_desenhista(saida)
+                desenhos = [_gravar(Path(pasta) / nome, pdf) for nome, pdf in pdfs.items()]
+                saida = self._rodar(self._imagem, [tipo], documento, *desenhos)
         except OSError:
             detalhe = "não foi possível preparar o documento"
             raise FalhaDeConversao("CONVERSOR_INDISPONIVEL", detalhe) from None

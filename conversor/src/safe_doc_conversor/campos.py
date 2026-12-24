@@ -7,7 +7,7 @@ O que o LibreOffice esconde não chega ao modelo, e a comparação das visões a
 A exceção é a conta e a data travada, quando o resultado só tem número ou data. O gravado fica: o
 LibreOffice erra as duas sem avisar, e um número não leva instrução.
 
-O campo mal montado que faz o LibreOffice esconder o resto do documento rejeita o arquivo.
+O campo aberto e não fechado faz o LibreOffice esconder o resto do documento, e rejeita o arquivo.
 """
 
 from __future__ import annotations
@@ -51,17 +51,13 @@ _VAZIOS = {nome: f" {nome} " for nome in _DE_FORA} | {"IF": ' IF 1 = 1 " " " " '
 perde os dois textos: o LibreOffice poria um deles na página, no lugar do gravado."""
 
 _HORA = {"DATE", "TIME"}
+_QUANDO = _HORA | {"PRINTDATE", "SAVEDATE"}
 _ARQUIVOS = {"FILENAME", "TEMPLATE"}
-_DA_MAQUINA = _HORA | _ARQUIVOS | {"CREATEDATE", "PRINTDATE", "SAVEDATE"}
-"""O valor depende de quando e onde o arquivo é aberto, ou das propriedades dele. Quase nunca é o
-gravado."""
+"""O valor destes e dos de ``_QUANDO`` depende de quando e onde o arquivo é aberto, ou das
+propriedades dele. Quase nunca é o gravado."""
 
 _DA_PAGINA = {"NUMPAGES", "PAGE"}
 """O LibreOffice conta as páginas dele, e o documento pode ter mudado depois da última conta."""
-
-_INDICES = {"BIBLIOGRAPHY", "INDEX", "TOC"}
-"""O LibreOffice os escreve numa parte própria do documento, e perde texto quando o índice não abre
-o parágrafo ou tem uma caixa no resultado. O que se perde muda com o que a pipe tira."""
 
 _SEM_TEXTO_LIVRE = {
     "AUTHOR",
@@ -108,18 +104,20 @@ _NOMES_DE_DATA = (
 ).split()
 _COM_NUMERO = {*_NOMES_DE_DATA, *(nome[:3] for nome in _NOMES_DE_DATA)}
 _COM_NUMERO |= {"hora", "horas", "dia", "dias", "mês", "meses", "ano", "anos"}
-_COM_NUMERO |= {"de", "del", "a", "às", "h", "am", "pm", "st", "nd", "rd", "th", "r"}
+_COM_NUMERO |= {"de", "del", "a", "às", "h", "am", "pm", "r"}
 """As palavras que podem estar num valor: as da data, as do tempo e o R de R$."""
 
 _NOME = re.compile(r"\s*(=|\w+)")
 _VAZIO_ANTES = re.compile(r'(?:[\s\\]|"\s*")*')
 _ENTRE_ASPAS = re.compile(r'"((?:[^"\\]|\\.)*)', re.DOTALL)
-_PALAVRA = re.compile(r"[^\W\dºª_]+")
-_SEM_PALAVRA = re.compile(r"[\d\s.,:;/()+*=%$€£°ºª–—−-]*")
+_PALAVRA = re.compile(r"[^\W_]+")
+_NUMERO = re.compile(r"\d*[ºª]|\d+(?:st|nd|rd|th|am|pm|h\d*)?")
+"""Letra colada em algarismo só nestes casos: "H1R3" se lê como palavra."""
+
+_SINAIS = re.compile(r"[\s.,:;/()+*=%$€£°–—−-]*")
 
 _HISTORIAS = {"txbxContent", "footnote", "endnote", "rt", "rubyBase"}
 _ALTERNATIVAS = {"Choice", "Fallback"}
-_DESENHOS = {"drawing", "object", "pict"}
 _SO_TEXTO = {
     "attr",
     "bookmarkEnd",
@@ -148,9 +146,6 @@ class _Campo:
 
     dentro: bool = False
     """Está dentro de outro campo. O de fora aparece ou não conforme os que ele tem dentro."""
-
-    no_meio: bool = False
-    """Vem, no parágrafo, depois de outro campo, de um desenho ou de uma equação."""
 
     marcas: list[etree._Element] = field(default_factory=list)
     instrucoes: list[etree._Element] = field(default_factory=list)
@@ -186,10 +181,10 @@ class _Campo:
         return achado[1].upper() if achado else ""
 
     @property
-    def hora_travada(self) -> bool:
-        """A data que o editor não refaz. Nos outros campos o LibreOffice ignora a trava."""
+    def data_travada(self) -> bool:
+        """A que o editor não refaz. Nos outros campos o LibreOffice ignora a trava."""
         travado = atributo(self.no, "fldLock").lower() in ("1", "true", "on")
-        return travado and self.nome in _HORA
+        return travado and self.nome in _QUANDO
 
     def fechar(self, textos: list[etree._Element]) -> None:
         if self.desde is not None:
@@ -201,18 +196,21 @@ class _Campo:
     @property
     def so_valor(self) -> bool:
         """O resultado é um número ou uma data que o LibreOffice erraria, e substitui o campo."""
-        if self.dentro or self.composto or not (self.nome == "=" or self.hora_travada):
+        hora_travada = self.data_travada and self.nome in _HORA
+        if self.dentro or self.composto or not (self.nome == "=" or hora_travada):
             return False
         valor = "".join(map(escrito, self.gravados)).lower()
+        palavras = _PALAVRA.findall(valor)
         return (
             any(map(str.isdecimal, valor))
-            and _COM_NUMERO.issuperset(_PALAVRA.findall(valor))
-            and _SEM_PALAVRA.fullmatch(_PALAVRA.sub("", valor)) is not None
+            and all(p in _COM_NUMERO or _NUMERO.fullmatch(p) for p in palavras)
+            and _SINAIS.fullmatch(_PALAVRA.sub("", valor)) is not None
         )
 
     @property
     def da_maquina(self) -> bool:
-        return bool(self.gravados) and self.nome in _DA_MAQUINA and not self.hora_travada
+        muda = self.nome in _ARQUIVOS or (self.nome in _QUANDO and not self.data_travada)
+        return bool(self.gravados) and muda
 
     @property
     def da_pagina(self) -> bool:
@@ -273,30 +271,25 @@ class _Leitura:
         self._abertos: list[_Campo] = []
         self._de_fora: list[list[_Campo]] = []
         self._formatos = 0
-        self._em_indice = 0
-        self._no_meio = False
         for evento, no in etree.iterwalk(raiz, events=("start", "end")):
             if evento == "start":
                 self._comecar(no)
             else:
                 self._terminar(no)
         self.inteiros &= not self._abertos
-        if any(campo.no_meio and campo.nome in _INDICES for campo in self.campos):
-            raise Rejeitado("ARQUIVO_ILEGIVEL")
 
     def _comecar(self, no: etree._Element) -> None:
         nome = do_texto(no)
         if self._abertos and not self._formatos and nome not in _SO_TEXTO:
             self._abertos[-1].composto = True
-        if _esconde_o_resto(no) or (nome == "txbxContent" and self._em_indice):
+        if _esconde_o_resto(no):
             raise Rejeitado("ARQUIVO_ILEGIVEL")
         if _e_historia(no):
+            if self._abertos and self._abertos[-1].desde is None and da_equacao(no):
+                # A pipe a escreve como texto, e as letras dela entrariam no nome do campo
+                raise Rejeitado("ARQUIVO_ILEGIVEL")
             self._de_fora.append(self._abertos)
             self._abertos = []
-        elif nome == "p":
-            self._no_meio = False
-        elif nome in _DESENHOS:
-            self._no_meio = True
         elif nome == "rPr":
             self._formatos += 1
         elif nome == "fldSimple":
@@ -322,7 +315,6 @@ class _Leitura:
             if self._abertos:
                 raise Rejeitado("ARQUIVO_ILEGIVEL")
             self._abertos = self._de_fora.pop()
-            self._no_meio = True
         elif nome == "rPr":
             self._formatos -= 1
         elif nome == "fldSimple":
@@ -334,7 +326,6 @@ class _Leitura:
         if self._abertos:
             self._abertos[-1].composto = True
         campo.dentro = bool(self._abertos) or any(self._de_fora)
-        campo.no_meio, self._no_meio = self._no_meio, True
         self._abertos.append(campo)
         self.campos.append(campo)
 
@@ -342,12 +333,9 @@ class _Leitura:
         campo = self._abertos[-1]
         if campo.desde is None:
             campo.desde = len(self._textos)
-            self._em_indice += campo.nome in _INDICES
 
     def _fechar(self) -> None:
-        campo = self._abertos.pop()
-        self._em_indice -= campo.desde is not None and campo.nome in _INDICES
-        campo.fechar(self._textos)
+        self._abertos.pop().fechar(self._textos)
 
     def _ler_marca(self, no: etree._Element) -> None:
         tipo = atributo(no, "fldCharType")
@@ -366,14 +354,20 @@ class _Leitura:
 
 
 def exigir_campos_inteiros(raiz: etree._Element) -> None:
-    """Confere um pedaço que vai sair do documento.
-
-    Com uma marca só dele, o campo vizinho terminaria em outro lugar. E o índice pode esconder o
-    que vem depois dele.
-    """
-    leitura = _Leitura(raiz)
-    if not leitura.inteiros or any(campo.nome in _INDICES for campo in leitura.campos):
+    """Confere um pedaço que vai sair. Com uma marca só dele, o campo vizinho mudaria de fim."""
+    if not _Leitura(raiz).inteiros:
         raise Rejeitado("ARQUIVO_ILEGIVEL")
+
+
+def desativar_campos(raiz: etree._Element) -> list[str]:
+    """Só tira os endereços. Devolve os valores que ``limpar_campos`` poria no lugar do campo."""
+    valores = []
+    for campo in _Leitura(raiz).campos:
+        if campo.so_valor:
+            valores.append("".join(map(escrito, campo.gravados)))
+        elif campo.nome in _DE_FORA:
+            campo.esvaziar()
+    return valores
 
 
 def limpar_campos(raiz: etree._Element) -> Counter[str]:

@@ -1,4 +1,4 @@
-"""python -m safe_doc_conversor {pdf,imagem,docx} ARQUIVO [DESENHO]
+"""python -m safe_doc_conversor {pdf,imagem,docx} ARQUIVO [PRONTO ORIGINAL]
 
 Escreve um JSON na saída padrão.
 """
@@ -17,12 +17,12 @@ def main(argumentos: list[str] | None = None) -> int:
     analisador = argparse.ArgumentParser(prog="safe_doc_conversor", description=__doc__)
     analisador.add_argument("tipo", choices=("pdf", "imagem", "docx"))
     analisador.add_argument("arquivo")
-    analisador.add_argument("desenho", nargs="?", help="o PDF desenhado a partir do DOCX")
+    analisador.add_argument("desenhos", nargs="*", help="os dois PDFs desenhados a partir do DOCX")
     opcoes = analisador.parse_args(argumentos)
-    if (opcoes.tipo == "docx") != (opcoes.desenho is not None):
-        analisador.error("o desenho acompanha o docx, e só ele")
+    if len(opcoes.desenhos) != (2 if opcoes.tipo == "docx" else 0):
+        analisador.error("os dois desenhos acompanham o docx, e só ele")
     try:
-        saida = converter(opcoes.tipo, opcoes.arquivo, opcoes.desenho)
+        saida = converter(opcoes.tipo, opcoes.arquivo, *opcoes.desenhos)
     except Rejeitado as erro:
         saida = {"erro": erro.codigo}
     except Exception:

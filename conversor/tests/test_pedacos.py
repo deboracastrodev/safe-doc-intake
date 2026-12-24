@@ -39,14 +39,24 @@ def _documento(*corpo: str) -> Docx:
     return documento
 
 
-def _desenhado(pasta: Path, documento: Docx) -> tuple[str, str]:
-    """O corpo que vai ao LibreOffice, e o texto declarado."""
+def _preparado(pasta: Path, documento: Docx) -> pacote.Pacote:
     (pasta / "x.docx").write_bytes(documento.bytes())
     aberto = pacote.abrir(str(pasta / "x.docx"))
     docx.preparar(aberto)
-    declarado = docx.texto(aberto, 2)[0]
+    return aberto
+
+
+def _pronto(pasta: Path, documento: Docx) -> bytes:
+    """O arquivo que vai ao LibreOffice."""
+    aberto = _preparado(pasta, documento)
     docx.tirar_formas_ocultas(aberto)
-    with zipfile.ZipFile(io.BytesIO(aberto.bytes())) as novo:
+    return aberto.bytes()
+
+
+def _desenhado(pasta: Path, documento: Docx) -> tuple[str, str]:
+    """O corpo que vai ao LibreOffice, e o texto declarado."""
+    declarado = docx.texto(_preparado(pasta, documento), 2)[0]
+    with zipfile.ZipFile(io.BytesIO(_pronto(pasta, documento))) as novo:
         return novo.read("word/document.xml").decode(), declarado
 
 
@@ -116,11 +126,7 @@ def test_o_estilo_que_esconde_fica(tmp_path):
     documento = _documento(CARGA)
     oculto = '<w:style w:styleId="a"><w:rPr><w:vanish style="display:none"/></w:rPr></w:style>'
     documento.parte("styles", "styles.xml", f"<w:styles {W}>{oculto}</w:styles>", "text/xml")
-    (tmp_path / "x.docx").write_bytes(documento.bytes())
-    aberto = pacote.abrir(str(tmp_path / "x.docx"))
-    docx.preparar(aberto)
-    docx.tirar_formas_ocultas(aberto)
-    with zipfile.ZipFile(io.BytesIO(aberto.bytes())) as novo:
+    with zipfile.ZipFile(io.BytesIO(_pronto(tmp_path, documento))) as novo:
         assert b"vanish" in novo.read("word/styles.xml")
 
 
@@ -139,8 +145,8 @@ LUGARES = {
 @pytest.mark.parametrize("onde", LUGARES.values(), ids=LUGARES)
 @pytest.mark.parametrize(
     "dentro",
-    [ABERTO, marca_de_campo("end"), RUBY_SEM_BASE, campo("INDEX", ""), campo("BIBLIOGRAPHY", "")],
-    ids=["campo que abre", "campo que fecha", "ruby sem base", "indice", "bibliografia"],
+    [ABERTO, marca_de_campo("end"), RUBY_SEM_BASE],
+    ids=["campo que abre", "campo que fecha", "ruby sem base"],
 )
 def test_o_pedaco_que_mexe_no_que_vem_depois_rejeita(tmp_path, onde, dentro):
     _rejeita(tmp_path, _documento(onde(dentro), CARGA))
@@ -216,7 +222,7 @@ def test_elemento_do_formato_dentro_das_letras_rejeita(tmp_path, letras, dentro)
 
 
 def test_a_caixa_num_elemento_desconhecido_rejeita(tmp_path):
-    """Dentro de um índice, ela esconde no original o resto do documento."""
+    """O texto dela não sai com um elemento que a pipe não conhece."""
     _rejeita(tmp_path, _documento(f"<x:a>{_caixa(trecho('a'), '')}</x:a>", CARGA))
 
 
@@ -266,17 +272,28 @@ SEM_USO = {
         (trecho("a") + campo("PAGE", trecho("7")), True),
         (ABERTO, False),
         (RUBY_SEM_BASE, False),
-        (campo("INDEX", trecho("a")), False),
     ],
-    ids=["inteiro", "campo que abre", "ruby sem base", "indice"],
+    ids=["inteiro", "campo que abre", "ruby sem base"],
 )
 def test_o_que_nao_se_usa_tambem_sai_inteiro(tmp_path, montar, dentro, aceita):
     if not aceita:
         _rejeita(tmp_path, montar(dentro))
         return
-    corpo, declarado = _desenhado(tmp_path, montar(dentro))
-    assert declarado == "carga"
-    assert "carga" in corpo
+    assert _desenhado(tmp_path, montar(dentro))[1] == "carga"
+    with zipfile.ZipFile(io.BytesIO(_pronto(tmp_path, montar(dentro)))) as novo:
+        pacote_inteiro = b"".join(map(novo.read, novo.namelist()))
+    assert b"PAGE" not in pacote_inteiro
+    assert b"headerReference" not in pacote_inteiro
+
+
+def test_tipo_de_cabecalho_que_o_formato_nao_tem_rejeita(tmp_path):
+    _rejeita(tmp_path, _com_cabecalho("outro", CARGA))
+
+
+def test_trecho_no_meio_de_outro_na_equacao_rejeita(tmp_path):
+    """O formato não o prevê, e a formatação de um valeria para o outro."""
+    partido = "<m:r><m:t>a</m:t><m:r><m:t>b</m:t></m:r><m:t>c</m:t></m:r>"
+    _rejeita(tmp_path, _documento(f"<m:oMath>{partido}</m:oMath>"))
 
 
 # O custo
@@ -335,6 +352,9 @@ REPETIDOS = {
     + "<w:t>a</w:t>" * 5_000
     + "</w:fldChar>" * 200
     + "</w:r>",
+    "paragrafos sem fim": "</w:p>"
+    + '<w:p><w:pPr><w:rPr><w:del w:id="1" w:author="x"/></w:rPr></w:pPr></w:p>' * 8_000
+    + "<w:p>",
 }
 
 

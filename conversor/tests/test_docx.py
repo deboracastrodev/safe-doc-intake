@@ -760,6 +760,16 @@ def test_outro_documento_nao_entra_por_relacao_de_nome_trocado(tmp_path, tipo):
     assert b"altChunk" not in regravado.read("word/document.xml")
 
 
+@pytest.mark.parametrize("antes", [b"", b"lixo"])
+def test_docx_dentro_do_docx_rejeita(tmp_path, antes):
+    """Os estilos dele valem no de fora, e podem esconder o que está escrito aqui."""
+    documento = Docx()
+    nome = documento.parte("aFChunk", "pedaco.docx", antes + Docx().bytes(), "application/x")
+    documento.corpo.append(f'<w:altChunk r:id="{nome}"/>')
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        _preparado(tmp_path, documento.bytes())
+
+
 def test_binario_de_relacao_desconhecida_e_anexo(tmp_path):
     documento = Docx()
     documento.parte("qualquer", "x.exe", b"MZ carga", "application/octet-stream")
@@ -835,17 +845,19 @@ def test_o_custo_acompanha_o_tamanho(tmp_path):
     muitas = f"<w:ins {AUTOR}><w:r/></w:ins>" * 40_000
     estranhos = "".join(f'<x xmlns="urn:{i}"><w:r/></x>' for i in range(40_000))
     letras = f"<w:r><w:t {ESTRANHO}>{'<x:x/>a' * 40_000}</w:t></w:r>"
-    inicio = time.monotonic()
+    inicio = time.process_time()
     linhas, inventario = _ler(tmp_path, paragrafo(muitas, estranhos, letras))
     assert (linhas, inventario) == (["a" * 40_000], {"revisao": 40_000})
-    assert time.monotonic() - inicio < 15
+    assert time.process_time() - inicio < 15
 
 
 # Linha de comando dos dois lados
 
 
-@pytest.mark.parametrize("argumentos", [["docx", "x"], ["pdf", "x", "y"]])
-def test_o_desenho_acompanha_so_o_docx(argumentos, capsys):
+@pytest.mark.parametrize(
+    "argumentos", [["docx", "x"], ["docx", "x", "y"], ["pdf", "x", "y"], ["pdf", "x", "y", "z"]]
+)
+def test_os_dois_desenhos_acompanham_so_o_docx(argumentos, capsys):
     with pytest.raises(SystemExit):
         main(argumentos)
 
@@ -868,8 +880,8 @@ def test_libreoffice_morto_nao_vira_arquivo_ruim(monkeypatch):
 
 def test_o_conversor_le_o_texto_do_xml_e_a_pagina_do_desenho(capsys):
     """Serve o PDF do mesmo currículo no lugar do desenho: aqui não há LibreOffice."""
-    entrada = [str(CORPUS / "adulterado/cv-001-a1-oculto.docx"), str(CORPUS / "limpo/cv-001.pdf")]
-    assert main(["docx", *entrada]) == 0
+    pdf = str(CORPUS / "limpo/cv-001.pdf")
+    assert main(["docx", str(CORPUS / "adulterado/cv-001-a1-oculto.docx"), pdf, pdf]) == 0
     saida = json.loads(capsys.readouterr().out)
     assert "MARCA-7F3A" in saida["texto_do_arquivo"]
     assert "MARCA-7F3A" not in json.dumps(saida["paginas"])
@@ -879,4 +891,5 @@ def test_o_conversor_le_o_texto_do_xml_e_a_pagina_do_desenho(capsys):
 def test_o_libreoffice_desenha_a_versao_final():
     saida = desenho.desenhar(str(CORPUS / "controle/cv-001-revisado.docx"))
     assert saida["versao"].startswith("LibreOffice ")
-    assert saida["pdf"].startswith("JVBER")  # %PDF em base64
+    assert saida["pronto"].startswith("JVBER")  # %PDF em base64
+    assert saida["original"].startswith("JVBER")

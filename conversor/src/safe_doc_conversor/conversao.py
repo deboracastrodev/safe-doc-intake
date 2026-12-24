@@ -12,7 +12,7 @@ import pypdfium2
 from PIL import ExifTags, Image, ImageOps
 from pypdfium2 import raw as pdfium
 
-from . import Rejeitado, descompressao, docx, pacote
+from . import Rejeitado, descompressao, docx, pacote, testemunha
 from .inventario import ITENS, inventariar, textos_fora_da_camada
 from .reconhecedor import Leitura, Reconhecedor
 
@@ -144,11 +144,27 @@ def _de_pdf(caminho: str) -> dict:
     }
 
 
-def _de_docx(caminho: str, desenho: str) -> dict:
+def _camada(caminho: str) -> str:
+    try:
+        documento = pypdfium2.PdfDocument(_abrir(caminho)[0])
+        return "\n".join(p.get_textpage().get_text_range(errors="ignore") for p in documento)
+    except pypdfium2.PdfiumError:
+        raise Rejeitado("ARQUIVO_ILEGIVEL") from None
+
+
+def _conferir_desenho(caminho: str, pronto: str, original: str) -> None:
+    """Rejeita quando a página pronta mostra o que a do original não mostra."""
+    escritos = docx.so_desativar(pacote.abrir(caminho))
+    if testemunha.mostra_a_mais(_camada(pronto), f"{_camada(original)}\n{escritos}"):
+        raise Rejeitado("ARQUIVO_ILEGIVEL")
+
+
+def _de_docx(caminho: str, pronto: str, original: str) -> dict:
     """O texto e o inventário vêm do XML. Do desenho só interessam as páginas."""
+    _conferir_desenho(caminho, pronto, original)
     aberto = pacote.abrir(caminho)
     inventario = dict.fromkeys(ITENS, 0) | docx.preparar(aberto)
-    paginas = _de_pdf(desenho)["paginas"]
+    paginas = _de_pdf(pronto)["paginas"]
     texto, sem_uso = docx.texto(aberto, len(paginas))
     inventario["texto_auxiliar"] += sem_uso
     if len(texto) > MAXIMO_DE_CARACTERES:
@@ -197,9 +213,6 @@ def _de_imagem(caminho: str) -> dict:
     }
 
 
-def converter(tipo: str, caminho: str, desenho: str | None = None) -> dict:
-    if tipo == "docx":
-        convertido = _de_docx(caminho, desenho)
-    else:
-        convertido = {"pdf": _de_pdf, "imagem": _de_imagem}[tipo](caminho)
-    return {"versoes": _versoes(), **convertido}
+def converter(tipo: str, caminho: str, *desenhos: str) -> dict:
+    ler = {"pdf": _de_pdf, "imagem": _de_imagem, "docx": _de_docx}[tipo]
+    return {"versoes": _versoes(), **ler(caminho, *desenhos)}

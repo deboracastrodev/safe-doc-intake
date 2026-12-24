@@ -32,6 +32,10 @@ aplicar de outro jeito as regras que ela traz.
 """
 
 
+DESENHOS = ("pronto", "original")
+"""Os PDFs de um DOCX, na ordem em que o conversor os recebe: o que vai à leitura e a testemunha."""
+
+
 class FalhaDeConversao(Exception):
     """O documento não foi convertido. O código e o detalhe vão para o laudo."""
 
@@ -114,11 +118,12 @@ def _ler(saida: bytes, esquema: str) -> dict:
     return objeto
 
 
-def ler_saida_do_desenhista(saida: bytes) -> tuple[bytes, str]:
-    """O PDF e a versão de quem o desenhou. O PDF só é aberto pelo conversor isolado."""
+def ler_saida_do_desenhista(saida: bytes) -> tuple[dict[str, bytes], str]:
+    """Os PDFs e a versão de quem os desenhou. Só o conversor isolado abre os PDFs."""
     objeto = _ler(saida, "desenho")
     try:
-        return base64.b64decode(objeto["pdf"], validate=True), objeto["versao"]
+        pdfs = {nome: base64.b64decode(objeto[nome], validate=True) for nome in DESENHOS}
+        return pdfs, objeto["versao"]
     except ValueError:  # inclui o binascii.Error
         raise FalhaDeConversao("CONVERSAO_INVALIDA", "o desenho não é base64") from None
 

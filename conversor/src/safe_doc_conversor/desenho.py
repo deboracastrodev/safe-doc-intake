@@ -1,6 +1,7 @@
-"""python -m safe_doc_conversor.desenho ARQUIVO. Desenha um DOCX e escreve o PDF num JSON.
+"""python -m safe_doc_conversor.desenho ARQUIVO. Desenha um DOCX e escreve os PDFs num JSON.
 
-Roda na imagem do desenhista, a única que tem o LibreOffice.
+São dois: o do documento pronto e o do original, que serve de testemunha. Roda na imagem do
+desenhista, a única que tem o LibreOffice.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 from . import Rejeitado
-from .docx import preparar, tirar_formas_ocultas
+from .docx import preparar, so_desativar, tirar_formas_ocultas
 from .pacote import abrir
 
 _FILTRO = "pdf:writer_pdf_Export:" + json.dumps(
@@ -38,28 +39,39 @@ def _soffice(pasta: Path, *argumentos: str) -> tuple[int, str]:
     return execucao.returncode, execucao.stdout.decode(errors="replace")
 
 
-def desenhar(caminho: str) -> dict:
+def _pronto(caminho: str) -> bytes:
     pacote = abrir(caminho)
     preparar(pacote)
     tirar_formas_ocultas(pacote)
+    return pacote.bytes()
+
+
+def _original(caminho: str) -> bytes:
+    pacote = abrir(caminho)
+    so_desativar(pacote)
+    return pacote.bytes()
+
+
+def desenhar(caminho: str) -> dict:
+    documentos = {"pronto": _pronto(caminho), "original": _original(caminho)}
     with tempfile.TemporaryDirectory() as temporaria:
         pasta = Path(temporaria)
-        final = pasta / "documento.docx"
-        final.write_bytes(pacote.bytes())
+        arquivos = [pasta / f"{nome}.docx" for nome in documentos]
+        for arquivo, dados in zip(arquivos, documentos.values(), strict=True):
+            arquivo.write_bytes(dados)
         opcoes = ("--headless", "--norestore", "--infilter=MS Word 2007 XML")
-        codigo, _ = _soffice(
-            pasta, *opcoes, "--convert-to", _FILTRO, "--outdir", str(pasta), str(final)
-        )
-        desenho = final.with_suffix(".pdf")
+        saida = ("--convert-to", _FILTRO, "--outdir", str(pasta))
+        codigo, _ = _soffice(pasta, *opcoes, *saida, *map(str, arquivos))
         if codigo >= _MORTO_POR_SINAL:
             # Quem lança precisa saber que o LibreOffice foi morto, e não que o arquivo é ruim
             raise SystemExit(codigo)
-        if not desenho.exists():
+        desenhos = {arquivo.stem: arquivo.with_suffix(".pdf") for arquivo in arquivos}
+        if not all(desenho.exists() for desenho in desenhos.values()):
             raise Rejeitado("ARQUIVO_ILEGIVEL")
         versao = re.match(r"LibreOffice [0-9.]+", _soffice(pasta, "--version")[1])
         return {
             "versao": versao[0] if versao else "LibreOffice",
-            "pdf": base64.b64encode(desenho.read_bytes()).decode(),
+            **{n: base64.b64encode(d.read_bytes()).decode() for n, d in desenhos.items()},
         }
 
 

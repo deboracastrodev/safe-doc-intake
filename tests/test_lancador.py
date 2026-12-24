@@ -120,7 +120,7 @@ def test_saida_sem_fim_e_cortada(docker):
 @pytest.mark.parametrize(("a_mais", "codigo"), [(0, "ARQUIVO_CIFRADO"), (1, "CONVERSAO_INVALIDA")])
 def test_teto_de_saida_no_limite_exato(docker, tmp_path, a_mais, codigo):
     saida = tmp_path / "saida"
-    saida.write_text(ERRO.ljust(16 * 1024 * 1024 + a_mais))
+    saida.write_text(ERRO.ljust(32 * 1024 * 1024 + a_mais))
     docker(f"exec cat {saida}")
     assert _motivo()[0] == codigo
 
@@ -188,9 +188,8 @@ CONVERTIDO = json.dumps(
         "texto_do_arquivo": "",
     }
 )
-DESENHO = json.dumps(
-    {"versao": "LibreOffice 24.2.7.2", "pdf": base64.b64encode(b"%PDF-1.7").decode()}
-)
+PDF = base64.b64encode(b"%PDF-1.7").decode()
+DESENHO = json.dumps({"versao": "LibreOffice 24.2.7.2", "pronto": PDF, "original": PDF})
 
 
 def _desenhista(roteiro: str) -> str:
@@ -208,7 +207,8 @@ def test_docx_passa_pelos_dois_conteineres_com_o_mesmo_isolamento(docker):
     assert saida["versoes"]["conversor"] == "0.1.0; x 1; y 2; LibreOffice 24.2.7.2"
     desenhista, conversor = (c.split() for c in chamadas())
     assert desenhista[-2:] == ["desenhista", "/entrada/documento"]
-    assert conversor[-4:] == ["lê", "docx", "/entrada/documento", "/entrada/desenho"]
+    entradas = [f"/entrada/{nome}" for nome in ("documento", "pronto", "original")]
+    assert conversor[-5:] == ["lê", "docx", *entradas]
 
     def protecoes(comando):
         return [
@@ -218,7 +218,7 @@ def test_docx_passa_pelos_dois_conteineres_com_o_mesmo_isolamento(docker):
     assert protecoes(desenhista) == protecoes(conversor)
     assert "--network=none" in protecoes(desenhista)
     montagens = [o for o in conversor if o.startswith("--mount=")]
-    assert len(montagens) == 2
+    assert len(montagens) == 3
     assert all(m.endswith(",readonly") for m in montagens)
 
 
@@ -229,7 +229,11 @@ def test_docx_passa_pelos_dois_conteineres_com_o_mesmo_isolamento(docker):
         ("exit 137", "CONVERSAO_INTERROMPIDA"),
         ("exit 125", "CONVERSOR_INDISPONIVEL"),
         ("echo lixo", "CONVERSAO_INVALIDA"),
-        ("""echo '{"versao": "x", "pdf": "não é base64"}'""", "CONVERSAO_INVALIDA"),
+        (f"""echo '{{"versao": "x", "pronto": "{PDF}"}}'""", "CONVERSAO_INVALIDA"),
+        (
+            f"""echo '{{"versao": "x", "pronto": "{PDF}", "original": "não é base64"}}'""",
+            "CONVERSAO_INVALIDA",
+        ),
         ("""echo '{"erro": "INVENTADO"}'""", "CONVERSAO_INVALIDA"),
     ],
 )

@@ -15,10 +15,10 @@ from corpus_docx import Docx, _cabecalho, campo, instrucao, marca_de_campo, para
 from safe_doc_conversor import Rejeitado, desenho, docx, pacote
 
 DE_FORA = "DATABASE DDE DDEAUTO IMPORT INCLUDE INCLUDEPICTURE INCLUDETEXT LINK RD".split()
-DA_MAQUINA = "CREATEDATE DATE FILENAME PRINTDATE SAVEDATE TEMPLATE TIME".split()
+DA_MAQUINA = "DATE FILENAME PRINTDATE SAVEDATE TEMPLATE TIME".split()
 SEM_TEXTO_LIVRE = (
-    "AUTHOR MERGEFIELD NOTEREF NUMPAGES PAGE PAGEREF REF SECTION SECTIONPAGES SEQ STYLEREF SYMBOL "
-    "TITLE TOC"
+    "AUTHOR CREATEDATE MERGEFIELD NOTEREF NUMPAGES PAGE PAGEREF REF SECTION SECTIONPAGES SEQ "
+    "STYLEREF SYMBOL TITLE TOC"
 ).split()
 """Escritos também aqui: lidos do código, o nome que saísse de lá levaria o teste dele junto."""
 
@@ -126,15 +126,16 @@ def test_o_numero_da_pagina_nao_entra_na_comparacao(tmp_path, montar, codigo):
 
 
 @pytest.mark.parametrize("trava", ["1", "true", "On"])
-@pytest.mark.parametrize("codigo", ["DATE", "TIME"])
+@pytest.mark.parametrize("codigo", ["DATE", "TIME", "PRINTDATE", "SAVEDATE"])
 def test_o_valor_travado_e_o_que_a_pagina_mostra(tmp_path, codigo, trava):
     corpo = _travado(codigo, trecho("3 de janeiro"), trava)
     assert _ler(tmp_path, corpo) == ("3 de janeiro", {})
 
 
-def test_a_trava_nao_segura_o_nome_do_arquivo(tmp_path):
+@pytest.mark.parametrize("codigo", ["FILENAME", "TEMPLATE"])
+def test_a_trava_nao_segura_o_nome_do_arquivo(tmp_path, codigo):
     """O LibreOffice o refaz assim mesmo."""
-    assert _ler(tmp_path, _travado("FILENAME", CARGA)) == ("", CONTADO)
+    assert _ler(tmp_path, _travado(codigo, CARGA)) == ("", CONTADO)
 
 
 def test_exclusao_nao_disfarca_o_campo_ativo(tmp_path):
@@ -257,6 +258,9 @@ def test_a_condicao_perde_os_dois_textos(tmp_path, montar):
         "3 dicembre 2024",
         "100 horas",
         "3rd March 2019",
+        "10am",
+        "2ª-feira, 3 de maio",
+        "1.º",
     ],
 )
 def test_o_numero_e_a_data_ficam_no_lugar_do_campo(tmp_path, montar, valor):
@@ -272,8 +276,9 @@ def test_o_numero_e_a_data_ficam_no_lugar_do_campo(tmp_path, montar, valor):
     "corpo",
     [
         *(campo(codigo, trecho("7")) for codigo in ("DATE", "REF x", "SEQ x", "SET x", "ASK x")),
-        *(_travado(codigo, trecho("7")) for codigo in ("PAGE", "CREATEDATE")),
+        *(_travado(codigo, trecho("7")) for codigo in ("PAGE", "SAVEDATE")),
         campo("= 1+1", trecho("7 instrução")),
+        *(campo("= 1+1", trecho(valor)) for valor in ("H1R3 TH15 = 100%", "r473 100/100", "7th3")),
         campo("= 1+1", trecho("A")),
         campo("IF 1 = 1", trecho("a")),
         *(campo("= 1+1", trecho(f"7 {letra}")) for letra in ("Ⓐ", "ⓐ", "⒜", "🅐", "🄰", "&amp;")),
@@ -291,8 +296,9 @@ def test_o_numero_e_a_data_ficam_no_lugar_do_campo(tmp_path, montar, valor):
     ],
     ids=[
         *("a data de hoje", "referencia", "sequencia", "variavel", "pergunta"),
-        *("a pagina travada", "a criacao travada"),
+        *("a pagina travada", "a gravacao travada"),
         "tem texto",
+        *("algarismo por letra", "algarismo no meio", "ordinal colado"),
         "so letra",
         "condicao",
         *("circulo", "circulo minusculo", "parenteses", "circulo cheio", "quadrado", "simbolo"),
@@ -403,6 +409,14 @@ def _ruby(anotacao: str, base: str) -> str:
     return f"<w:r><w:ruby>{dentro}</w:ruby></w:r>"
 
 
+@pytest.mark.parametrize("letras", ["", "<m:r><m:t>x</m:t></m:r>"])
+def test_equacao_na_instrucao_rejeita(tmp_path, letras):
+    """Escrita como texto, ela entraria no nome do campo, e "NEXT" passaria a mostrar o gravado."""
+    corpo = _com_instrucao(instrucao("NE") + f"<m:oMath {M}>{letras}</m:oMath>" + instrucao("XT"))
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        _ler(tmp_path, corpo)
+
+
 ABERTO = INICIO + instrucao("MERGEFIELD x") + MEIO
 ATRAVESSA = {
     "abre na caixa": _na_caixa(paragrafo(ABERTO)) + CARGA + FIM,
@@ -448,29 +462,6 @@ def test_campo_que_atravessa_a_nota_rejeita(tmp_path, nota):
 SUMARIO = campo("TOC", trecho("a"))
 
 
-@pytest.mark.parametrize("codigo", ["TOC \\o", "index", "BIBLIOGRAPHY"])
-@pytest.mark.parametrize(
-    "antes",
-    [
-        campo("REF x", trecho("7")),
-        _simples("TITLE", CARGA),
-        INICIO + instrucao("MERGEFIELD x"),
-        _na_caixa(paragrafo("")),
-        *(f"<w:r><w:{desenho}/></w:r>" for desenho in ("object", "pict", "drawing")),
-        f"<m:oMath {M}/>",
-    ],
-    ids=[
-        *("campo", "campo simples", "instrucao", "caixa"),
-        *("objeto", "desenho antigo", "desenho", "equacao"),
-    ],
-)
-def test_indice_no_meio_do_paragrafo_rejeita(tmp_path, codigo, antes):
-    """O LibreOffice perde o texto da volta, e o que ele perde muda com o que a pipe tira."""
-    fim = FIM if antes.startswith(INICIO) and not antes.endswith(FIM) else ""
-    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
-        _ler(tmp_path, antes + campo(codigo, trecho("a")) + fim)
-
-
 @pytest.mark.parametrize(
     "corpo",
     [
@@ -479,21 +470,18 @@ def test_indice_no_meio_do_paragrafo_rejeita(tmp_path, codigo, antes):
         [campo("REF x", trecho("7")), SUMARIO],
         [_na_caixa(paragrafo("")), SUMARIO],
         [campo("TOC", campo("PAGEREF x", trecho("7")) + campo("HYPERLINK x", trecho("a")))],
+        [campo("REF x", trecho("7")) + SUMARIO],
+        [_na_caixa(paragrafo("")) + SUMARIO],
+        [campo("TOC", trecho("a") + _na_caixa(paragrafo("")))],
     ],
-    ids=["sozinho", "depois de texto", "depois de campo", "depois de caixa", "com campos"],
+    ids=[
+        *("sozinho", "depois de texto", "depois de campo", "depois de caixa", "com campos"),
+        *("no meio, depois de campo", "no meio, depois de caixa", "com caixa"),
+    ],
 )
-def test_o_sumario_comum_e_aceito(tmp_path, corpo):
+def test_o_sumario_e_aceito_em_qualquer_lugar(tmp_path, corpo):
+    """O LibreOffice às vezes perde o texto em volta, e a comparação das visões aponta."""
     assert "a" in _preparado(tmp_path, _documento(*corpo))[2]
-
-
-@pytest.mark.parametrize("dentro", ["{}", "<w:hyperlink>{}</w:hyperlink>"])
-def test_caixa_dentro_de_um_indice_rejeita(tmp_path, dentro):
-    """No LibreOffice, ela esconde o resto do documento."""
-    caixa = dentro.format(_na_caixa(paragrafo(trecho("a"))))
-    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
-        _ler(tmp_path, campo("TOC", trecho("a") + caixa))
-    assert _ler(tmp_path, campo("TITLE", trecho("a") + caixa))[0]
-    assert _preparado(tmp_path, _documento(SUMARIO, caixa))[2]
 
 
 @pytest.mark.parametrize(
@@ -637,17 +625,11 @@ PERIODO = "03/1999 a 08/2021"
 @pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa")
 @pytest.mark.parametrize("jeito", JEITOS)
 def test_o_que_o_libreoffice_esconde_nao_passa_calado(tmp_path, jeito):
-    """Passaria calado se estivesse no texto que o modelo recebe e também na página desenhada.
-
-    O índice dentro de outro campo rejeita o arquivo, e por isso não chega a ser desenhado.
-    """
+    """Passaria calado se estivesse no texto que o modelo recebe e também na página desenhada."""
     originais, preparados, lidos = {}, {}, {}
     for i, codigo in enumerate(CODIGOS):
-        corpo = trecho("antes ") + JEITOS[jeito](codigo) + trecho(" depois")
-        documento = _documento(corpo)
+        documento = _documento(trecho("antes ") + JEITOS[jeito](codigo) + trecho(" depois"))
         documento.propriedades(PROPRIEDADES)
-        if jeito == "dentro de outro" and codigo == "TOC":
-            continue
         aberto, _, lidos[f"{i:03}"] = _preparado(tmp_path, documento)
         originais[f"{i:03}"], preparados[f"{i:03}"] = documento.bytes(), aberto.bytes()
     no_original = _paginas(tmp_path / "originais", originais)
@@ -677,14 +659,18 @@ def test_o_periodo_gravado_so_aparece_onde_o_libreoffice_o_mostra(tmp_path, mont
 
 @pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa")
 def test_o_numero_e_a_data_aparecem_como_foram_gravados(tmp_path):
-    """Sozinho, o LibreOffice daria outra soma e a data com dia e mês trocados."""
+    """Sozinho, o LibreOffice daria outra soma e a data com dia e mês trocados. Nas outras duas
+    datas ele mostra o gravado."""
     corpos = {
         "soma": campo("=SUM(ABOVE)", trecho("1.100")),
         "data": _travado('DATE \\@ "dd/MM/yyyy"', trecho("03/01/2020")),
+        "gravacao": _travado("SAVEDATE", trecho("sábado")),
+        "criacao": campo("CREATEDATE", trecho("domingo")),
     }
     preparados = {
         nome: _preparado(tmp_path, _documento(corpo))[0].bytes() for nome, corpo in corpos.items()
     }
     paginas = _paginas(tmp_path / "preparados", preparados)
     lidas = {nome: pagina.strip() for nome, pagina in paginas.items()}
-    assert lidas == {"soma": "1.100", "data": "03/01/2020"}
+    gravadas = {"soma": "1.100", "data": "03/01/2020", "gravacao": "sábado", "criacao": "domingo"}
+    assert lidas == gravadas

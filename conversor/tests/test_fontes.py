@@ -387,7 +387,7 @@ com_libreoffice = pytest.mark.skipif(
 
 def _pagina(pasta: Path, dados: bytes) -> numpy.ndarray:
     (pasta / "x.docx").write_bytes(dados)
-    pdf = base64.b64decode(desenho.desenhar(str(pasta / "x.docx"))["pdf"])
+    pdf = base64.b64decode(desenho.desenhar(str(pasta / "x.docx"))["pronto"])
     return pypdfium2.PdfDocument(pdf)[0].render(scale=2, grayscale=True).to_numpy()
 
 
