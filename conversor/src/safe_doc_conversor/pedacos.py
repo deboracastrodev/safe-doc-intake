@@ -18,13 +18,16 @@ from .campos import exigir_campos_inteiros
 from .nomes import da_equacao, do_texto
 
 _ATIVOS = {"altChunk", "altChunkPr", "control", "subDoc"}
-_CONTEUDO = {
+_DA_FORMA = {"drawing", "txbxContent"}
+_CONTEUDO = _DA_FORMA | {
     "fldSimple",
     "hyperlink",
     "ins",
     "oMath",
     "oMathPara",
+    "object",
     "p",
+    "pict",
     "r",
     "sdt",
     "sdtContent",
@@ -35,8 +38,6 @@ _CONTEUDO = {
     "tr",
 }
 """O que é conteúdo por si. O resto do formato diz algo do que está em volta."""
-
-_DA_FORMA = {"drawing", "txbxContent"}
 
 
 def _exigir(pedaco: etree._Element, permitidos: set[str]) -> None:
