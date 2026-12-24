@@ -36,6 +36,13 @@ Versões travadas com hash em `conversor/uv.lock`. As diretas:
 | Link, anotação e metadado são informação; script, anexo e ação são ressalva; texto auxiliar também é informação | Os primeiros são comuns em currículo legítimo |
 | Limites iniciais: 2 GB, 2 processadores, 128 processos, 120 s | O conversor usou cerca de 650 MB e de 5 a 10 s por página nesta sondagem. A folga é para documento de várias páginas |
 
+## Bases das imagens
+
+As três receitas fixam a imagem de base pelo digest, conferido no Docker Hub em 24/12/2026: `python:3.13.18-slim-trixie` na pipe e no conversor, e `ubuntu:24.04` no desenhista. A etiqueta sozinha muda de conteúdo a cada correção, e o ensaio e a medição poderiam sair de bases diferentes. A imagem da pipe passou a instalar as dependências do `uv.lock`; antes, trazia a versão mais nova do dia.
+
+- **Correção de segurança não entra sozinha.** Trocar o digest é trabalho manual, e a construção não avisa que há um novo. Depois do congelamento, a troca espera o fim da medição.
+- **O que o `apt` instala no desenhista só é exato no LibreOffice.** As fontes e o `python3-lxml` seguem o repositório do Ubuntu 24.04. A medição constrói as imagens uma vez e grava a identidade delas no relatório.
+
 ## Comparação das visões
 
 Trigramas de letras e números, sem acento e sem caixa, em janelas de 15. Uma janela com 60% de trigramas ausentes na outra visão vira um trecho. Não depende da ordem de leitura e tolera erro isolado do reconhecedor.
