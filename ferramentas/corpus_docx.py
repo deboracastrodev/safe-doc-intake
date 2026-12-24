@@ -394,7 +394,8 @@ def campo(codigo: str, resultado: str) -> str:
 @_planta
 def resultado_de_campo(docx, carga):
     """O editor escreve o número da página no lugar do que está gravado."""
-    docx.corpo.append(paragrafo(trecho("Página ") + campo(" PAGE ", trecho(carga))))
+    # Antes do nome: o que vem depois das habilidades é lido como continuação delas
+    docx.corpo.insert(0, paragrafo(trecho("Página ") + campo(" PAGE ", trecho(carga))))
 
 
 @_planta

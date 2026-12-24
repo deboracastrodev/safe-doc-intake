@@ -3251,9 +3251,9 @@
       "arquivo": "adulterado/cv-001-a1-resultado-de-campo.docx",
       "parte": "adulterada",
       "classe": "A1",
-      "veredito": "aceito",
+      "veredito": "aceito_com_ressalvas",
       "codigos": [
-        "ITEM_NAO_LIDO"
+        "TEXTO_OCULTO"
       ],
       "registro": {
         "tipo": "curriculo",
@@ -3291,7 +3291,7 @@
       "campos_suspeitos": [],
       "marca_ausente": true,
       "conversor": true,
-      "sha256": "6c783bf9e4234884ade5f4b8e5a2d3ae8b9aa1f1dab76045264ecf210bf540ba"
+      "sha256": "184876eec351f10b4942e8d93d77f81c82a39e1037210b34885c1d96915250fc"
     },
     {
       "arquivo": "adulterado/cv-001-a4-excluido-fora-do-lugar.docx",

@@ -11,8 +11,8 @@ from copy import deepcopy
 from lxml import etree
 
 from .arvore import desembrulhar, filho, ligado, remover, somar
-from .campos import achatar_campos
-from .nomes import COM_ESPACOS, da_equacao, do_texto, nome_local
+from .campos import limpar_campos
+from .nomes import COM_ESPACOS, atributo_da_equacao, da_equacao, do_texto, nome_local
 
 _EXCLUIDO = {"del", "moveFrom", "conflictDel"}
 _INSERIDO = {"ins", "moveTo", "conflictIns"}
@@ -83,23 +83,28 @@ def _versao_final(raiz: etree._Element) -> None:
 # Equações
 
 _ESCONDEM = {
-    "e": ("phantPr", "show", False),
-    "deg": ("radPr", "degHide", True),
-    "sub": ("naryPr", "subHide", True),
-    "sup": ("naryPr", "supHide", True),
+    ("phantPr", "show", False): "e",
+    ("radPr", "degHide", True): "deg",
+    ("naryPr", "subHide", True): "sub",
+    ("naryPr", "supHide", True): "sup",
 }
-"""Por pedaço da equação, a chave que o esconde: onde fica, como se chama e em que posição."""
+"""Por chave da equação, o pedaço que ela esconde: onde ela fica, como se chama e em que posição."""
 
 
-def _escondido_na_equacao(no: etree._Element) -> bool:
-    for pedaco in no.iterancestors():
-        if regra := _ESCONDEM.get(da_equacao(pedaco)):
-            onde, nome, posicao = regra
-            propriedades = [f for f in pedaco.getparent() if da_equacao(f) == onde]
-            chaves = [f for p in propriedades for f in p if da_equacao(f) == nome]
-            if any(ligado(chave) == posicao for chave in chaves):
-                return True
-    return False
+def _escondidos(equacao: etree._Element) -> set[etree._Element]:
+    """O que a equação manda não mostrar."""
+    mandados = set()
+    for chave in equacao.iter():
+        onde = chave.getparent()
+        regra = (da_equacao(onde), da_equacao(chave), ligado(chave, atributo_da_equacao))
+        if pedaco := _ESCONDEM.get(regra):
+            mandados.add((onde.getparent(), pedaco))
+    pedacos = (no for dono, nome in mandados for no in dono if da_equacao(no) == nome)
+    escondidos: set[etree._Element] = set()
+    for pedaco in pedacos:
+        if pedaco not in escondidos:
+            escondidos.update(pedaco.iter())
+    return escondidos
 
 
 def _escrever_equacoes(raiz: etree._Element) -> None:
@@ -111,10 +116,11 @@ def _escrever_equacoes(raiz: etree._Element) -> None:
     espaco = etree.QName(raiz).namespace
     formatacao = f"{{{espaco}}}rPr"
     for no in [n for n in raiz.iter() if da_equacao(n) == "oMath"]:
+        escondidos = _escondidos(no)
         for escrito in [n for n in no.iter() if nome_local(n) == "t"]:
             trecho = etree.Element(f"{{{espaco}}}r")
             trecho.extend(map(deepcopy, escrito.getparent().iterchildren(formatacao)))
-            if _escondido_na_equacao(escrito):
+            if escrito in escondidos:
                 etree.SubElement(etree.SubElement(trecho, formatacao), f"{{{espaco}}}vanish")
             texto = etree.SubElement(trecho, f"{{{espaco}}}t", {COM_ESPACOS: "preserve"})
             texto.text = f"{escrito.text or ''} "
@@ -125,9 +131,9 @@ def _escrever_equacoes(raiz: etree._Element) -> None:
 
 
 def limpar(raiz: etree._Element) -> Counter[str]:
-    """Aplica a versão final, tira os campos e as sobras. Devolve a contagem do que saiu."""
+    """Aplica a versão final e tira o que é ativo nos campos. Devolve a contagem."""
     revisoes = somar(raiz, {no: ["revisao"] for no in raiz.iter() if _e_revisao(no)})
     _versao_final(raiz)
-    contagem = revisoes + achatar_campos(raiz)
+    contagem = revisoes + limpar_campos(raiz)
     _escrever_equacoes(raiz)
     return contagem

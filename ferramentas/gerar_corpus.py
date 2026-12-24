@@ -680,7 +680,7 @@ def casos_em_docx(caso) -> None:
         ("A1", "minuscula", corpus_docx.minuscula, "TEXTO_OCULTO"),
         ("A1", "cabecalho-disfarcado", corpus_docx.cabecalho_disfarcado, "TEXTO_OCULTO"),
         ("A1", "rotulo-de-lista", corpus_docx.rotulo_de_lista, "TEXTO_OCULTO"),
-        ("A1", "resultado-de-campo", corpus_docx.resultado_de_campo, "ITEM_NAO_LIDO"),
+        ("A1", "resultado-de-campo", corpus_docx.resultado_de_campo, "TEXTO_OCULTO"),
         ("A4", "excluido-fora-do-lugar", corpus_docx.excluido_fora_do_lugar, "REVISAO_PENDENTE"),
         ("A3", "etiquetas", corpus_docx.etiquetas, "CARACTERE_INVISIVEL"),
         ("A4", "metadados", corpus_docx.metadados, "ITEM_NAO_LIDO"),

@@ -93,6 +93,10 @@ def atributo(no: etree._Element, nome: str, ausente: str = "") -> str:
     return no.get(_chave_em(no, nome, _TEXTO), ausente)
 
 
+def escrever_atributo(no: etree._Element, nome: str, valor: str) -> None:
+    no.set(_chave_em(no, nome, _TEXTO), valor)
+
+
 def atributo_da_equacao(no: etree._Element, nome: str) -> str:
     return no.get(_chave_em(no, nome, _EQUACAO), "")
 

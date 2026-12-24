@@ -342,11 +342,11 @@ def test_o_dado_que_o_controle_mostra_fica_como_esta(tmp_path):
     ],
 )
 def test_marca_de_outro_espaco_nao_abre_o_resultado_do_campo(tmp_path, marca, espaco):
-    """O Word e o LibreOffice a ignoram, e escondem o que está na instrução."""
-    na_instrucao = instrucao("QUOTE") + marca.format(espaco) + trecho("carga")
-    do_campo = na_instrucao + marca_de_campo("separate") + trecho("7") + marca_de_campo("end")
+    """O Word e o LibreOffice a ignoram. Se ela valesse, a segunda instrução estaria solta."""
+    na_instrucao = instrucao("QUOTE") + marca.format(espaco) + instrucao(" carga")
+    do_campo = na_instrucao + marca_de_campo("separate") + trecho("a") + marca_de_campo("end")
     lido = _ler(tmp_path, paragrafo(marca_de_campo("begin") + do_campo))
-    assert lido == ([], {"texto_auxiliar": 1})
+    assert lido == (["a"], {"texto_auxiliar": 1})
 
 
 @pytest.mark.parametrize(

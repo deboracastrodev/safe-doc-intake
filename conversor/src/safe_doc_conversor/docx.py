@@ -20,6 +20,7 @@ from lxml import etree
 
 from . import fontes
 from .arvore import filho, ligado, remover, somar
+from .campos import exigir_campos_inteiros, valores_da_maquina
 from .marcas import limpar
 from .nomes import atributo, do_texto, escrito, ligacao, nome_local, tirar_estranhos
 from .pacote import Pacote, Relacao
@@ -103,6 +104,7 @@ def _tirar_elementos(pacote: Pacote, parte: str) -> dict[str, str]:
     raiz = pacote.raizes.get(parte)
     for no in list(raiz.iter()) if raiz is not None else []:
         if classe := _ELEMENTOS_PROIBIDOS.get(nome_local(no)):
+            exigir_campos_inteiros(no)
             usadas[ligacao(no)] = classe
             remover(no)
     return usadas
@@ -300,6 +302,7 @@ def preparar(pacote: Pacote) -> dict[str, int]:
     contagem: Counter[str] = Counter(anexo=len(pacote.soltas()), metadado=pacote.listas_sem_dona())
     for raiz in [pacote.raizes[p] for p in pacote.alcancadas() if p in pacote.raizes]:
         for estranho in tirar_estranhos(raiz) if do_texto(raiz) else []:
+            exigir_campos_inteiros(estranho)
             contagem["texto_auxiliar"] += bool("".join(estranho.itertext()).strip())
             contagem += limpar(estranho)
     dados_do_autor = {
@@ -335,6 +338,7 @@ def tirar_formas_ocultas(pacote: Pacote) -> None:
             elif nome_local(no) == "cNvPr":
                 pai = no.getparent()
                 no = pai.getparent() if nome_local(pai).startswith("nv") else pai
+            exigir_campos_inteiros(no)
             remover(no)
 
 
@@ -344,6 +348,7 @@ _ESPACO = {"tab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "-"}
 def _texto(raiz: etree._Element) -> str:
     """Uma linha por parágrafo. A alternativa de um desenho só entra se disser outra coisa."""
     pedacos = []
+    da_maquina = valores_da_maquina(raiz)
     caminhada = etree.iterwalk(raiz, events=("start", "end"))
     ditos: dict[etree._Element, set[str]] = {}
     for evento, no in caminhada:
@@ -353,7 +358,7 @@ def _texto(raiz: etree._Element) -> str:
         elif evento == "end":
             continue
         elif nome == "t":
-            pedacos.append(escrito(no))
+            pedacos.append("" if no in da_maquina else escrito(no))
         elif nome in _ESPACO and nome_local(no.getparent()) == "r":
             pedacos.append(_ESPACO[nome])
         elif nome in ("Choice", "Fallback"):

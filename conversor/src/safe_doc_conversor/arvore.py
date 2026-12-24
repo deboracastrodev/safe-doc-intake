@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 
 from lxml import etree
 
-from .nomes import atributo, atributo_da_equacao, do_texto, nome_local
+from .nomes import atributo, do_texto, nome_local
 
 
 def remover(no: etree._Element) -> None:
@@ -28,12 +29,9 @@ def filho(no: etree._Element, *caminho: str) -> etree._Element | None:
     return no
 
 
-def ligado(no: etree._Element | None) -> bool:
+def ligado(no: etree._Element | None, ler: Callable[..., str] = atributo) -> bool:
     """Uma chave do formato: a presença liga, e o valor pode desligar."""
-    if no is None:
-        return False
-    valor = atributo(no, "val") or atributo_da_equacao(no, "val")
-    return valor.lower() not in ("0", "false", "off", "no")
+    return no is not None and ler(no, "val").lower() not in ("0", "false", "off", "no")
 
 
 def somar(no: etree._Element, classes: dict[etree._Element, list[str]]) -> Counter[str]:

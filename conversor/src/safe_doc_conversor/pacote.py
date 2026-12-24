@@ -141,10 +141,13 @@ class Pacote:
         for no in raiz:
             endereco = no.get("Target", "")
             alvo = self._parte_em(pasta, endereco)
-            externa = no.get("TargetMode", "").lower() == "external"
+            modo = no.get("TargetMode", "Internal")
+            if modo not in ("Internal", "External"):
+                # "external" é de fora para uns programas e do pacote para o LibreOffice
+                raise Rejeitado("ARQUIVO_ILEGIVEL")
             tipo = no.get("Type", "").rsplit("/", 1)[-1]
             nome = no.get("Id", "")
-            encontradas.append(Relacao(no, nome, tipo, externa, endereco, alvo))
+            encontradas.append(Relacao(no, nome, tipo, modo == "External", endereco, alvo))
         return encontradas
 
     def acrescentar(self, parte: str, modelo: Relacao, dados: bytes) -> Relacao:
