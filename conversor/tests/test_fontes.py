@@ -248,10 +248,9 @@ def test_a_lista_dentro_de_alternativa_vale(tmp_path):
 
 
 def test_o_estilo_que_aponta_para_nada_sai_sem_aviso(tmp_path):
-    fontes = [(NOME, "embedRegular", embaralhar(MENTE)), ("Outra", "embedBold", b"")]
-    sem_parte = _trocar(RELACOES, "font2.odttf", "ausente.odttf")
     documento = _documento(
-        fontes, mudar=lambda partes: (sem_parte(partes), partes.pop("word/fonts/font2.odttf"))
+        [(NOME, "embedRegular", embaralhar(MENTE))],
+        mudar=_trocar(LISTA, "</w:font>", '<w:embedBold r:id="nada"/></w:font>'),
     )
     inventario, partes = _preparado(tmp_path, documento)
     assert inventario == {"fonte": 1}
@@ -282,7 +281,7 @@ def _imagem_no_lugar(partes: dict[str, bytes]) -> None:
         pytest.param(embaralhar(MENTE), "{0}", None, id="chave-quebrada"),
         pytest.param(embaralhar(MENTE), "{0011}", None, id="chave-curta"),
         pytest.param(embaralhar(MENTE), "", None, id="sem-chave"),
-        pytest.param(MENTE, "", _trocar(LISTA, "embedRegular", "sig"), id="nao-usada"),
+        pytest.param(MENTE, "", _trocar(LISTA, "embedRegular r:id", "sig w:id"), id="nao-usada"),
         pytest.param(MENTE, "", _imagem_no_lugar, id="imagem"),
         pytest.param(MENTE, "", _trocar(LISTA, f' w:name="{NOME}"', ""), id="sem-nome"),
         pytest.param(MENTE, "", _fora_da_familia, id="fora-da-familia"),
@@ -339,16 +338,20 @@ def test_a_mesma_parte_ruim_conta_uma_vez(tmp_path):
     assert _preparado(tmp_path, documento)[0] == {"anexo": 1}
 
 
-def test_a_fonte_de_fora_do_pacote_nao_se_busca(tmp_path):
-    """O endereço é o de uma parte que existe, e ainda assim é busca de fora."""
-    externa = _trocar(RELACOES, "/>", ' TargetMode="External"/>')
-    fontes = [(NOME, "embedRegular", MENTE)]
-    inventario, partes = _preparado(tmp_path, _documento(fontes, mudar=externa, chave=""))
-    assert inventario == {"acao": 1, "anexo": 1}
-    assert _lista_de(partes) == []
-
-
 # O que rejeita o arquivo
+
+
+@pytest.mark.parametrize(
+    ("antigo", "novo"),
+    [("/>", ' TargetMode="External"/>'), ("font1.odttf", "font1.odttf?x")],
+    ids=["de fora", "endereco que so o LibreOffice entende"],
+)
+def test_a_fonte_que_a_pipe_nao_acha_rejeita(tmp_path, antigo, novo):
+    """O LibreOffice pode achá-la, e a página mostrar outra letra."""
+    fontes = [(NOME, "embedRegular", MENTE)]
+    mudar = _trocar(RELACOES, antigo, novo)
+    with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
+        _preparado(tmp_path, _documento(fontes, mudar=mudar, chave=""))
 
 
 def test_duas_listas_de_fontes_rejeitam_o_arquivo(tmp_path):

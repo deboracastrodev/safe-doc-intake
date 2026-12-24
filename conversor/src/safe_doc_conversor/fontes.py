@@ -85,25 +85,26 @@ def _as_claras(dados: bytes, chave: str) -> bytes:
     return bytes(a ^ b for a, b in comeco) + dados[_EMBARALHADOS:]
 
 
-def _usos(pacote: Pacote, lista: str, nos: list[etree._Element], renomear: bool) -> Iterator[_Uso]:
+def _usos(pacote: Pacote, lista: str, nos: list[etree._Element]) -> Iterator[_Uso]:
     """O que a lista aponta. O estilo que aponta para nada não conta: nada foi embutido."""
     if len(nos) > MAXIMO_DE_ESTILOS:
         raise Rejeitado("ARQUIVO_ILEGIVEL")
-    embutidas = {
-        r.nome: r for r in pacote.relacoes(lista) if r.alvo in pacote.partes and not r.externa
-    }
+    relacoes = {r.nome: r for r in pacote.relacoes(lista)}
     nomes: dict[str, str] = {}
     total = 0
     for no in nos:
-        relacao = embutidas.get(ligacao(no))
+        relacao = relacoes.get(ligacao(no))
         if relacao is None:
             continue
+        if relacao.externa or relacao.alvo not in pacote.partes:
+            # O LibreOffice pode achar a fonte, e a página perderia o que ela mostra
+            raise Rejeitado("PAGINA_DIVERGENTE")
         fonte, dados = no.getparent(), pacote.partes[relacao.alvo]
         familia = atributo(fonte, "name").casefold()
         try:
             if do_texto(fonte) != "font" or not familia:
                 raise ValueError
-            nome = nomes.setdefault(familia, f"Embutida {len(nomes) + 1}" if renomear else familia)
+            nome = nomes.setdefault(familia, f"Embutida {len(nomes) + 1}")
             claras = _as_claras(dados, atributo(no, "fontKey", _SEM_CHAVE))
             uso = _Uso(no, relacao, familia, nome, sfnt.pronta(claras, do_texto(no), nome))
         except ValueError:
@@ -169,11 +170,23 @@ def _refazer(pacote: Pacote, lista: str, boas: list[_Uso]) -> set[str]:
     return novas
 
 
-def preparar(pacote: Pacote, *, renomear: bool = True) -> tuple[set[str], Counter[str]]:
-    """Deixa as fontes prontas para o desenho. Devolve as partes novas e o que contar.
+def _estilos(raiz: etree._Element | None) -> list[etree._Element]:
+    """Os elementos de uma lista de fontes que apontam para um arquivo."""
+    if raiz is None or do_texto(raiz) != "fonts":
+        return []
+    return [no for no in raiz.iter("*") if do_texto(no) in sfnt.ESTILOS]
 
-    Sem ``renomear``, o texto pede a fonte pelo nome que o arquivo lhe dá, e o LibreOffice a procura
-    com as regras dele.
+
+def citadas(pacote: Pacote) -> set[str]:
+    """As partes que alguma lista de fontes aponta, como vieram."""
+    citam = {p: set(map(ligacao, _estilos(pacote.raizes.get(p)))) for p in pacote.alcancadas()}
+    return {
+        r.alvo for parte, nomes in citam.items() for r in pacote.relacoes(parte) if r.nome in nomes
+    }
+
+
+def preparar(pacote: Pacote) -> tuple[set[str], Counter[str]]:
+    """Deixa as fontes prontas para o desenho. Devolve as partes novas e o que contar.
 
     Só a lista do documento vai ao desenho. A do glossário, que nenhuma página mostra, é conferida e
     sai. A fonte que nenhum estilo aponta não passa por aqui.
@@ -186,14 +199,11 @@ def preparar(pacote: Pacote, *, renomear: bool = True) -> tuple[set[str], Counte
     novas: set[str] = set()
     contagem: Counter[str] = Counter()
     for lista in pacote.alcancadas():
-        raiz = pacote.raizes.get(lista)
-        if raiz is None or do_texto(raiz) != "fonts":
-            continue
-        nos = [no for no in raiz.iter("*") if do_texto(no) in sfnt.ESTILOS]
-        usos = list(_usos(pacote, lista, nos, renomear))
+        nos = _estilos(pacote.raizes.get(lista))
+        usos = list(_usos(pacote, lista, nos))
         boas, ruins = _separar(usos)
         contagem.update(fonte=len(boas), anexo=len({uso.relacao.alvo for uso in ruins}))
-        if boas and lista in do_documento and renomear:
+        if boas and lista in do_documento:
             _trocar_nomes(pacote, lista, boas)
         for no in nos:
             remover(no.getparent() if do_texto(no.getparent()) == "font" else no)

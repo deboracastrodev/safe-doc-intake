@@ -14,7 +14,7 @@ import base64
 import io
 import re
 import zipfile
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from urllib.parse import unquote
@@ -31,6 +31,7 @@ from .campos import (
 )
 from .marcas import limpar
 from .nomes import (
+    COM_IMAGEM,
     atributo,
     da_equacao,
     do_desenho,
@@ -38,7 +39,7 @@ from .nomes import (
     do_vml,
     escrito,
     ligacao,
-    ligacoes_da_imagem,
+    ligacoes,
     nome_local,
     tirar_estranhos,
     trocar_imagem,
@@ -89,14 +90,49 @@ _RELACOES_PROIBIDAS = {
     "control": "script",
     "activeXControlBinary": "script",
 }
-_ELEMENTOS_PROIBIDOS = {
-    "altChunk": "anexo",
-    "OLEObject": "anexo",
-    "subDoc": "anexo",
-    "control": "script",
-}
+_ATIVOS = {"altChunk": "anexo", "subDoc": "anexo"}
+"""O elemento ativo que sai, com a classe do que ele embute."""
+
 _OPCOES = {"", "altChunkPr", "matchSrc"}
 """O que do formato pode estar dentro deles. O vazio é o que não é do texto."""
+
+_ATIVOS_A_VISTA = {"OLEObject", "control"}
+"""O LibreOffice mostra o que eles embutem, e não a prévia que trazem."""
+
+_PELO_TIPO = {
+    "comments",
+    "endnotes",
+    "fontTable",
+    "footnotes",
+    "numbering",
+    "settings",
+    "styles",
+    "stylesWithEffects",
+    "theme",
+}
+"""As relações que nenhum elemento usa. O LibreOffice procura a parte pelo tipo da relação."""
+
+_SEM_DESENHO = {
+    "attachedTemplate",
+    "audioFile",
+    "dataSource",
+    "externalData",
+    "headerSource",
+    "hlinkClick",
+    "hlinkHover",
+    "hyperlink",
+    "imgLayer",
+    "printerSettings",
+    "saveThroughXslt",
+    "snd",
+    "videoFile",
+}
+"""Os elementos que usam uma relação e não mostram nada com ela."""
+
+_PREENCHEM = {"fill", "stroke"}
+_SMARTART = "dataModel"
+_ENDERECO_COMPLETO = re.compile(r"//|[^?#:]*[?#:]")
+"""O LibreOffice fica só com o caminho, e ``file:///word/styles.xml`` leva a uma parte do pacote."""
 
 _BRANCO = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAgAAAAIAAQAAAADcA+lXAAAAjElEQVR42u3MMQ0AAAwDoPo33YrYtQQEkB5FIBAI"
@@ -136,26 +172,50 @@ def _raiz(pacote: Pacote, parte: str) -> str:
 def _tirar_elementos(pacote: Pacote, parte: str) -> dict[str, str]:
     """Tira da parte o que embute ou chama. Devolve a classe de cada relação que ele usava.
 
-    No formato ele não tem texto dentro. Se tem, o arquivo é rejeitado: o LibreOffice o leria, e a
-    página do original, que também perde o que é ativo, não mostraria a diferença.
+    O LibreOffice não pode receber o que é ativo, e por isso ele falta também na página do original.
+    O que apareceria nela rejeita o arquivo: a comparação das duas páginas não o veria.
     """
     if (raiz := pacote.raizes.get(parte)) is None:
         return {}
-    classes = {no: _ELEMENTOS_PROIBIDOS.get(do_texto(no) or do_desenho(no)) for no in raiz.iter()}
-    ativos = {no: classe for no, classe in classes.items() if classe}
+    nomes = {no: do_texto(no) or do_desenho(no) for no in raiz.iter("*")}
+    if not _ATIVOS_A_VISTA.isdisjoint(nomes.values()):
+        raise Rejeitado("PAGINA_DIVERGENTE")
+    ativos = {no: nome for no, nome in nomes.items() if nome in _ATIVOS}
     alvos = {r.nome: r.alvo for r in pacote.relacoes(parte)}
-    for no in ativos:
-        dados = pacote.partes.get(alvos.get(ligacao(no), ""), b"")
-        if nome_local(no) == "altChunk" and zipfile.is_zipfile(io.BytesIO(dados)):
-            # Os estilos dele valem no de fora, e sem eles o texto que escondiam aparece
-            raise Rejeitado("ARQUIVO_ILEGIVEL")
+    for no, nome in ativos.items():
+        dados = pacote.partes.get(alvos.get(ligacao(no), ""))
+        # Os estilos do DOCX embutido valem no de fora, e sem eles o texto que escondiam aparece
+        if nome == "altChunk" and (dados is None or zipfile.is_zipfile(io.BytesIO(dados))):
+            raise Rejeitado("PAGINA_DIVERGENTE")
         if any(do_texto(f) not in _OPCOES or da_equacao(f) for f in no.iterdescendants()):
-            raise Rejeitado("ARQUIVO_ILEGIVEL")
+            raise Rejeitado("PAGINA_DIVERGENTE")
     tirar(raiz, ativos)
-    return {ligacao(no): classe for no, classe in ativos.items()}
+    return {ligacao(no): _ATIVOS[nome] for no, nome in ativos.items()}
 
 
-def _classe_da_relacao(pacote: Pacote, parte: str, relacao: Relacao) -> str | None:
+def _tirar_imagens_de_fora(pacote: Pacote, parte: str, *, cobrir: bool) -> None:
+    """Tira de cada desenho a ligação com a imagem que está fora do arquivo.
+
+    Com ``cobrir``, uma branca fica no lugar da que não traz cópia, porque outro programa pode
+    buscar a de fora, e ela taparia o que há embaixo. Sem isso, nada fica, como no LibreOffice sem
+    rede. O preenchimento só perde a ligação: por baixo dele há a cor da forma.
+    """
+    relacoes = {r.nome: r for r in pacote.relacoes(parte)}
+    branca = None
+    for no in list(pacote.raizes[parte].iter("*")) if parte in pacote.raizes else []:
+        if nome_local(no) not in COM_IMAGEM:
+            continue
+        usadas = {c: relacoes[nome] for c, nome in ligacoes(no).items() if nome in relacoes}
+        de_fora = [chave for chave, relacao in usadas.items() if relacao.externa]
+        for chave in de_fora:
+            del no.attrib[chave]
+        tem_copia = any(not r.externa and r.alvo in pacote.partes for r in usadas.values())
+        if cobrir and de_fora and not tem_copia and nome_local(no) not in _PREENCHEM:
+            branca = branca or pacote.acrescentar(parte, usadas[de_fora[0]], _BRANCO, "image")
+            trocar_imagem(no, branca.nome)
+
+
+def _classe_da_relacao(pacote: Pacote, relacao: Relacao) -> str | None:
     """A classe do que precisa sair, ou nada quando a relação fica. A fonte se decide antes."""
     if classe := _RELACOES_PROIBIDAS.get(relacao.tipo):
         return classe
@@ -168,67 +228,60 @@ def _classe_da_relacao(pacote: Pacote, parte: str, relacao: Relacao) -> str | No
         return None
     if _raiz(pacote, relacao.alvo) == "glossaryDocument":
         return "texto_auxiliar"
+    if pacote.e_svg(relacao.alvo) and pacote.svg_busca_fora(relacao.alvo):
+        return "acao"
     if relacao.alvo in pacote.raizes or pacote.e_imagem(relacao.alvo):
         return None
     return "metadado" if relacao.tipo == "printerSettings" else "anexo"
 
 
-def _imagem_que_sai(pacote: Pacote, relacao: Relacao) -> str | None:
-    """A classe da imagem que não pode ficar, ou nada."""
-    if relacao.externa:
-        return "acao"
-    if relacao.alvo not in pacote.partes:
-        return None
-    if relacao.alvo.endswith(".rels") or (
-        relacao.alvo in pacote.raizes and not pacote.e_svg(relacao.alvo)
-    ):
-        # Um XML pode ser também uma imagem, e regravado deixaria de ser
-        raise Rejeitado("ARQUIVO_ILEGIVEL")
-    if relacao.tipo in _RELACOES_PROIBIDAS:
-        return _RELACOES_PROIBIDAS[relacao.tipo]
-    if pacote.e_svg(relacao.alvo):
-        return "acao" if pacote.svg_busca_fora(relacao.alvo) else None
-    return None if pacote.e_imagem(relacao.alvo) else "anexo"
+def _usos(pacote: Pacote, parte: str) -> dict[str, set[str]]:
+    """Por relação da parte, o nome dos elementos que a usam."""
+    usos: dict[str, set[str]] = defaultdict(set)
+    for no in pacote.raizes[parte].iter("*") if parte in pacote.raizes else []:
+        for relacao in ligacoes(no).values():
+            usos[relacao].add(nome_local(no))
+    for diagrama in {r.alvo for r in pacote.relacoes(parte)}:
+        # O modelo do SmartArt diz o desenho pronto dele com uma relação de quem o usa
+        for no in pacote.raizes[diagrama].iter("*") if _raiz(pacote, diagrama) == _SMARTART else []:
+            usos[no.get("relId", "")].add(nome_local(no))
+    return usos
 
 
-def _trocar_imagens(pacote: Pacote, parte: str) -> Iterator[str]:
-    """Põe uma branca no lugar da imagem que não pode ficar. Devolve a classe de cada uma.
+def _muda_a_pagina(pacote: Pacote, relacao: Relacao, sai: bool, quem_usa: set[str]) -> bool:
+    """Se as duas páginas perdem algo que o LibreOffice mostraria com esta relação.
 
-    Sem a branca, as duas páginas mostrariam o que a imagem cobria. A que busca fora só sai se o
-    desenho traz também a cópia dela.
+    A parte que falta conta como a que sai. A pipe pode só não ter entendido o endereço, e o
+    LibreOffice aceita uns que não são do formato. A imagem ele procura pelo nome exato, e há
+    documento honesto que aponta para uma que não existe.
     """
-    relacoes = {r.nome: r for r in pacote.relacoes(parte)}
-    saem: dict[str, str] = {}
-    branca = None
-    for no in list(pacote.raizes[parte].iter("*")) if parte in pacote.raizes else []:
-        ligacoes = ligacoes_da_imagem(no)
-        usadas = {chave: relacoes[nome] for chave, nome in ligacoes.items() if nome in relacoes}
-        classes = {chave: _imagem_que_sai(pacote, r) for chave, r in usadas.items()}
-        ruins = [chave for chave, classe in classes.items() if classe]
-        saem |= {ligacoes[chave]: classes[chave] for chave in ruins}
-        tem_copia = any(r.alvo in pacote.partes for c, r in usadas.items() if c not in ruins)
-        if tem_copia and all(usadas[chave].externa for chave in ruins):
-            for chave in ruins:
-                del no.attrib[chave]
-        elif ruins:
-            branca = branca or pacote.acrescentar(parte, usadas[ruins[0]], _BRANCO, "image")
-            trocar_imagem(no, branca.nome)
-    for nome, classe in saem.items():
-        remover(relacoes[nome].no)
-        yield classe
+    mostram = quem_usa - _SEM_DESENHO
+    if sai or relacao.externa or pacote.e_lista(relacao.alvo):
+        return bool(mostram) or relacao.tipo in _PELO_TIPO
+    if relacao.alvo not in pacote.partes or _ENDERECO_COMPLETO.match(relacao.endereco):
+        return not mostram <= COM_IMAGEM or relacao.tipo in _PELO_TIPO
+    # Um XML pode ser também uma imagem, e regravado deixaria de ser
+    regravada = relacao.alvo in pacote.raizes and not pacote.e_svg(relacao.alvo)
+    return regravada and not mostram.isdisjoint(COM_IMAGEM)
 
 
-def _cortar_relacoes(pacote: Pacote, embutidas: set[str]) -> Iterator[str]:
-    """Tira o que é ativo ou busca fora. O link clicável fica, e conta. A fonte só fica."""
+def _cortar_relacoes(pacote: Pacote, embutidas: set[str], *, cobrir: bool) -> Iterator[str]:
+    """Tira o que é ativo ou busca fora. O link clicável fica, e conta. A fonte só fica.
+
+    Só sai o que não muda a página. O resto rejeita o arquivo.
+    """
     for parte in ["", *pacote.alcancadas()]:
         por_elemento = _tirar_elementos(pacote, parte)
-        yield from _trocar_imagens(pacote, parte)
+        _tirar_imagens_de_fora(pacote, parte, cobrir=cobrir)
+        usos = _usos(pacote, parte)
         for relacao in pacote.relacoes(parte):
             if relacao.alvo in embutidas and not relacao.externa:
                 continue
-            classe = _classe_da_relacao(pacote, parte, relacao)
+            classe = _classe_da_relacao(pacote, relacao)
             if classe in (None, "acao") and relacao.nome in por_elemento:
                 classe = por_elemento[relacao.nome]
+            if _muda_a_pagina(pacote, relacao, bool(classe), usos.get(relacao.nome, set())):
+                raise Rejeitado("PAGINA_DIVERGENTE")
             if classe:
                 yield classe
                 remover(relacao.no)
@@ -425,7 +478,7 @@ def preparar(pacote: Pacote) -> dict[str, int]:
     contagem["metadado"] += len(dados_do_autor)
     embutidas, das_fontes = fontes.preparar(pacote)
     contagem += das_fontes
-    contagem.update(_cortar_relacoes(pacote, embutidas))
+    contagem.update(_cortar_relacoes(pacote, embutidas, cobrir=True))
     # Antes dos cabeçalhos: as seções que valem são as da versão final
     contagem += limpar(pacote.raizes[pacote.principal])
     for parte in set(_com_campos(pacote)) - set(_partes_na_pagina(pacote)):
@@ -448,11 +501,10 @@ def preparar(pacote: Pacote) -> dict[str, int]:
 def so_desativar(pacote: Pacote) -> None:
     """O documento que serve de testemunha: só perde o que é ativo e a nota sem chamada.
 
-    O endereço de cada parte e o nome de cada fonte ficam como vieram: o LibreOffice pode não os
-    entender como a pipe.
+    O endereço de cada parte e as fontes ficam como vieram: o LibreOffice pode não os entender como
+    a pipe.
     """
-    embutidas, _ = fontes.preparar(pacote, renomear=False)
-    for _ in _cortar_relacoes(pacote, embutidas):
+    for _ in _cortar_relacoes(pacote, fontes.citadas(pacote), cobrir=False):
         pass
     for parte in _com_campos(pacote):
         desativar_campos(pacote.raizes[parte])

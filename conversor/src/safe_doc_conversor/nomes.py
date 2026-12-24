@@ -55,7 +55,9 @@ _CAIXAS = {
 }
 """Fora do texto e da equação, só aqui dentro o formato aceita um elemento do texto."""
 
-_COM_IMAGEM = {"blip", "fill", "imagedata", "stroke", "svgBlip"}
+COM_IMAGEM = {"blip", "fill", "imagedata", "stroke", "svgBlip"}
+"""Os elementos de desenho que mostram uma imagem."""
+
 _LIGACAO_ANTIGA = "{urn:schemas-microsoft-com:office:office}relid"
 
 COM_ESPACOS = "{http://www.w3.org/XML/1998/namespace}space"
@@ -125,10 +127,8 @@ def ligacao(no: etree._Element) -> str:
     return no.get(nome_da_ligacao(no), "")
 
 
-def ligacoes_da_imagem(no: etree._Element) -> dict[str, str]:
-    """Por atributo, o nome da relação de cada imagem que um elemento de desenho usa."""
-    if nome_local(no) not in _COM_IMAGEM:
-        return {}
+def ligacoes(no: etree._Element) -> dict[str, str]:
+    """Por atributo, o nome de cada relação que o elemento usa."""
     return {c: v for c, v in no.items() if _espaco(c) in _LIGACAO or c == _LIGACAO_ANTIGA}
 
 
@@ -139,7 +139,7 @@ def trocar_imagem(no: etree._Element, nome: str) -> None:
     """
     if nome_local(no) == "svgBlip":
         no = next((p for p in no.iterancestors() if nome_local(p) == "blip"), no)
-    for chave in ligacoes_da_imagem(no):
+    for chave in ligacoes(no):
         del no.attrib[chave]
     e_blip = nome_local(no) in ("blip", "svgBlip")
     no.set(f"{{{_LIGACAO[0]}}}{'embed' if e_blip else 'id'}", nome)

@@ -15,10 +15,18 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterator
 from difflib import SequenceMatcher
+from itertools import accumulate
+from os.path import commonprefix
 
 from .campos import DE_DATA
 
 _LETRAS = re.compile(r"[^\W\d_]+")
+
+_FOLGA = 1
+"""Letras. O reconhecedor troca uma ou outra quando a linha muda de lugar."""
+
+_PALAVRA = 4
+"""Letras. Uma palavra menor só conta com as vizinhas."""
 
 _TRECHO = 4
 """Letras. Com três, as sílabas de um texto comprido bastam para montar quase qualquer frase."""
@@ -40,24 +48,55 @@ def _palavras(texto: str) -> list[str]:
     return _LETRAS.findall(_sem_acento(texto).casefold())
 
 
-def _sobras(palavras: list[str], do_outro_lado: list[str]) -> list[str]:
-    """As palavras sem par, emendadas as que se seguem: a linha pode quebrar no meio de uma.
+def _sem_par(palavras: list[str], do_outro_lado: list[str]) -> list[list[str]]:
+    """As palavras que o outro lado não tem, juntas as que se seguem.
 
     As de data não contam. A página pronta mostra a data gravada, e a do original, a de hoje.
     """
     pares = Counter(do_outro_lado)
-    sobras: list[str] = []
-    emendar = False
+    sobras: list[list[str]] = [[]]
     for palavra in palavras:
         if palavra in _DE_DATA or pares[palavra] > 0:
             pares[palavra] -= 1
-            emendar = False
-        elif emendar:
-            sobras[-1] += palavra
+            sobras.append([])
         else:
-            sobras.append(palavra)
-            emendar = True
-    return sobras
+            sobras[-1].append(palavra)
+    return [seguidas for seguidas in sobras if seguidas]
+
+
+def _maior_comeco(texto: str, palavras: list[str]) -> int:
+    """Quantas letras do texto são o começo de alguma palavra. A linha pode quebrar no meio dela."""
+    juntas = "".join(palavras)
+    inicios = accumulate(map(len, palavras), initial=0)
+    return max(len(commonprefix((texto, juntas[i : i + len(texto)]))) for i in inicios)
+
+
+def _ha_palavra_sem_origem(antes: list[str], depois: list[str]) -> bool:
+    """Se ``depois`` tem palavra que não é o começo de uma que falta com o fim de outra.
+
+    É o que um corte deixa: ele vai do meio de uma palavra ao meio de outra. A palavra curta
+    sozinha não basta, porque o número da página pode ser romano.
+    """
+    faltam = [palavra for seguidas in _sem_par(antes, depois) for palavra in seguidas]
+    ao_contrario = [palavra[::-1] for palavra in reversed(faltam)]
+
+    def novas(texto: str) -> int:
+        vem = _maior_comeco(texto, faltam) + _maior_comeco(texto[::-1], ao_contrario)
+        return max(0, len(texto) - vem)
+
+    for seguidas in _sem_par(depois, antes):
+        if novas("".join(seguidas)) <= _FOLGA:
+            continue  # numa coluna estreita, a linha quebra em qualquer letra
+        nas_curtas = 0
+        for palavra in seguidas:
+            letras = novas(palavra)
+            if len(palavra) < _PALAVRA:
+                nas_curtas += letras
+            elif letras > _FOLGA:
+                return True
+        if nas_curtas >= _PALAVRA:
+            return True
+    return False
 
 
 def _trechos(palavra: str) -> Iterator[str]:
@@ -66,16 +105,15 @@ def _trechos(palavra: str) -> Iterator[str]:
     return (com_pontas[i : i + _TRECHO] for i in range(len(palavra) + _TRECHO - 1))
 
 
-def _ha_palavra_nova(antes: list[str], depois: list[str]) -> bool:
-    """Se ``depois`` tem palavra que não está em ``antes``. Cada uma vale uma vez.
+def _ha_trecho_novo(antes: list[str], depois: list[str]) -> bool:
+    """Se quase nada de uma palavra de ``depois`` está no que falta de ``antes``, em ordem nenhuma.
 
-    A sobra vem de um corte no meio de uma palavra, ou é a palavra nova, e então quase nada dela
-    está no que sobrou de antes.
+    É a conta da página inteira. Cada trecho vale uma vez.
     """
-    disponiveis = Counter(trecho for sobra in _sobras(antes, depois) for trecho in _trechos(sobra))
-    for sobra in _sobras(depois, antes):
+    disponiveis = Counter(t for sobra in _sem_par(antes, depois) for t in _trechos("".join(sobra)))
+    for sobra in _sem_par(depois, antes):
         seguidos = 0
-        for trecho in _trechos(sobra):
+        for trecho in _trechos("".join(sobra)):
             falta = disponiveis[trecho] <= 0
             disponiveis[trecho] -= 1
             seguidos = seguidos + 1 if falta else 0
@@ -102,8 +140,11 @@ def mostra_a_mais(pronta: str, original: str, *, em_ordem: bool) -> bool:
     num documento honesto, porque o texto movido está em dois lugares da página do original.
     """
     antes, depois = _palavras(original), _palavras(pronta)
-    pontos = _diferencas(antes, depois) if em_ordem else [(antes, depois)]
-    return any(_ha_palavra_nova(*ponto) for ponto in pontos)
+    if not em_ordem:
+        return _ha_trecho_novo(antes, depois)
+    # Sem as de data, que separariam as palavras curtas de uma frase
+    antes, depois = ([p for p in ps if p not in _DE_DATA] for ps in (antes, depois))
+    return any(_ha_palavra_sem_origem(*ponto) for ponto in _diferencas(antes, depois))
 
 
 def _tirado(antes: list[str], depois: list[str]) -> bool:

@@ -8,7 +8,6 @@ entender um ZIP malformado de jeitos diferentes.
 from __future__ import annotations
 
 import base64
-import binascii
 import posixpath
 import zipfile
 import zlib
@@ -125,7 +124,7 @@ def _esta_no_svg(endereco: str) -> bool:
     tipo, _, gravada = endereco[:200].partition(";base64,")
     try:
         comeco = base64.b64decode("".join(gravada.split())[:60])
-    except binascii.Error:
+    except ValueError:  # com letra acentuada não é o erro do base64
         return False
     return tipo.startswith("data:") and _e_de_pontos(comeco)
 
@@ -229,9 +228,12 @@ class Pacote:
             pilha += reversed(novas)
         return list(ordem)
 
-    def _e_conteudo(self, parte: str) -> bool:
+    def e_lista(self, parte: str) -> bool:
         """A lista de tipos e as de relações não são conteúdo, mesmo que uma relação as aponte."""
-        return parte in self.partes and parte != TIPOS and not parte.endswith(".rels")
+        return parte == TIPOS or parte.endswith(".rels")
+
+    def _e_conteudo(self, parte: str) -> bool:
+        return parte in self.partes and not self.e_lista(parte)
 
     def soltas(self) -> set[str]:
         """O que veio no pacote e nenhuma relação usa."""

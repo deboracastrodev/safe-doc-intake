@@ -100,7 +100,7 @@ _ERROS = {
     "ARQUIVO_CIFRADO": "o arquivo pede senha",
     "ARQUIVO_ILEGIVEL": "o conversor não conseguiu abrir o arquivo",
     "DESCOMPRESSAO_EXCEDIDA": "o arquivo descompactado passa de 300 MB",
-    "PAGINA_DIVERGENTE": "a página que a pipe desenha mostra o que a do arquivo não mostra",
+    "PAGINA_DIVERGENTE": "a página que a pipe pode desenhar não é a que o arquivo mostra",
     "PAGINA_GRANDE_DEMAIS": "página acima do limite de pontos",
     "PAGINAS_EXCEDIDAS": "número de páginas acima do limite",
     "TEXTO_EXCEDIDO": "texto acima do limite de caracteres",

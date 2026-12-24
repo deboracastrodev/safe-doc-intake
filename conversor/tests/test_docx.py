@@ -789,7 +789,7 @@ def test_docx_dentro_do_docx_rejeita(tmp_path, antes):
     documento = Docx()
     nome = documento.parte("aFChunk", "pedaco.docx", antes + Docx().bytes(), "application/x")
     documento.corpo.append(f'<w:altChunk r:id="{nome}"/>')
-    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+    with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
         _preparado(tmp_path, documento.bytes())
 
 

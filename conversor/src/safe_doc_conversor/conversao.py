@@ -200,6 +200,9 @@ def _de_docx(caminho: str, pronto: str, original: str) -> dict:
     vistos = ("\n".join(linha for p in ps for linha in p["visto"]) for ps in (paginas, do_original))
     if testemunha.mostra_a_mais(*vistos, em_ordem=em_ordem):
         raise Rejeitado("PAGINA_DIVERGENTE")
+    apagados, na_pronta = (sum(p["pouco_legiveis"] for p in ps) for ps in (do_original, paginas))
+    # O que mal se lê no original pode ser o que a pronta mostra em preto
+    paginas[0]["pouco_legiveis"] += max(0, apagados - na_pronta)
     return {
         "paginas": paginas,
         "campos": [],

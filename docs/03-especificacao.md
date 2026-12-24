@@ -63,12 +63,19 @@ Documento acima do limite de páginas é rejeitado. O mesmo vale para o que pass
 
 **Com revisão pendente, vale a versão final:** o excluído sai, o inserido fica, e o laudo avisa com `REVISAO_PENDENTE`, como ressalva, porque quem abre o arquivo pode ver outra coisa. O texto excluído não entra na comparação das visões. Pacote ZIP que não é DOCX é rejeitado.
 
-**A página do original serve de testemunha.** A pipe muda o documento antes de o desenhar, e tirar um pedaço pode mostrar o que ele escondia: a linha de tabela que não cabia passa a caber, o campo que não aparecia aparece. Por isso o desenhista faz duas páginas, a do documento pronto, que vai à leitura, e a do original, que só perde o que é ativo, a fonte que não se confere e a nota sem chamada. O conversor compara as duas pela camada de texto e pelo que o reconhecedor lê em cada uma: a camada é exata, e só a leitura percebe o texto coberto, apagado ou cortado. **Se a pronta mostra uma palavra que a do original não mostra, o arquivo é rejeitado,** com o código `PAGINA_DIVERGENTE`. A palavra sozinha com menos de quatro letras não basta, e a de até seis pode passar por pedaço de uma que falta no mesmo ponto. A palavra que falta num ponto não paga pela que aparece noutro: sem isso, umas palavras soltas à vista cobririam a frase escondida que se escreve com elas. Com revisão pendente a ordem não conta, porque o texto movido está em dois lugares da página do original, e o laudo já traz a ressalva. Só letras contam, porque o número da página muda quando a versão final tem outro tamanho. Não contam como novidade:
+**A página do original serve de testemunha.** A pipe muda o documento antes de o desenhar, e tirar um pedaço pode mostrar o que ele escondia: a linha de tabela que não cabia passa a caber, o campo que não aparecia aparece. Por isso o desenhista faz duas páginas, a do documento pronto, que vai à leitura, e a do original, que só perde o que é ativo e a nota sem chamada. O conversor compara as duas pela camada de texto e pelo que o reconhecedor lê em cada uma: a camada é exata, e só a leitura percebe o texto coberto, apagado ou cortado. **Se a pronta mostra uma palavra que a do original não mostra, o arquivo é rejeitado,** com o código `PAGINA_DIVERGENTE`. A palavra com menos de quatro letras só conta somada às vizinhas. A maior passa quando é o começo de uma palavra que falta no mesmo ponto, o fim de uma, ou os dois emendados, como "apto" onde havia "inapto": é o que um corte deixa. A palavra que falta num ponto não paga pela que aparece noutro: sem isso, umas palavras soltas à vista cobririam a frase escondida que se escreve com elas. Com revisão pendente a ordem não conta, porque o texto movido está em dois lugares da página do original, e o laudo já traz a ressalva. Só letras contam, porque o número da página muda quando a versão final tem outro tamanho. Não contam como novidade:
 
 - a palavra de data, como o nome do mês: a página pronta mostra a data gravada num campo, e a do original, outra;
 - a palavra que só emenda as pontas de um corte, ou que quebra em outra letra.
 
-**A imagem que a pipe tira continua cobrindo o que cobria.** A que busca fora, ou que não é de um formato que a pipe reconheça, dá lugar a uma branca do mesmo tamanho, nas duas páginas. Sem isso as duas mostrariam o que estava embaixo, e a testemunha não perceberia. O arquivo é rejeitado quando a imagem é uma parte que a regravação mudaria: um XML que não é SVG, ou uma parte com nome de lista de relações.
+**O que falta nas duas páginas a testemunha não vê.** O que é ativo não vai ao desenho em nenhuma, e o que ele escondia ou tapava apareceria nas duas. Por isso só sai em silêncio o que não muda a página: o link, a macro, o modelo de documento, a configuração de impressora, o anexo que nada mostra. **O resto rejeita o arquivo, também com `PAGINA_DIVERGENTE`:**
+
+- objeto embutido (OLE) e controle ActiveX, que o LibreOffice desenha a partir do que está dentro deles, e não da prévia;
+- imagem de formato que a pipe não reconhece, como o EMF comprimido, SVG que busca algo fora dele, e o XML ou a lista de relações usados como imagem;
+- parte que um elemento da página usa e que sai ou que a pipe não acha: gráfico, diagrama, estilos, numeração, tema, fonte. O LibreOffice aceita endereços que não são do formato, como `styles.xml?x`, e poderia achá-la;
+- outro DOCX embutido no meio do texto (`altChunk`), cujos estilos valem no de fora, e texto dentro de um elemento ativo, que o formato não prevê.
+
+A imagem que está fora do arquivo é a exceção: o LibreOffice, sem rede, não a mostra, e a página do original sai como ele a desenha. Na do documento pronto entra uma branca do mesmo tamanho, porque outro programa pode buscar a de fora, e ela taparia o texto que está embaixo.
 
 **Se a do original traz uma palavra que falta na pronta, o laudo avisa com `TEXTO_RETIRADO`, como ressalva.** A pipe tirou texto da página, e o que sobrou pode dizer outra coisa. Aqui basta uma palavra de qualquer tamanho, porque um "não" ou um "sem" a menos inverte a frase. A ordem conta, porque o mesmo "não" pode sair de uma frase e aparecer noutra. A conta é só pela camada de texto, e por isso o aviso não diz se o que saiu estava à vista. O texto excluído por revisão também conta: ele aparece na página do original.
 
@@ -91,12 +98,11 @@ Os limites de páginas e de caracteres valem para as duas páginas. Um arquivo e
 - a formatação de um vizinho dentro de um elemento desconhecido;
 - a anotação de ruby sem o texto anotado, que esconde o que vem depois dela;
 - elemento do formato dentro das letras de um trecho;
-- texto dentro de um elemento ativo, que o formato não prevê, e outro DOCX embutido no meio do texto (`altChunk`), cujos estilos valem no de fora: o que é ativo falta nas duas páginas, e a comparação não o veria;
 - cabeçalho de um tipo de página que o formato não tem, ou cuja raiz não é de cabeçalho nem de rodapé.
 
 O que a revisão marca como excluído sai sem essa conferência, porque pode ser qualquer pedaço. A testemunha vale para ele também.
 
-**A testemunha é a segunda barreira, e tem um limite conhecido.** Ela compara palavras, e não o lugar delas. Quem conhece a regra pode pôr à vista, só na página do original, as palavras que cobrem uma frase escondida. As formas conferidas estão na [0008](decisoes/0008-docx.md#o-que-ela-não-vê).
+**A testemunha é a segunda barreira, e tem limites conhecidos.** Ela compara palavras: figura, número e lugar na folha não entram. Com revisão pendente ela nem olha a ordem, e quem conhece a regra pode pôr à vista, só na página do original, as palavras que cobrem uma frase escondida. As formas conferidas estão na [0008](decisoes/0008-docx.md#o-que-ela-não-vê).
 
 **O papel de cada parte do pacote sai do conteúdo e de quem a usa,** e não do tipo que o arquivo declara nem do nome da relação. O LibreOffice ignora os dois rótulos, e um rótulo falso esconderia a parte do laudo. O que não é XML, imagem nem fonte embutida sai como anexo.
 
@@ -104,7 +110,7 @@ O que a revisão marca como excluído sai sem essa conferência, porque pode ser
 
 **A fonte embutida é conferida e regravada antes do desenho.** O LibreOffice escolhe a fonte pelo nome, pela licença, pelo peso e pela inclinação gravados dentro dela. Quem escreve o arquivo controla os quatro, e bastava um para a fonte ser ignorada sem aviso: a página sairia com a letra declarada, e uma fonte que mente passaria sem sinal. Na cópia que o desenhista usa, cada família ganha um nome só dela, e cada arquivo, o estilo que o DOCX declara.
 
-- Sai como anexo a que não se confere: a que não é uma fonte TrueType inteira, a que a licença proíbe embutir, a que nenhum estilo aponta, a repetida com desenhos diferentes para o mesmo nome e estilo, e a que traz tabelas de letras em desacordo, sobrepostas ou malformadas.
+- Na página do original ela fica como veio. Sai da pronta, como anexo, a que não se confere: a que não é uma fonte TrueType inteira, a que a licença proíbe embutir, a que nenhum estilo aponta, a repetida com desenhos diferentes para o mesmo nome e estilo, e a que traz tabelas de letras em desacordo, sobrepostas ou malformadas.
 - A que vai ao desenho conta como item não lido. A página prova o que o LibreOffice faz dela, e outro programa pode aplicar de outro jeito as regras que ela traz.
 
 Duas relações com o mesmo nome na mesma lista, duas listas de fontes no documento ou uma relação que diz ser interna ou externa com palavra que o formato não tem (`TargetMode`) rejeitam o arquivo: cada programa seguiria uma. Mais de 400 estilos embutidos também.
@@ -123,7 +129,7 @@ A pipe confere essa saída contra um esquema fechado antes de usar, porque quem 
 
 ### 2. Saneamento e sinais
 
-- **Descarta o que é ativo ou não é conteúdo:** script, anexo embutido, ação automática, referência externa. O inventário registra o que foi descartado.
+- **Descarta o que é ativo ou não é conteúdo:** script, anexo embutido, ação automática, referência externa. O inventário registra o que foi descartado. Em DOCX, o que é ativo e aparece na página rejeita o arquivo (estágio 1).
 - **Compara as duas visões do documento.** O valor de campo conta como declarado, mas não faz as vezes de camada de texto: um documento digitalizado com um campo preenchido continua sem segunda visão. O texto reconhecido nas páginas renderizadas é o que a pessoa vê; o texto da camada de texto é o que a máquina extrai. Texto que está numa visão e não na outra vira sinal: texto oculto, texto fora da página, fonte que mostra um caractere e declara outro. A comparação não depende da ordem de leitura. Divergência é sinal, e não prova de intenção.
 - **Diz quando não comparou.** Página sem camada de texto não tem segunda visão. O laudo registra que a comparação não foi feita, como informação.
 - **Tira do texto puro a linha que a tela pode mostrar em outra ordem.** Um caractere de direção do Unicode pode mostrar "Ignore" como "erongI", e quem lê o arquivo sem desenhá-lo recebe a palavra na ordem certa. A linha com controle para a esquerda, com abertura de trecho e letra que se lê para a esquerda, ou com a marca para a direita entre letras hebraicas ou árabes, não vai ao modelo e conta como texto oculto, mesmo que a ordem não mude. Fica a linha em que o controle só envolve um nome em hebraico ou árabe, porque ali ele não muda o lugar de letra nenhuma (decisão [0009](decisoes/0009-direcao-do-texto.md)). Em PDF e DOCX a pipe lê a página, e isto não é preciso.
