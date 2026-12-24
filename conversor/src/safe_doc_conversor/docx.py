@@ -156,10 +156,8 @@ def _classe_da_relacao(pacote: Pacote, parte: str, relacao: Relacao) -> str | No
     return "metadado" if relacao.tipo == "printerSettings" else "anexo"
 
 
-def _cortar_relacoes(pacote: Pacote) -> Iterator[str]:
-    """Tira o que é ativo ou busca fora. O link clicável e a fonte ficam, e contam."""
-    embutidas, contagem = fontes.preparar(pacote)
-    yield from contagem.elements()
+def _cortar_relacoes(pacote: Pacote, embutidas: set[str]) -> Iterator[str]:
+    """Tira o que é ativo ou busca fora. O link clicável fica, e conta. A fonte só fica."""
     for parte in ["", *pacote.alcancadas()]:
         por_elemento = _tirar_elementos(pacote, parte)
         for relacao in pacote.relacoes(parte):
@@ -354,7 +352,9 @@ def preparar(pacote: Pacote) -> dict[str, int]:
         if r.tipo == "customXml" and _raiz(pacote, r.alvo) in _DO_FORMATO
     }
     contagem["metadado"] += len(dados_do_autor)
-    contagem.update(_cortar_relacoes(pacote))
+    embutidas, das_fontes = fontes.preparar(pacote)
+    contagem += das_fontes
+    contagem.update(_cortar_relacoes(pacote, embutidas))
     # Antes dos cabeçalhos: as seções que valem são as da versão final
     contagem += limpar(pacote.raizes[pacote.principal])
     contagem["texto_auxiliar"] += _tirar_cabecalhos_sem_uso(pacote)
@@ -375,11 +375,14 @@ def preparar(pacote: Pacote) -> dict[str, int]:
 def so_desativar(pacote: Pacote, paginas: int = 1) -> str:
     """O documento que serve de testemunha: só perde o que é ativo e a nota sem chamada.
 
+    A fonte embutida e o endereço de cada parte ficam como vieram: o LibreOffice pode ignorar os
+    que a pipe conserta.
+
     Devolve o que ``preparar`` escreve no lugar de um campo ou de uma equação. A página deste
     documento não o mostra, e a comparação precisa saber que foi a pipe que o pôs na outra. O que
     está num cabeçalho pode estar em cada uma das ``paginas`` da pronta.
     """
-    for _ in _cortar_relacoes(pacote):
+    for _ in _cortar_relacoes(pacote, fontes.como_vieram(pacote)):
         pass
     na_pagina = _partes_na_pagina(pacote)
     escritos = []

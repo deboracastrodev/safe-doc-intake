@@ -215,10 +215,10 @@ class Pacote:
                 pasta = posixpath.dirname(parte)
                 relacao.no.set("Target", posixpath.relpath(relacao.alvo, pasta or "."))
 
-    def bytes(self) -> bytes:
+    def bytes(self, *, acertar: bool = True) -> bytes:
         """O pacote regravado, só com o que é alcançado."""
         usadas = self.alcancadas()
-        for parte in ["", *usadas]:
+        for parte in ["", *usadas] if acertar else []:
             self._acertar_enderecos(parte)
         relacoes = [r for r in map(_relacoes_de, ["", *usadas]) if r in self.raizes]
         saida = BytesIO()

@@ -108,7 +108,7 @@ def _pagina(declarado: str, leitura: Leitura, desenhada: bool) -> dict:
     }
 
 
-def _de_pdf(caminho: str) -> dict:
+def _de_pdf(caminho: str, reconhecedor: Reconhecedor | None = None) -> dict:
     descompressao.limitar_memoria()
     dados, quantas, inventario, campos = _abrir(caminho)
     if quantas > MAXIMO_DE_PAGINAS:
@@ -128,7 +128,7 @@ def _de_pdf(caminho: str) -> dict:
         if caracteres > MAXIMO_DE_CARACTERES or len(campos) > MAXIMO_DE_CAMPOS:
             raise Rejeitado("TEXTO_EXCEDIDO")
         desenhadas = [_camada_desenhada(pagina) for pagina in documento]
-        reconhecedor = Reconhecedor()
+        reconhecedor = reconhecedor or Reconhecedor()
         leituras = [
             reconhecedor.ler(pagina.render(scale=escala, may_draw_forms=True).to_pil())
             for pagina in documento
@@ -144,29 +144,29 @@ def _de_pdf(caminho: str) -> dict:
     }
 
 
-def _camada(caminho: str) -> list[str]:
-    """O texto de cada página."""
-    try:
-        documento = pypdfium2.PdfDocument(_abrir(caminho)[0])
-        return [p.get_textpage().get_text_range(errors="ignore") for p in documento]
-    except pypdfium2.PdfiumError:
-        raise Rejeitado("ARQUIVO_ILEGIVEL") from None
+def _conferir_desenho(caminho: str, prontas: list[dict], originais: list[dict]) -> None:
+    """Rejeita quando a página pronta mostra o que a do original não mostra.
 
-
-def _conferir_desenho(caminho: str, pronto: str, original: str) -> None:
-    """Rejeita quando a página pronta mostra o que a do original não mostra."""
-    paginas = _camada(pronto)
-    escritos = docx.so_desativar(pacote.abrir(caminho), len(paginas))
-    if testemunha.mostra_a_mais("\n".join(paginas), "\n".join([*_camada(original), escritos])):
-        raise Rejeitado("ARQUIVO_ILEGIVEL")
+    A camada de texto é exata, e não vê o que está coberto, na cor do fundo ou numa fonte que mente.
+    A leitura da página vê, e erra uma letra ou outra.
+    """
+    escritos = docx.so_desativar(pacote.abrir(caminho), len(prontas))
+    for lado in ("declarado", "visto"):
+        pronta, original = (
+            "\n".join(p[lado] if lado == "declarado" else "\n".join(p[lado]) for p in paginas)
+            for paginas in (prontas, originais)
+        )
+        if testemunha.mostra_a_mais(pronta, f"{original}\n{escritos}"):
+            raise Rejeitado("ARQUIVO_ILEGIVEL")
 
 
 def _de_docx(caminho: str, pronto: str, original: str) -> dict:
     """O texto e o inventário vêm do XML. Do desenho só interessam as páginas."""
-    _conferir_desenho(caminho, pronto, original)
+    reconhecedor = Reconhecedor()
+    paginas, originais = (_de_pdf(d, reconhecedor)["paginas"] for d in (pronto, original))
+    _conferir_desenho(caminho, paginas, originais)
     aberto = pacote.abrir(caminho)
     inventario = dict.fromkeys(ITENS, 0) | docx.preparar(aberto)
-    paginas = _de_pdf(pronto)["paginas"]
     texto, sem_uso = docx.texto(aberto, len(paginas))
     inventario["texto_auxiliar"] += sem_uso
     if len(texto) > MAXIMO_DE_CARACTERES:

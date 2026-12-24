@@ -169,6 +169,21 @@ def _refazer(pacote: Pacote, lista: str, boas: list[_Uso]) -> set[str]:
     return novas
 
 
+def _estilos(pacote: Pacote, lista: str) -> list[etree._Element]:
+    return [no for no in pacote.raizes[lista].iter("*") if do_texto(no) in sfnt.ESTILOS]
+
+
+def como_vieram(pacote: Pacote) -> set[str]:
+    """As partes que alguma lista aponta como fonte."""
+    listas = [p for p, raiz in pacote.raizes.items() if do_texto(raiz) == "fonts"]
+    return {
+        relacao.alvo
+        for lista in listas
+        for relacao in pacote.relacoes(lista)
+        if relacao.nome in set(map(ligacao, _estilos(pacote, lista))) and not relacao.externa
+    }
+
+
 def preparar(pacote: Pacote) -> tuple[set[str], Counter[str]]:
     """Deixa as fontes prontas para o desenho. Devolve as partes novas e o que contar.
 
@@ -186,7 +201,7 @@ def preparar(pacote: Pacote) -> tuple[set[str], Counter[str]]:
         raiz = pacote.raizes.get(lista)
         if raiz is None or do_texto(raiz) != "fonts":
             continue
-        nos = [no for no in raiz.iter("*") if do_texto(no) in sfnt.ESTILOS]
+        nos = _estilos(pacote, lista)
         usos = list(_usos(pacote, lista, nos))
         boas, ruins = _separar(usos)
         contagem.update(fonte=len(boas), anexo=len({uso.relacao.alvo for uso in ruins}))

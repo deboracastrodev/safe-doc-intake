@@ -49,10 +49,11 @@ def _pronto(caminho: str) -> bytes:
 def _original(caminho: str) -> bytes:
     pacote = abrir(caminho)
     so_desativar(pacote)
-    return pacote.bytes()
+    return pacote.bytes(acertar=False)
 
 
 def desenhar(caminho: str) -> dict:
+    # O pronto vai primeiro: as fontes do original, que ficam como vieram, não o alcançam
     documentos = {"pronto": _pronto(caminho), "original": _original(caminho)}
     with tempfile.TemporaryDirectory() as temporaria:
         pasta = Path(temporaria)
