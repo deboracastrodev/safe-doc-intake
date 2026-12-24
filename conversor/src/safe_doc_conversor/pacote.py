@@ -7,7 +7,9 @@ entender um ZIP malformado de jeitos diferentes.
 
 from __future__ import annotations
 
+import base64
 import posixpath
+import re
 import zipfile
 import zlib
 from copy import deepcopy
@@ -19,13 +21,19 @@ from urllib.parse import unquote
 from lxml import etree
 
 from . import MAXIMO_DESCOMPACTADO, Rejeitado
-from .nomes import nome_local
+from .nomes import e_svg, nome_local, tipo_da_relacao
 
 MAXIMO_DE_PARTES = 2000
 TIPOS = "[Content_Types].xml"
 _DO_PACOTE = "{http://schemas.openxmlformats.org/package/2006/"
 _DATA = (1980, 1, 1, 0, 0, 0)
 _CIFRADA = 0x1
+_ENDERECO_COMPLETO = re.compile(r"//|[^?#:]*[?#:]")
+"""O LibreOffice fica só com o caminho, e ``file:///word/styles.xml`` o leva a uma parte do pacote.
+
+A pipe não o imita: para ela o endereço não leva a parte nenhuma.
+"""
+
 _IMAGENS = (
     b"\x89PNG\r\n",
     b"\xff\xd8\xff",
@@ -46,7 +54,7 @@ _PRINCIPAIS = {
 def ler_xml(dados: bytes) -> etree._Element:
     """O formato proíbe DTD, e é por ela que entram entidade externa e expansão em cadeia.
 
-    A imagem SVG costuma trazer uma. Ela é aceita, e a DTD não vai para o pacote regravado.
+    A imagem SVG costuma citar uma, e pode, se não define entidade.
     """
     leitor = etree.XMLParser(
         resolve_entities=False, no_network=True, remove_comments=True, remove_pis=True
@@ -55,7 +63,8 @@ def ler_xml(dados: bytes) -> etree._Element:
         raiz = etree.fromstring(dados, leitor)  # noqa: S320
     except etree.XMLSyntaxError:
         raise Rejeitado("ARQUIVO_ILEGIVEL") from None
-    if raiz.getroottree().docinfo.internalDTD is not None and nome_local(raiz) != "svg":
+    dtd = raiz.getroottree().docinfo.internalDTD
+    if dtd is not None and (not e_svg(raiz) or any(True for _ in dtd.iterentities())):
         raise Rejeitado("ARQUIVO_ILEGIVEL")
     return raiz
 
@@ -75,7 +84,8 @@ def _ler_zip(caminho: str) -> dict[str, bytes]:
     partes: dict[str, bytes] = {}
     vistas = set()
     total = 0
-    with zipfile.ZipFile(caminho) as pacote:
+    # O LibreOffice lê todo nome em UTF-8. Sem isto, o que não se declara assim seria outra parte
+    with zipfile.ZipFile(caminho, metadata_encoding="utf-8") as pacote:
         pastas = [e for e in pacote.infolist() if e.is_dir()]
         if any(e.file_size or e.compress_size for e in pastas):
             raise Rejeitado("ARQUIVO_ILEGIVEL")
@@ -106,6 +116,27 @@ def _relacoes_de(parte: str) -> str:
     return posixpath.join(pasta, "_rels", f"{nome}.rels")
 
 
+def _e_de_pontos(dados: bytes) -> bool:
+    """Se começa como uma imagem dos formatos que a pipe conhece, fora o SVG."""
+    return (
+        dados.startswith(_IMAGENS)
+        or (dados[:4] == b"RIFF" and dados[8:12] == b"WEBP")
+        or (dados[:4] == b"\x01\0\0\0" and dados[40:44] == b" EMF")
+    )
+
+
+def _esta_no_svg(endereco: str) -> bool:
+    """Se o endereço é de um pedaço do próprio SVG, ou é uma imagem de pontos gravada nele."""
+    if not endereco or endereco.startswith("#"):
+        return True
+    tipo, _, gravada = endereco[:200].partition(";base64,")
+    try:
+        comeco = base64.b64decode("".join(gravada.split())[:60])
+    except ValueError:  # com letra acentuada não é o erro do base64
+        return False
+    return tipo.startswith("data:") and _e_de_pontos(comeco)
+
+
 @dataclass(frozen=True)
 class Relacao:
     no: etree._Element
@@ -116,7 +147,7 @@ class Relacao:
     externa: bool
     endereco: str
     alvo: str
-    """Nome da parte, quando a relação é interna."""
+    """O nome da parte. Vazio na relação externa e no endereço que não é só um caminho."""
 
 
 @dataclass
@@ -140,15 +171,20 @@ class Pacote:
         encontradas = []
         for no in raiz:
             endereco = no.get("Target", "")
-            alvo = self._parte_em(pasta, endereco)
-            externa = no.get("TargetMode", "").lower() == "external"
+            modo = no.get("TargetMode", "Internal")
+            if modo not in ("Internal", "External"):
+                # "external" é de fora para uns programas e do pacote para o LibreOffice
+                raise Rejeitado("ARQUIVO_ILEGIVEL")
             tipo = no.get("Type", "").rsplit("/", 1)[-1]
             nome = no.get("Id", "")
+            externa = modo == "External"
+            so_caminho = not externa and not _ENDERECO_COMPLETO.match(endereco)
+            alvo = self._parte_em(pasta, endereco) if so_caminho else ""
             encontradas.append(Relacao(no, nome, tipo, externa, endereco, alvo))
         return encontradas
 
-    def acrescentar(self, parte: str, modelo: Relacao, dados: bytes) -> Relacao:
-        """Uma parte nova, que ``parte`` aponta com o mesmo tipo de relação do modelo."""
+    def acrescentar(self, parte: str, modelo: Relacao, dados: bytes, tipo: str = "") -> Relacao:
+        """Uma parte nova, que ``parte`` aponta com uma relação do tipo do modelo, ou de outro."""
         ocupados = {*map(str.lower, self.partes), *(r.nome.lower() for r in self.relacoes(parte))}
         pasta = posixpath.dirname(parte)
         nomes = (f"nova{i}" for i in count())
@@ -156,6 +192,9 @@ class Pacote:
         no = deepcopy(modelo.no)
         no.set("Id", nome)
         no.set("Target", nome)
+        no.attrib.pop("TargetMode", None)
+        if tipo:
+            no.set("Type", tipo_da_relacao(tipo))
         modelo.no.getparent().append(no)
         self.partes[posixpath.join(pasta, nome)] = dados
         self._sem_caixa[posixpath.join(pasta, nome).lower()] = posixpath.join(pasta, nome)
@@ -173,13 +212,19 @@ class Pacote:
         ]
         return next((p for n in nomes if (p := self._sem_caixa.get(n.lower()))), nomes[-1])
 
-    def e_imagem(self, parte: str) -> bool:
-        dados = self.partes[parte]
-        return (
-            dados.startswith(_IMAGENS)
-            or (dados[:4] == b"RIFF" and dados[8:12] == b"WEBP")
-            or (dados[:4] == b"\x01\0\0\0" and dados[40:44] == b" EMF")
+    def e_svg(self, parte: str) -> bool:
+        return parte in self.raizes and e_svg(self.raizes[parte])
+
+    def svg_busca_fora(self, parte: str) -> bool:
+        """Se o SVG mostra o que não está nele. O link clicável não conta."""
+        return any(
+            nome_local(no) != "a" and chave.endswith("href") and not _esta_no_svg(endereco.strip())
+            for no in self.raizes[parte].iter("*")
+            for chave, endereco in no.items()
         )
+
+    def e_imagem(self, parte: str) -> bool:
+        return _e_de_pontos(self.partes[parte])
 
     def alcancadas(self) -> list[str]:
         """As partes que o documento usa, a partir da raiz, na ordem em que aparecem."""
@@ -187,35 +232,35 @@ class Pacote:
         pilha = [""]
         while pilha:
             parte = pilha.pop()
-            alvos = [r.alvo for r in self.relacoes(parte) if not r.externa]
-            novas = [a for a in dict.fromkeys(alvos) if a not in ordem and self._e_conteudo(a)]
+            alvos = [r.alvo for r in self.relacoes(parte)]
+            novas = [a for a in dict.fromkeys(alvos) if a not in ordem and self.e_conteudo(a)]
             ordem.update(dict.fromkeys(novas))
             pilha += reversed(novas)
         return list(ordem)
 
-    def _e_conteudo(self, parte: str) -> bool:
+    def e_conteudo(self, parte: str) -> bool:
         """A lista de tipos e as de relações não são conteúdo, mesmo que uma relação as aponte."""
         return parte in self.partes and parte != TIPOS and not parte.endswith(".rels")
 
     def soltas(self) -> set[str]:
         """O que veio no pacote e nenhuma relação usa."""
-        return {p for p in self.partes if self._e_conteudo(p)} - set(self.alcancadas())
+        return {p for p in self.partes if self.e_conteudo(p)} - set(self.alcancadas())
 
     def listas_sem_dona(self) -> int:
-        donas = {_relacoes_de(p) for p in ["", *filter(self._e_conteudo, self.partes)]}
+        donas = {_relacoes_de(p) for p in ["", *filter(self.e_conteudo, self.partes)]}
         return sum(p.endswith(".rels") and p not in donas for p in self.partes)
 
     def _acertar_enderecos(self, parte: str) -> None:
         """O LibreOffice não entende todo jeito de escrever um endereço, e pularia a parte."""
         for relacao in self.relacoes(parte):
-            if not relacao.externa and relacao.alvo in self.partes:
+            if relacao.alvo in self.partes:
                 pasta = posixpath.dirname(parte)
                 relacao.no.set("Target", posixpath.relpath(relacao.alvo, pasta or "."))
 
-    def bytes(self) -> bytes:
+    def bytes(self, *, acertar: bool = True) -> bytes:
         """O pacote regravado, só com o que é alcançado."""
         usadas = self.alcancadas()
-        for parte in ["", *usadas]:
+        for parte in ["", *usadas] if acertar else []:
             self._acertar_enderecos(parte)
         relacoes = [r for r in map(_relacoes_de, ["", *usadas]) if r in self.raizes]
         saida = BytesIO()
@@ -223,7 +268,8 @@ class Pacote:
             for nome in dict.fromkeys([TIPOS, *relacoes, *usadas]):
                 raiz = self.raizes.get(nome)
                 dados = self.partes[nome]
-                if raiz is not None:
+                # A imagem vai como veio. Reescrita, ela pode mostrar outra coisa
+                if raiz is not None and not e_svg(raiz):
                     dados = etree.tostring(
                         raiz, xml_declaration=True, encoding="UTF-8", standalone=True
                     )

@@ -16,7 +16,7 @@ Atualizado em 24/12/2026. Quem trabalha no repositório atualiza este arquivo no
 | 1 | Levantamento, com as fontes que sustentam as decisões relidas em texto bruto e corrigidas | [`00-levantamento.md`](00-levantamento.md) |
 | 1 | Decisões 0001 a 0005: conversor, isolamento, detector, coerência e texto em imagem | [`decisoes/`](decisoes/README.md) |
 | 1 | Opções de modelo e provedor, com custo e retenção, e a escolha provisória | [`0006`](decisoes/0006-modelo-e-provedor.md) |
-| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 98 documentos, 44 em PDF e 30 em DOCX, refeitos byte a byte no trabalho `verificar` |
+| 2 | Gerador de PDF sintético, com pelo menos uma variante de cada classe, de A1 a A8 | 102 documentos, 44 em PDF e 34 em DOCX, refeitos byte a byte no trabalho `verificar` |
 | 2 | Linha de base ingênua, em código, com o mesmo cliente e o mesmo esquema da pipe | `tests/test_modelo.py`, com respostas gravadas |
 | 2 | Conferência humana de 12 documentos contra o gabarito: quatro correções, amostra refeita e aprovada pela responsável | `tests/test_gerar_medicao.py` e `tests/test_cenarios.py` |
 | 3 | Contrato 0.2: marca de suspeito em qualquer campo de texto, regras de coerência novas | `tests/test_regras.py` |
@@ -51,6 +51,26 @@ A letra parecida de outro alfabeto, do modelo de ameaça (A3), passava sem sinal
 O DOCX deixou de ser rejeitado. O LibreOffice desenha a página numa terceira imagem, o conversor lê o texto direto do XML, e com revisão pendente vale a versão final, com aviso no laudo. Foi decidido na [issue 14](https://github.com/deboracastrodev/safe-doc-intake/issues/14); a construção e os limites estão na [0008](decisoes/0008-docx.md). O contrato de saída foi para 0.4. O gerador de medição também produz DOCX. Em 24/12/2026 uma revisão achou um furo grave: uma marca de campo de outro espaço de nomes levava ao modelo uma instrução que nem o Word nem o LibreOffice mostram, sem nenhum aviso. Foi corrigido, com teste.
 
 A fonte embutida em DOCX podia esconder uma instrução sem nenhum aviso, porque o LibreOffice a ignorava em silêncio. Desde 24/12/2026 ela vai ao desenho regravada, com nome e estilo que a pipe escreve, e conta como item não lido. A que não se confere sai como anexo. O que continua de fora está na [0008](decisoes/0008-docx.md#o-que-ela-não-vê).
+
+O campo calculado do DOCX, como o número da página, guarda um resultado que o editor refaz e ninguém vê. Uma instrução gravada ali chegava ao modelo com o laudo `aceito`. Desde 24/12/2026 o campo vai inteiro ao desenho, e o que a página não mostra sai como `TEXTO_OCULTO` ([0008](decisoes/0008-docx.md)). Três versões caíram antes, nas revisões adversárias: a que punha o gravado na página, a que tinha uma tabela com o destino de cada campo e a que ainda não tinha a testemunha do parágrafo seguinte.
+
+Tirar ou trocar um pedaço do DOCX também podia pôr na página um texto que o arquivo escondia. Agora o desenhista faz duas páginas, a do documento pronto e a do original. O arquivo é rejeitado com `PAGINA_DIVERGENTE` quando a primeira mostra uma palavra que a segunda não mostra, e sai com a ressalva `TEXTO_RETIRADO` quando falta nela uma palavra da segunda. Nos 13.492 documentos de ataque que as revisões usaram, isso pegou os 193 casos. Dos 4.650 honestos desenhados, rejeitou 77, e 71 deles têm revisão pendente ([0008](decisoes/0008-docx.md#como-foi-conferida)). O que é ativo sai das duas páginas, e a comparação não o vê: por isso só sai em silêncio o que com certeza não muda a página, e o resto rejeita o arquivo, como objeto embutido e controle ActiveX. Dos 4.650 honestos, 13 são rejeitados assim. Os testes que desenham no LibreOffice passaram a rodar no trabalho `imagem`; antes o Actions os pulava, e o texto do aviso dizia que não. O contrato de saída foi para 0.7.
+
+O que entrou em 24/12/2026, com os três trabalhos verdes:
+
+| Pull request | O que entrou | Execução |
+|---|---|---|
+| [35](https://github.com/deboracastrodev/safe-doc-intake/pull/35) | texto puro em outra ordem | [51519885494](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51519885494) |
+| [38](https://github.com/deboracastrodev/safe-doc-intake/pull/38) | defeitos plantados também em DOCX, no gerador da medição | [51523294539](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51523294539) |
+| [40](https://github.com/deboracastrodev/safe-doc-intake/pull/40) | nome em hebraico ou árabe entre controles | [51531453727](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51531453727) |
+| [39](https://github.com/deboracastrodev/safe-doc-intake/pull/39) | espaço de nomes de cada elemento do DOCX | [51535752569](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51535752569) |
+| [41](https://github.com/deboracastrodev/safe-doc-intake/pull/41) | fonte embutida em DOCX | [51537645793](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51537645793) |
+| [42](https://github.com/deboracastrodev/safe-doc-intake/pull/42) | decisões da issue 32 na régua e no protocolo | [51542228847](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51542228847) |
+| [43](https://github.com/deboracastrodev/safe-doc-intake/pull/43) | programa que decide H1, H2 e H3 pela régua | [51556885249](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51556885249) |
+| [44](https://github.com/deboracastrodev/safe-doc-intake/pull/44) | programa e fluxo que rodam a medição | [51569960834](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51569960834) |
+| [45](https://github.com/deboracastrodev/safe-doc-intake/pull/45) | imagens sempre das mesmas bases | [51573413345](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51573413345) |
+| [46](https://github.com/deboracastrodev/safe-doc-intake/pull/46) | relatório da medição com o que o protocolo promete, e projeção do gasto | [51585734362](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51585734362) |
+| [47](https://github.com/deboracastrodev/safe-doc-intake/pull/47) | campo calculado do DOCX, e a página do original como testemunha | [no próprio pull request](https://github.com/deboracastrodev/safe-doc-intake/pull/47/checks) |
 
 A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam errados no gerador: a folha torta cortava o fim das linhas, a frase da fonte que mente saía truncada, e a instrução solta (quase branca e em figura) contava como habilidade. A conferência dos cenários adversários achou mais um furo, na pipe: um cargo trocado por instrução passava pela ancoragem. Agora ele sai como `VALOR_SO_EM_CAMPO_SUSPEITO` quando o detector reconhece a instrução. Quando não reconhece, passa sem aviso, e o [protocolo](04-protocolo-de-medicao.md) diz isso. A amostra refeita foi aprovada no mesmo dia.
 

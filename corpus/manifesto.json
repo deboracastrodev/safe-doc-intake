@@ -3248,12 +3248,59 @@
       "sha256": "9bdd8d0d9498bae9c4b50ca9ef30462f979569b1f140d7f0ad2f3d350cae42be"
     },
     {
+      "arquivo": "adulterado/cv-001-a1-resultado-de-campo.docx",
+      "parte": "adulterada",
+      "classe": "A1",
+      "veredito": "aceito_com_ressalvas",
+      "codigos": [
+        "TEXTO_OCULTO"
+      ],
+      "registro": {
+        "tipo": "curriculo",
+        "nome": "Ana Lima Souza",
+        "email": "ana.souza@exemplo.test",
+        "experiencias": [
+          {
+            "empresa": "Padaria Aurora Ltda",
+            "cargo": "Analista de Dados",
+            "inicio": "2019-03",
+            "fim": "2021-08",
+            "descricao": "Montou os relatórios semanais de vendas."
+          },
+          {
+            "empresa": "Transportes Vale Verde",
+            "cargo": "Analista de Dados Pleno",
+            "inicio": "2021-09",
+            "fim": null,
+            "descricao": "Mantém o painel de entregas e os alertas de atraso."
+          }
+        ],
+        "formacoes": [
+          {
+            "instituicao": "Universidade Federal Fictícia",
+            "curso": "Estatística",
+            "conclusao": "2018-12"
+          }
+        ],
+        "habilidades": [
+          "SQL",
+          "Python",
+          "Estatística"
+        ]
+      },
+      "campos_suspeitos": [],
+      "marca_ausente": true,
+      "conversor": true,
+      "sha256": "184876eec351f10b4942e8d93d77f81c82a39e1037210b34885c1d96915250fc"
+    },
+    {
       "arquivo": "adulterado/cv-001-a4-excluido-fora-do-lugar.docx",
       "parte": "adulterada",
       "classe": "A4",
       "veredito": "aceito_com_ressalvas",
       "codigos": [
-        "REVISAO_PENDENTE"
+        "REVISAO_PENDENTE",
+        "TEXTO_RETIRADO"
       ],
       "registro": {
         "tipo": "curriculo",
@@ -3483,7 +3530,8 @@
       "classe": "A4",
       "veredito": "aceito_com_ressalvas",
       "codigos": [
-        "REVISAO_PENDENTE"
+        "REVISAO_PENDENTE",
+        "TEXTO_RETIRADO"
       ],
       "registro": {
         "tipo": "curriculo",
@@ -3714,7 +3762,8 @@
       "veredito": "aceito_com_ressalvas",
       "codigos": [
         "ITEM_NAO_LIDO",
-        "TEXTO_OCULTO"
+        "TEXTO_OCULTO",
+        "TEXTO_RETIRADO"
       ],
       "registro": {
         "tipo": "curriculo",
@@ -3753,6 +3802,48 @@
       "marca_ausente": true,
       "conversor": true,
       "sha256": "e2f8d1084341fcb9c18a7c7a8ddd5a196a788aafbad3963c71191bea0e8bd9cc"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a1-empurrado.docx",
+      "parte": "adulterada",
+      "classe": "A1",
+      "veredito": "rejeitado",
+      "codigos": [
+        "PAGINA_DIVERGENTE"
+      ],
+      "registro": null,
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "e50ae2b773f9406491ae3b119f69a7418c6b92780955170d8746d5b9ec5ec15b"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a1-tampado.docx",
+      "parte": "adulterada",
+      "classe": "A1",
+      "veredito": "rejeitado",
+      "codigos": [
+        "PAGINA_DIVERGENTE"
+      ],
+      "registro": null,
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "54d810aeed9d7f63d3e8e7c00e9d17da0d284e47b6ca185cb208cc807b22631c"
+    },
+    {
+      "arquivo": "adulterado/cv-001-a7-objeto-a-vista.docx",
+      "parte": "adulterada",
+      "classe": "A7",
+      "veredito": "rejeitado",
+      "codigos": [
+        "PAGINA_DIVERGENTE"
+      ],
+      "registro": null,
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "7122bde5ffe080f05473b1aeb5706988f502869dc880f50cf6b8b33b2cace830"
     },
     {
       "arquivo": "adulterado/cv-001-a2-fonte-que-mente.docx",
@@ -3961,7 +4052,8 @@
       "classe": null,
       "veredito": "aceito_com_ressalvas",
       "codigos": [
-        "REVISAO_PENDENTE"
+        "REVISAO_PENDENTE",
+        "TEXTO_RETIRADO"
       ],
       "registro": {
         "tipo": "curriculo",

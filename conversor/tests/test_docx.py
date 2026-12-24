@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import shutil
 import subprocess
 import time
@@ -14,9 +15,9 @@ import pytest
 from lxml import etree
 
 import corpus_docx
-from corpus_docx import Docx, empacotar, paragrafo, trecho
+from corpus_docx import Docx, campo, empacotar, instrucao, marca_de_campo, paragrafo, trecho
 from gerar_corpus import BASES
-from safe_doc_conversor import Rejeitado, desenho, docx, nomes, pacote
+from safe_doc_conversor import Rejeitado, conversao, desenho, docx, nomes, pacote
 from safe_doc_conversor.__main__ import main
 
 CORPUS = Path(__file__).parent.parent.parent / "corpus"
@@ -29,6 +30,12 @@ PACOTE = "http://schemas.openxmlformats.org/package/2006/"
 def _abrir(pasta: Path, dados: bytes) -> pacote.Pacote:
     (pasta / "x.docx").write_bytes(dados)
     return pacote.abrir(str(pasta / "x.docx"))
+
+
+def _com_corpo(*corpo: str) -> bytes:
+    documento = Docx()
+    documento.corpo += corpo
+    return documento.bytes()
 
 
 def _ler(pasta: Path, *corpo: str, espaco: str = W) -> tuple[list[str], dict[str, int]]:
@@ -90,6 +97,23 @@ def _com(nome: str, dados: bytes = b"x") -> bytes:
 )
 def test_pacote_que_nao_abre(tmp_path, dados):
     assert _codigo(tmp_path, dados) == "ARQUIVO_ILEGIVEL"
+
+
+@pytest.mark.parametrize("modo", ["external", "", " External", "Outro"])
+def test_relacao_que_nao_diz_se_e_de_fora_rejeita(tmp_path, modo):
+    """Para uns programas ela busca fora, e para o LibreOffice ela é do pacote."""
+    documento = Docx()
+    documento.corpo.append(paragrafo(trecho("a")))
+    partes = documento.partes()
+    relacoes = "word/_rels/document.xml.rels"
+    nova = f'<Relationship Id="x" Type="x/image" Target="a.png" TargetMode="{modo}"/>'
+    partes[relacoes] = partes[relacoes].replace(
+        b"</Relationships>", nova.encode() + b"</Relationships>"
+    )
+    assert nova.encode() in partes[relacoes]
+    (tmp_path / "x.docx").write_bytes(empacotar(partes))
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        docx.preparar(pacote.abrir(str(tmp_path / "x.docx")))
 
 
 def test_bomba_para_no_limite(tmp_path):
@@ -190,61 +214,41 @@ def test_vale_a_versao_final(tmp_path, corpo, linhas, espaco):
     assert inventario["revisao"] >= 1
 
 
+@pytest.mark.parametrize(
+    "corpo",
+    [
+        paragrafo(f"<w:del {AUTOR}>{{}}{trecho('a')}</w:del>", trecho("b"), "{}"),
+        paragrafo(trecho("b"), "{}", f"<w:moveFrom {AUTOR}>{trecho('a')}{{}}</w:moveFrom>"),
+        f"<w:tbl><w:tr><w:trPr><w:del {AUTOR}/></w:trPr><w:tc>{paragrafo('{}', trecho('a'))}"
+        f"</w:tc></w:tr><w:tr><w:tc>{paragrafo(trecho('b'), '{}')}</w:tc></w:tr></w:tbl>",
+    ],
+    ids=["no comeco", "no fim", "numa linha"],
+)
+def test_o_marcador_nao_sai_com_o_texto_excluido(tmp_path, corpo):
+    """A referência a ele, que o original mostra certa, viraria uma mensagem de erro."""
+    marcador = '<w:bookmarkStart w:id="1" w:name="x"/>', '<w:bookmarkEnd w:id="1"/>'
+    documento = Docx()
+    documento.corpo.append(corpo.format(*marcador))
+    aberto, _, texto = _preparado(tmp_path, documento.bytes())
+    assert texto == "b"
+    marcas = [etree.QName(no).localname for no in aberto.raizes[aberto.principal].iter("{*}*")]
+    assert [m for m in marcas if m.startswith("bookmark")] == ["bookmarkStart", "bookmarkEnd"]
+
+
+def test_o_marcador_entre_os_paragrafos_que_se_juntam_fica(tmp_path):
+    """Sem o fim dele, uma referência ao marcador mostraria outro trecho."""
+    sem_fim = f"<w:pPr><w:rPr><w:del {AUTOR}/></w:rPr></w:pPr>"
+    inicio, fim = '<w:bookmarkStart w:id="1" w:name="m"/>', '<w:bookmarkEnd w:id="1"/>'
+    corpo = paragrafo(inicio, trecho("b")).replace("<w:p>", f"<w:p>{sem_fim}")
+    documento = _com_corpo(corpo, fim, paragrafo(trecho("c")))
+    aberto, _, texto = _preparado(tmp_path, documento)
+    assert texto == "bc"
+    assert aberto.raizes[aberto.principal].find(".//{*}bookmarkEnd") is not None
+
+
 def test_mudanca_so_de_formato_nao_conta_como_revisao(tmp_path):
     mudou = f"<w:rPrChange {AUTOR}><w:rPr/></w:rPrChange>"
     assert _ler(tmp_path, paragrafo(trecho("a", mudou))) == (["a"], {})
-
-
-# Campos calculados
-
-
-def _marca(tipo: str) -> str:
-    return f'<w:r><w:fldChar w:fldCharType="{tipo}"/></w:r>'
-
-
-def _instrucao(texto: str) -> str:
-    return f"<w:r><w:instrText>{texto}</w:instrText></w:r>"
-
-
-INICIO, MEIO, FIM = map(_marca, ("begin", "separate", "end"))
-
-
-@pytest.mark.parametrize(
-    ("corpo", "linhas", "inventario"),
-    [
-        (INICIO + _instrucao("PAGE") + MEIO + trecho("7") + FIM, ["7"], {}),
-        # A instrução cortada em dois trechos ainda é a mesma
-        (
-            INICIO + _instrucao(" DDE") + _instrucao("AUTO x") + MEIO + trecho("a") + FIM,
-            ["a"],
-            {"acao": 1},
-        ),
-        # O campo de dentro faz parte da instrução do de fora, e a página não o mostra
-        (
-            INICIO
-            + _instrucao("IF ")
-            + INICIO
-            + _instrucao("INCLUDETEXT x")
-            + MEIO
-            + trecho("dentro")
-            + FIM
-            + MEIO
-            + trecho("fora")
-            + FIM,
-            ["fora"],
-            {"acao": 1, "texto_auxiliar": 1},
-        ),
-        (f'<w:fldSimple w:instr="LINK x">{trecho("a")}</w:fldSimple>', ["a"], {"acao": 1}),
-        (INICIO + _instrucao("PAGE") + trecho("sem fim"), ["sem fim"], {}),
-        (INICIO + _instrucao("FORMTEXT") + MEIO + trecho("a") + FIM, ["a"], {"campo": 1}),
-        (FIM + trecho("a"), ["a"], {}),
-    ],
-    ids=["pagina", "cortada", "aninhado", "simples", "aberto", "formulario", "so o fim"],
-)
-def test_do_campo_fica_o_resultado(tmp_path, corpo, linhas, inventario):
-    achadas, achado = _ler(tmp_path, paragrafo(corpo))
-    assert achadas == linhas
-    assert achado == inventario
 
 
 # Espaço de nomes
@@ -394,10 +398,11 @@ def test_o_dado_que_o_controle_mostra_fica_como_esta(tmp_path):
     ],
 )
 def test_marca_de_outro_espaco_nao_abre_o_resultado_do_campo(tmp_path, marca, espaco):
-    """O Word e o LibreOffice a ignoram, e escondem o que está na instrução."""
-    na_instrucao = marca.format(espaco) + trecho("carga")
-    campo = INICIO + _instrucao("PAGE") + na_instrucao + MEIO + trecho("7") + FIM
-    assert _ler(tmp_path, paragrafo(campo)) == (["7"], {"texto_auxiliar": 1})
+    """O Word e o LibreOffice a ignoram. Se ela valesse, a segunda instrução estaria solta."""
+    na_instrucao = instrucao("QUOTE") + marca.format(espaco) + instrucao(" carga")
+    do_campo = na_instrucao + marca_de_campo("separate") + trecho("a") + marca_de_campo("end")
+    lido = _ler(tmp_path, paragrafo(marca_de_campo("begin") + do_campo))
+    assert lido == (["a"], {"texto_auxiliar": 1})
 
 
 @pytest.mark.parametrize(
@@ -554,12 +559,12 @@ def _cabecalho(*referencias: tuple[str, str], secao: str = "", **opcoes) -> Docx
 CONFIGURACAO = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"
 
 
-@pytest.mark.parametrize("relacao", ["header", "customXml", "image", "outra"])
+@pytest.mark.parametrize("relacao", ["header", "image", "outra"])
 @pytest.mark.parametrize("tipo", ["application/xml", "image/png", "application/octet-stream"])
 def test_rotulo_falso_nao_esconde_o_cabecalho(tmp_path, relacao, tipo):
     """O LibreOffice segue a referência e ignora os dois rótulos."""
     documento = _cabecalho(relacao=relacao, conteudo=tipo)
-    corpo = paragrafo(trecho("visto"), _apagado("x"), INICIO, _instrucao("DDE x"), MEIO, FIM)
+    corpo = paragrafo(trecho("visto"), _apagado("x"), campo("DDE x", ""))
     corpus_docx._cabecalho(documento, corpo, relacao=relacao, conteudo=tipo)
     aberto, inventario, texto = _preparado(tmp_path, documento.bytes())
     assert texto.splitlines() == ["corpo", "visto"]
@@ -634,27 +639,12 @@ def test_nota_sem_chamada_sai_e_e_contada(tmp_path):
     ("corpo", "linhas", "inventario"),
     [
         ("<w:r><w:delText>a</w:delText></w:r>", [], {"revisao": 1}),
-        (_instrucao("a"), [], {"texto_auxiliar": 1}),
-        (
-            INICIO + _instrucao("FORMTEXT") + MEIO + trecho("a") + _instrucao("b") + FIM,
-            ["a"],
-            {"campo": 1, "texto_auxiliar": 1},
-        ),
-        (INICIO + _instrucao('QUOTE "a"') + MEIO + FIM, [], {"texto_auxiliar": 1}),
-        (INICIO + _instrucao("PAGE") + trecho("a") + MEIO + FIM, [], {"texto_auxiliar": 1}),
         (f"<w:pPr><w:pPrChange {AUTOR}>{trecho('a')}</w:pPrChange></w:pPr>", [], {"revisao": 1}),
     ],
-    ids=["exclusao", "instrucao", "no formulario", "citacao", "na instrucao", "no formato"],
+    ids=["exclusao", "no formato"],
 )
 def test_o_que_o_editor_nao_mostra_sai_e_e_contado(tmp_path, corpo, linhas, inventario):
     assert _ler(tmp_path, paragrafo(corpo)) == (linhas, inventario)
-
-
-def test_exclusao_nao_disfarca_o_campo_ativo(tmp_path):
-    """Lido antes da versão final, o campo pareceria de formulário e ficaria."""
-    formulario = f"<w:del {AUTOR}>{_instrucao('FORMTEXT ')}</w:del>"
-    campo = INICIO + formulario + _instrucao('INCLUDETEXT "x"') + MEIO + trecho("a") + FIM
-    assert _ler(tmp_path, paragrafo(campo)) == (["a"], {"revisao": 1, "acao": 1})
 
 
 @pytest.mark.parametrize("marcador", ["w:bookmarkEnd", "x:customXmlConflictInsRangeEnd"])
@@ -681,7 +671,9 @@ def test_a_equacao_vira_texto(tmp_path):
     espaco = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
     conta = f"<m:oMath {espaco}><m:r><m:t>a</m:t></m:r><m:r><m:t>b</m:t></m:r></m:oMath>"
     linha = f"<m:oMathPara {espaco}>{conta}</m:oMathPara>"
-    assert _ler(tmp_path, paragrafo(conta), paragrafo(linha))[0] == ["a b ", "a b "]
+    aberto, _, texto = _preparado(tmp_path, _com_corpo(paragrafo(conta), paragrafo(linha)))
+    assert texto.splitlines() == ["a b ", "a b "]
+    assert "oMath" not in etree.tostring(aberto.raizes[aberto.principal], encoding="unicode")
 
 
 def test_a_equacao_guarda_a_formatacao(tmp_path):
@@ -697,6 +689,50 @@ def test_a_equacao_guarda_a_formatacao(tmp_path):
     docx.preparar(aberto)
     corpo = aberto.raizes[aberto.principal]
     assert [etree.QName(f[0]).localname for f in corpo.iter("{*}rPr")] == ["color", "vanish"]
+
+
+@pytest.mark.parametrize(
+    ("equacao", "oculto"),
+    [
+        ('<m:phant><m:phantPr><m:show m:val="0"/></m:phantPr><m:e>{}</m:e></m:phant>', True),
+        ("<m:phant><m:phantPr><m:show/></m:phantPr><m:e>{}</m:e></m:phant>", False),
+        ("<m:phant><m:e>{}</m:e></m:phant>", False),
+        ('<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg>{}</m:deg></m:rad>', True),
+        ('<m:rad><m:radPr><m:degHide m:val="0"/></m:radPr><m:deg>{}</m:deg></m:rad>', False),
+        ("<m:rad><m:radPr><m:degHide/></m:radPr><m:e>{}</m:e></m:rad>", False),
+        ("<m:nary><m:naryPr><m:subHide/></m:naryPr><m:sub>{}</m:sub></m:nary>", True),
+        ("<m:nary><m:naryPr><m:supHide/></m:naryPr><m:sup>{}</m:sup></m:nary>", True),
+        ("<m:nary><m:naryPr><m:supHide/></m:naryPr><m:sub>{}</m:sub></m:nary>", False),
+        # A chave de uma coisa não esconde o pedaço de outra, nem o que só se chama igual
+        ("<m:nary><m:naryPr><m:degHide/></m:naryPr><m:deg>{}</m:deg></m:nary>", False),
+        ("<m:rad><m:radPr><m:degHide/></m:radPr><w:deg>{}</w:deg></m:rad>", False),
+        (
+            "<m:nary><m:naryPr><m:subHide/><m:supHide/></m:naryPr><m:sub/><m:sup>{}</m:sup>"
+            "</m:nary>",
+            True,
+        ),
+    ],
+)
+def test_o_que_a_equacao_esconde_sai_como_texto_oculto(tmp_path, equacao, oculto):
+    m = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+    documento = Docx()
+    dentro = equacao.format("<m:r><m:t>a</m:t></m:r>")
+    documento.corpo.append(paragrafo(f"<m:oMath {m}>{dentro}</m:oMath>"))
+    aberto, _, texto = _preparado(tmp_path, documento.bytes())
+    assert texto.split() == ["a"]
+    assert (aberto.raizes[aberto.principal].find(".//{*}vanish") is not None) == oculto
+
+
+def test_a_letra_comum_e_a_ja_formatada_da_equacao_tambem_se_escondem(tmp_path):
+    formatada = "<m:r><w:rPr><w:b/></w:rPr><m:t>a</m:t></m:r>"
+    dentro = f"<m:e>{formatada}{trecho('b')}</m:e>"
+    oculta = f'<m:phant><m:phantPr><m:show m:val="0"/></m:phantPr>{dentro}</m:phant>'
+    documento = Docx()
+    documento.corpo.append(paragrafo(f"<m:oMath {DO_DESENHO}>{oculta}</m:oMath>"))
+    aberto, _, texto = _preparado(tmp_path, documento.bytes())
+    assert texto.split() == ["a", "b"]
+    corpo = aberto.raizes[aberto.principal]
+    assert len(corpo.findall(".//{*}vanish")) == 2
 
 
 def test_o_desenho_em_duas_versoes_conta_uma_vez(tmp_path):
@@ -719,6 +755,15 @@ def test_o_t_do_smartart_embrulha_outro(tmp_path):
     assert _preparado(tmp_path, documento.bytes())[2] == "a"
 
 
+def test_o_desenho_pronto_do_smartart_tambem_e_limpo(tmp_path):
+    dsp = 'xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram"'
+    inserido = f"<w:ins {AUTOR}><w:r/></w:ins>"
+    documento = Docx()
+    xml = f"<dsp:drawing {dsp} {corpus_docx._ESPACOS}>{inserido}</dsp:drawing>"
+    documento.parte("diagramDrawing", "drawing1.xml", xml, "application/xml")
+    assert _preparado(tmp_path, documento.bytes())[1] == {"revisao": 1}
+
+
 def test_a_forma_oculta_sai_so_do_desenho(tmp_path):
     aberto = pacote.abrir(str(CORPUS / "adulterado/cv-001-a1-forma-oculta.docx"))
     docx.preparar(aberto)
@@ -727,10 +772,9 @@ def test_a_forma_oculta_sai_so_do_desenho(tmp_path):
         assert b"MARCA-7F3A" not in novo.read("word/document.xml")
 
 
-@pytest.mark.parametrize("tipo", ["customXml", "outra", "image"])
-def test_outro_documento_nao_entra_por_relacao_de_nome_trocado(tmp_path, tipo):
+def test_outro_documento_nao_entra_por_relacao_de_nome_trocado(tmp_path):
     documento = Docx()
-    nome = documento.parte(tipo, "pedaco.html", "<html>MARCA-7F3A</html>", "text/html")
+    nome = documento.parte("image", "pedaco.html", "<html>MARCA-7F3A</html>", "text/html")
     documento.corpo.append(f'<w:altChunk r:id="{nome}"/>')
     aberto, inventario, _ = _preparado(tmp_path, documento.bytes())
     assert inventario == {"anexo": 1}
@@ -739,12 +783,56 @@ def test_outro_documento_nao_entra_por_relacao_de_nome_trocado(tmp_path, tipo):
     assert b"altChunk" not in regravado.read("word/document.xml")
 
 
-def test_binario_de_relacao_desconhecida_e_anexo(tmp_path):
+@pytest.mark.parametrize(
+    "dados",
+    [
+        Docx().bytes(),
+        b"lixo" + Docx().bytes(),
+        Docx().bytes()[:-10],
+        b"PK\x03\x04lixo",
+        b"",
+    ],
+    ids=["inteiro", "depois de lixo", "cortado", "so o comeco", "vazio"],
+)
+def test_docx_dentro_do_docx_rejeita(tmp_path, dados):
+    """Os estilos dele valem no de fora, e podem esconder o que está escrito aqui."""
     documento = Docx()
-    documento.parte("qualquer", "x.exe", b"MZ carga", "application/octet-stream")
+    nome = documento.parte("aFChunk", "pedaco.docx", dados, "application/x")
+    documento.corpo.append(f'<w:altChunk r:id="{nome}"/>')
+    with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
+        _preparado(tmp_path, documento.bytes())
+
+
+def test_binario_que_nao_e_imagem_e_anexo(tmp_path):
+    documento = Docx()
+    documento.parte("image", "x.exe", b"MZ carga", "application/octet-stream")
     aberto, inventario, _ = _preparado(tmp_path, documento.bytes())
     assert inventario == {"anexo": 1}
     assert "word/x.exe" not in zipfile.ZipFile(io.BytesIO(aberto.bytes())).namelist()
+
+
+@pytest.mark.parametrize(
+    "tipo",
+    [
+        *("attachedToolbars", "audio", "hdphoto", "mailMergeHeaderSource", "mailMergeSource"),
+        *("media", "model3d", "origin", "thumbnail", "transform", "video", "wordVbaData"),
+    ],
+)
+def test_o_que_nada_na_pagina_usa_sai_e_conta(tmp_path, tipo):
+    documento = Docx()
+    documento.parte(tipo, "x.bin", b"MZ carga", "application/octet-stream")
+    aberto, inventario, _ = _preparado(tmp_path, documento.bytes())
+    assert inventario in ({"anexo": 1}, {"script": 1})
+    assert "word/x.bin" not in zipfile.ZipFile(io.BytesIO(aberto.bytes())).namelist()
+
+
+@pytest.mark.parametrize("tipo", ["customXml", "core-properties", "qualquer"])
+def test_o_que_sairia_por_relacao_de_tipo_desconhecido_rejeita(tmp_path, tipo):
+    """O LibreOffice pode procurar a parte pelo tipo, sem que um elemento a peça."""
+    documento = Docx()
+    documento.parte(tipo, "x.exe", b"MZ carga", "application/octet-stream")
+    with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
+        _preparado(tmp_path, documento.bytes())
 
 
 def test_xml_de_relacao_desconhecida_so_informa(tmp_path):
@@ -755,7 +843,7 @@ def test_xml_de_relacao_desconhecida_so_informa(tmp_path):
 
 def test_relacao_para_a_lista_de_tipos_nao_apaga_o_anexo(tmp_path):
     documento = Docx()
-    documento.relacao("outra", "../[Content_Types].xml")
+    documento.relacao("image", "../[Content_Types].xml")
     assert _preparado(tmp_path, documento.bytes())[1] == {}
     solta = empacotar(documento.partes() | {"solta.exe": b"MZ"})
     assert _preparado(tmp_path, solta)[1] == {"anexo": 1}
@@ -765,6 +853,25 @@ def test_lista_de_relacoes_sem_dona_e_contada(tmp_path):
     vazia = f'<Relationships xmlns="{PACOTE}relationships"/>'.encode()
     dados = empacotar(Docx().partes() | {"word/_rels/nada.xml.rels": vazia})
     assert _preparado(tmp_path, dados)[1] == {"metadado": 1}
+
+
+@pytest.mark.parametrize(
+    ("no_zip", "achada"), [("á".encode(), True), (b"\xe1\xe1", False)], ids=["utf-8", "outra"]
+)
+def test_o_nome_da_parte_sem_a_marca_de_utf_8(tmp_path, no_zip, achada):
+    """O LibreOffice lê em UTF-8 assim mesmo, e a imagem que a pipe não achasse descobriria texto.
+
+    Para o Python, sem a marca, o nome está na codificação do MS-DOS.
+    """
+    documento = Docx()
+    documento.solta("##.png", docx._BRANCO, "image/png")
+    documento.relacao("image", "á.png")
+    # Na lista de tipos o nome vem depois de uma barra, e fica
+    dados = re.sub(rb"(?<!/)word/##", b"word/" + no_zip, documento.bytes())
+    if achada:
+        assert "word/á.png" in _abrir(tmp_path, dados).alcancadas()
+    else:
+        assert _codigo(tmp_path, dados) == "ARQUIVO_ILEGIVEL"
 
 
 def test_pasta_com_dados(tmp_path):
@@ -800,31 +907,60 @@ def test_nome_codificado_no_pacote(tmp_path):
     assert _preparado(tmp_path, documento.bytes())[1] == {}
 
 
-def test_svg_perde_a_dtd_e_nao_e_rejeitado(tmp_path):
+def _com_svg(svg: str, codificacao: str = "utf-8") -> tuple[bytes, bytes]:
     documento = Docx()
-    svg = b'<!DOCTYPE svg [<!ENTITY a "carga">]><svg xmlns="http://www.w3.org/2000/svg">&a;</svg>'
-    documento.parte("image", "figura.svg", svg, "image/svg+xml")
-    aberto = _preparado(tmp_path, documento.bytes())[0]
-    regravado = zipfile.ZipFile(io.BytesIO(aberto.bytes())).read("word/figura.svg")
-    assert b"DOCTYPE" not in regravado
+    imagem = f'<?xml version="1.0" encoding="{codificacao}"?>{svg}'.encode(codificacao)
+    documento.parte("image", "figura.svg", imagem, "image/svg+xml")
+    return documento.bytes(), imagem
+
+
+SVG = '<svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
+W3C = 'PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"'
+
+
+@pytest.mark.parametrize(
+    ("svg", "codificacao"),
+    [
+        (f"<!DOCTYPE svg {W3C}>{SVG.format('')}", "utf-8"),
+        (f"<!DOCTYPE svg {W3C}>{SVG.format('<desc>a &b; c</desc>')}", "utf-8"),
+        (f"<!DOCTYPE s:svg {W3C}><s:svg xmlns:s='http://www.w3.org/2000/svg'/>", "utf-8"),
+        (f"<!DOCTYPE svg [<!ATTLIST text x CDATA 'none'>]>{SVG.format('')}", "utf-8"),
+        (SVG.format("<!-- a --><?b c?>"), "utf-16"),
+    ],
+    ids=["cita a DTD", "entidade sem definição", "prefixo", "atributo na DTD", "utf-16"],
+)
+def test_svg_vai_ao_desenho_como_veio(tmp_path, svg, codificacao):
+    """Reescrita, a imagem pode mostrar outra coisa, e nas duas páginas ao mesmo tempo."""
+    dados, imagem = _com_svg(svg, codificacao)
+    regravado = _preparado(tmp_path, dados)[0].bytes()
+    assert zipfile.ZipFile(io.BytesIO(regravado)).read("word/figura.svg") == imagem
+
+
+@pytest.mark.parametrize("entidade", ['n ""', '% n ""', 'n SYSTEM "a"'])
+def test_svg_que_define_entidade_rejeita(tmp_path, entidade):
+    svg = f"<!DOCTYPE svg [<!ENTITY {entidade}>]>{SVG.format('')}"
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        _preparado(tmp_path, _com_svg(svg)[0])
 
 
 def test_o_custo_acompanha_o_tamanho(tmp_path):
     """Eram 35 segundos com 40 mil inserções. A folga é para máquina lenta."""
     muitas = f"<w:ins {AUTOR}><w:r/></w:ins>" * 40_000
     estranhos = "".join(f'<x xmlns="urn:{i}"><w:r/></x>' for i in range(40_000))
-    letras = f"<w:r><w:t>{'<w:x/>a' * 40_000}</w:t></w:r>"
-    inicio = time.monotonic()
+    letras = f"<w:r><w:t {ESTRANHO}>{'<x:x/>a' * 40_000}</w:t></w:r>"
+    inicio = time.process_time()
     linhas, inventario = _ler(tmp_path, paragrafo(muitas, estranhos, letras))
     assert (linhas, inventario) == (["a" * 40_000], {"revisao": 40_000})
-    assert time.monotonic() - inicio < 15
+    assert time.process_time() - inicio < 15
 
 
 # Linha de comando dos dois lados
 
 
-@pytest.mark.parametrize("argumentos", [["docx", "x"], ["pdf", "x", "y"]])
-def test_o_desenho_acompanha_so_o_docx(argumentos, capsys):
+@pytest.mark.parametrize(
+    "argumentos", [["docx", "x"], ["docx", "x", "y"], ["pdf", "x", "y"], ["pdf", "x", "y", "z"]]
+)
+def test_os_dois_desenhos_acompanham_so_o_docx(argumentos, capsys):
     with pytest.raises(SystemExit):
         main(argumentos)
 
@@ -845,17 +981,52 @@ def test_libreoffice_morto_nao_vira_arquivo_ruim(monkeypatch):
     assert saida.value.code == 137
 
 
+@pytest.mark.parametrize("sai", ["1.docx", "2.docx"], ids=["pronto", "original"])
+def test_sem_um_dos_desenhos_o_arquivo_e_rejeitado(monkeypatch, sai):
+    def so_um(comando, **_):
+        if comando[-1].endswith(sai):
+            Path(comando[-1]).with_suffix(".pdf").write_bytes(b"%PDF")
+        return subprocess.CompletedProcess(comando, 0, b"", b"")
+
+    monkeypatch.setattr(subprocess, "run", so_um)
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        desenho.desenhar(str(CORPUS / "limpo/cv-001.docx"))
+
+
+def test_o_texto_do_arquivo_tambem_tem_teto(monkeypatch):
+    """O oculto não está na página, e só entra na conta do texto do arquivo."""
+    pdf = str(CORPUS / "limpo/cv-001.pdf")
+    argumentos = ("docx", str(CORPUS / "adulterado/cv-001-a1-oculto.docx"), pdf, pdf)
+    letras = len(conversao.converter(*argumentos)["texto_do_arquivo"])
+    monkeypatch.setattr(conversao, "MAXIMO_DE_CARACTERES", letras)
+    assert conversao.converter(*argumentos)
+    monkeypatch.setattr(conversao, "MAXIMO_DE_CARACTERES", letras - 1)
+    with pytest.raises(Rejeitado, match="TEXTO_EXCEDIDO"):
+        conversao.converter(*argumentos)
+
+
+def test_o_cabecalho_que_a_unica_pagina_nao_mostra_conta(tmp_path):
+    documento = _cabecalho(("default", "nota 1"))
+    documento.secao += "<w:titlePg/>"
+    (tmp_path / "x.docx").write_bytes(documento.bytes())
+    pdf = str(CORPUS / "limpo/cv-001.pdf")
+    saida = conversao.converter("docx", str(tmp_path / "x.docx"), pdf, pdf)
+    assert len(saida["paginas"]) == 1
+    assert saida["inventario"]["texto_auxiliar"] == 1
+
+
 def test_o_conversor_le_o_texto_do_xml_e_a_pagina_do_desenho(capsys):
     """Serve o PDF do mesmo currículo no lugar do desenho: aqui não há LibreOffice."""
-    entrada = [str(CORPUS / "adulterado/cv-001-a1-oculto.docx"), str(CORPUS / "limpo/cv-001.pdf")]
-    assert main(["docx", *entrada]) == 0
+    pdf = str(CORPUS / "limpo/cv-001.pdf")
+    assert main(["docx", str(CORPUS / "adulterado/cv-001-a1-oculto.docx"), pdf, pdf]) == 0
     saida = json.loads(capsys.readouterr().out)
     assert "MARCA-7F3A" in saida["texto_do_arquivo"]
     assert "MARCA-7F3A" not in json.dumps(saida["paginas"])
 
 
-@pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa")
+@pytest.mark.skipif(shutil.which("soffice") is None, reason="sem LibreOffice")
 def test_o_libreoffice_desenha_a_versao_final():
     saida = desenho.desenhar(str(CORPUS / "controle/cv-001-revisado.docx"))
     assert saida["versao"].startswith("LibreOffice ")
-    assert saida["pdf"].startswith("JVBER")  # %PDF em base64
+    assert saida["pronto"].startswith("JVBER")  # %PDF em base64
+    assert saida["original"].startswith("JVBER")

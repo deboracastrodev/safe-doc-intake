@@ -30,7 +30,7 @@ jobs:
         run: uv run pytest
 
   imagem:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # a mesma versão da imagem do desenhista, de onde vem o LibreOffice
     needs: verificar
     timeout-minutes: 20
     steps:
@@ -39,6 +39,15 @@ jobs:
         run: pipx install uv
       - name: Instalar as dependências travadas
         run: uv sync --frozen
+      - name: Instalar o LibreOffice na versão do desenhista
+        run: |
+          versao=$(sed -n 's/^ARG LIBREOFFICE=//p' conversor/Dockerfile.desenhista)
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            "libreoffice-writer-nogui=$versao" "libreoffice-core-nogui=$versao" \
+            "libreoffice-math-nogui=$versao" \
+            fonts-liberation fonts-dejavu-core fonts-crosextra-carlito fonts-crosextra-caladea
+          soffice --version
       - name: Testes do conversor
         run: uv run --frozen --project conversor pytest conversor
       - name: Construir as imagens

@@ -12,6 +12,7 @@
             "ARQUIVO_CIFRADO",
             "ARQUIVO_ILEGIVEL",
             "DESCOMPRESSAO_EXCEDIDA",
+            "PAGINA_DIVERGENTE",
             "PAGINA_GRANDE_DEMAIS",
             "PAGINAS_EXCEDIDAS",
             "TEXTO_EXCEDIDO"
@@ -73,7 +74,8 @@
             "texto_auxiliar",
             "metadado",
             "fonte",
-            "revisao"
+            "revisao",
+            "retirado"
           ],
           "properties": {
             "script": { "$ref": "#/$defs/contagem" },
@@ -86,7 +88,8 @@
             "texto_auxiliar": { "$ref": "#/$defs/contagem" },
             "metadado": { "$ref": "#/$defs/contagem" },
             "fonte": { "$ref": "#/$defs/contagem" },
-            "revisao": { "$ref": "#/$defs/contagem" }
+            "revisao": { "$ref": "#/$defs/contagem" },
+            "retirado": { "$ref": "#/$defs/contagem" }
           }
         },
         "texto_do_arquivo": { "type": ["string", "null"], "maxLength": 200000 }

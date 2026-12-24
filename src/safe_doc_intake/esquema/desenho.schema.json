@@ -7,16 +7,24 @@
       "additionalProperties": false,
       "required": ["erro"],
       "properties": {
-        "erro": { "enum": ["ARQUIVO_CIFRADO", "ARQUIVO_ILEGIVEL", "DESCOMPRESSAO_EXCEDIDA"] }
+        "erro": {
+          "enum": [
+            "ARQUIVO_CIFRADO",
+            "ARQUIVO_ILEGIVEL",
+            "DESCOMPRESSAO_EXCEDIDA",
+            "PAGINA_DIVERGENTE"
+          ]
+        }
       }
     },
     {
       "type": "object",
       "additionalProperties": false,
-      "required": ["versao", "pdf"],
+      "required": ["versao", "pronto", "original"],
       "properties": {
         "versao": { "type": "string", "pattern": "^[A-Za-z0-9 .+-]{1,40}$" },
-        "pdf": { "type": "string", "minLength": 1 }
+        "pronto": { "type": "string", "minLength": 1 },
+        "original": { "type": "string", "minLength": 1 }
       }
     }
   ]

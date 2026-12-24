@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from importlib import metadata
 from typing import NamedTuple
 
@@ -88,8 +89,16 @@ class Reconhecedor:
                 "Global.return_single_char_box": True,
             }
         )
+        self._lidas: dict[tuple, Leitura] = {}
 
     def ler(self, imagem: Image.Image) -> Leitura:
+        """A página igual a uma que este reconhecedor já leu não é lida de novo."""
+        chave = imagem.size, imagem.mode, hashlib.sha256(imagem.tobytes()).digest()
+        if chave not in self._lidas:
+            self._lidas[chave] = self._ler(imagem)
+        return self._lidas[chave]
+
+    def _ler(self, imagem: Image.Image) -> Leitura:
         escrita = recortar(imagem.convert("RGB"))
         resultado = self._motor(numpy.asarray(escrita)[:, :, ::-1])
         if resultado.boxes is None:

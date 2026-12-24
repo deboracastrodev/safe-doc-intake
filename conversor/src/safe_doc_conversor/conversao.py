@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import io
 import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
 from importlib import metadata
+from typing import NamedTuple
 
 import numpy
 import pikepdf
@@ -12,11 +15,12 @@ import pypdfium2
 from PIL import ExifTags, Image, ImageOps
 from pypdfium2 import raw as pdfium
 
-from . import Rejeitado, descompressao, docx, pacote
+from . import Rejeitado, descompressao, docx, pacote, testemunha
 from .inventario import ITENS, inventariar, textos_fora_da_camada
 from .reconhecedor import Leitura, Reconhecedor
 
 RESOLUCAO = 300
+_ESCALA = RESOLUCAO / 72
 MAXIMO_DE_PAGINAS = 10
 MAXIMO_DE_PONTOS = 20_000_000
 """Por página. A3 a 300 dpi tem 17,4 milhões."""
@@ -99,6 +103,27 @@ def _camada_desenhada(pagina: pypdfium2.PdfPage) -> bool:
     return True
 
 
+class _Aberto(NamedTuple):
+    """Um PDF que passou pelos limites, antes da leitura das páginas, que é a parte cara."""
+
+    documento: pypdfium2.PdfDocument
+    declarados: list[str]
+    campos: list[str]
+    inventario: dict[str, int]
+
+    @property
+    def camada(self) -> str:
+        return "\n".join(self.declarados)
+
+
+@contextmanager
+def _falha_e_arquivo_ilegivel() -> Iterator[None]:
+    try:
+        yield
+    except pypdfium2.PdfiumError:
+        raise Rejeitado("ARQUIVO_ILEGIVEL") from None
+
+
 def _pagina(declarado: str, leitura: Leitura, desenhada: bool) -> dict:
     return {
         "declarado": declarado,
@@ -108,51 +133,76 @@ def _pagina(declarado: str, leitura: Leitura, desenhada: bool) -> dict:
     }
 
 
-def _de_pdf(caminho: str) -> dict:
+def _abrir_pdf(caminho: str) -> _Aberto:
     descompressao.limitar_memoria()
     dados, quantas, inventario, campos = _abrir(caminho)
     if quantas > MAXIMO_DE_PAGINAS:
         raise Rejeitado("PAGINAS_EXCEDIDAS")
-    try:
+    with _falha_e_arquivo_ilegivel():
         documento = pypdfium2.PdfDocument(dados)
         documento.init_forms()
         if not quantas or len(documento) != quantas:
             raise Rejeitado("ARQUIVO_ILEGIVEL")
-        escala = RESOLUCAO / 72
         for i in range(quantas):
             largura, altura = documento.get_page_size(i)
-            if largura * altura * escala**2 > MAXIMO_DE_PONTOS:
+            if largura * altura * _ESCALA**2 > MAXIMO_DE_PONTOS:
                 raise Rejeitado("PAGINA_GRANDE_DEMAIS")
         declarados = [p.get_textpage().get_text_range(errors="ignore") for p in documento]
         caracteres = sum(map(len, [*declarados, *campos]))
         if caracteres > MAXIMO_DE_CARACTERES or len(campos) > MAXIMO_DE_CAMPOS:
             raise Rejeitado("TEXTO_EXCEDIDO")
-        desenhadas = [_camada_desenhada(pagina) for pagina in documento]
-        reconhecedor = Reconhecedor()
-        leituras = [
-            reconhecedor.ler(pagina.render(scale=escala, may_draw_forms=True).to_pil())
-            for pagina in documento
+    return _Aberto(documento, declarados, campos, inventario)
+
+
+def _ler(pdf: _Aberto, reconhecedor: Reconhecedor) -> list[dict]:
+    with _falha_e_arquivo_ilegivel():
+        return [
+            _pagina(
+                declarado,
+                reconhecedor.ler(pagina.render(scale=_ESCALA, may_draw_forms=True).to_pil()),
+                _camada_desenhada(pagina),
+            )
+            for pagina, declarado in zip(pdf.documento, pdf.declarados, strict=True)
         ]
-    except pypdfium2.PdfiumError:
-        raise Rejeitado("ARQUIVO_ILEGIVEL") from None
-    paginas = [_pagina(*visoes) for visoes in zip(declarados, leituras, desenhadas, strict=True)]
+
+
+def _de_pdf(caminho: str) -> dict:
+    pdf = _abrir_pdf(caminho)
     return {
-        "paginas": paginas,
-        "campos": campos,
-        "inventario": inventario,
+        "paginas": _ler(pdf, Reconhecedor()),
+        "campos": pdf.campos,
+        "inventario": pdf.inventario,
         "texto_do_arquivo": None,
     }
 
 
-def _de_docx(caminho: str, desenho: str) -> dict:
-    """O texto e o inventário vêm do XML. Do desenho só interessam as páginas."""
+def _de_docx(caminho: str, pronto: str, original: str) -> dict:
+    """O texto e o inventário vêm do XML. Do desenho só interessam as páginas.
+
+    A página do original é a testemunha. A camada de texto é exata, e não vê o que está coberto, na
+    cor do fundo ou numa fonte que mente. A leitura vê, e erra uma letra ou outra. Ela fica por
+    último, porque custa segundos por página.
+    """
+    pdf_pronto, pdf_original = _abrir_pdf(pronto), _abrir_pdf(original)
     aberto = pacote.abrir(caminho)
     inventario = dict.fromkeys(ITENS, 0) | docx.preparar(aberto)
-    paginas = _de_pdf(desenho)["paginas"]
-    texto, sem_uso = docx.texto(aberto, len(paginas))
+    em_ordem = not inventario["revisao"]
+    if testemunha.mostra_a_mais(pdf_pronto.camada, pdf_original.camada, em_ordem=em_ordem):
+        raise Rejeitado("PAGINA_DIVERGENTE")
+    inventario["retirado"] = testemunha.trechos_a_menos(pdf_pronto.camada, pdf_original.camada)
+    texto, sem_uso = docx.texto(aberto, len(pdf_pronto.declarados))
     inventario["texto_auxiliar"] += sem_uso
     if len(texto) > MAXIMO_DE_CARACTERES:
         raise Rejeitado("TEXTO_EXCEDIDO")
+    reconhecedor = Reconhecedor()
+    paginas = _ler(pdf_pronto, reconhecedor)
+    do_original = _ler(pdf_original, reconhecedor)
+    vistos = ("\n".join(linha for p in ps for linha in p["visto"]) for ps in (paginas, do_original))
+    if testemunha.mostra_a_mais(*vistos, em_ordem=em_ordem):
+        raise Rejeitado("PAGINA_DIVERGENTE")
+    apagados, na_pronta = (sum(p["pouco_legiveis"] for p in ps) for ps in (do_original, paginas))
+    # O que mal se lê no original pode ser o que a pronta mostra em preto
+    paginas[0]["pouco_legiveis"] += max(0, apagados - na_pronta)
     return {
         "paginas": paginas,
         "campos": [],
@@ -197,9 +247,6 @@ def _de_imagem(caminho: str) -> dict:
     }
 
 
-def converter(tipo: str, caminho: str, desenho: str | None = None) -> dict:
-    if tipo == "docx":
-        convertido = _de_docx(caminho, desenho)
-    else:
-        convertido = {"pdf": _de_pdf, "imagem": _de_imagem}[tipo](caminho)
-    return {"versoes": _versoes(), **convertido}
+def converter(tipo: str, caminho: str, *desenhos: str) -> dict:
+    ler = {"pdf": _de_pdf, "imagem": _de_imagem, "docx": _de_docx}[tipo]
+    return {"versoes": _versoes(), **ler(caminho, *desenhos)}

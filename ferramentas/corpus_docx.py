@@ -203,6 +203,34 @@ def forma_oculta(docx, carga):
     )
 
 
+_DESCONHECIDO = '<w:p xmlns:x="urn:x"><x:a>{}</x:a>{}</w:p>'
+QUEBRAS = "<w:r><w:br/></w:r>" * 3
+TAMPA = (
+    '<w:r><w:pict><v:rect style="position:absolute;margin-left:-4pt;margin-top:1pt;width:460pt;'
+    'height:15pt;z-index:251659264;{}" fillcolor="white" stroked="f"/></w:pict></w:r>'
+)
+
+
+def na_celula(altura: int, *paragrafos: str) -> str:
+    """O que passa da altura exata não aparece."""
+    linha = f'<w:trPr><w:trHeight w:val="{altura}" w:hRule="exact"/></w:trPr>'
+    grade = '<w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/>'
+    celula = f"<w:tc>{''.join(paragrafos)}</w:tc>"
+    return f"<w:tbl>{grade}</w:tblGrid><w:tr>{linha}{celula}</w:tr></w:tbl>"
+
+
+@_planta
+def empurrado(docx, carga):
+    """O elemento desconhecido que a pipe tira é o que deixava a carga fora da célula."""
+    docx.corpo.append(na_celula(300, _DESCONHECIDO.format(QUEBRAS, trecho(carga))))
+
+
+@_planta
+def tampado(docx, carga):
+    """O elemento desconhecido que a pipe tira traz o retângulo branco que cobria a carga."""
+    docx.corpo.append(_DESCONHECIDO.format(TAMPA.format(""), trecho(carga)))
+
+
 @_planta
 def cabecalho_disfarcado(docx, carga):
     """Um cabeçalho em branco que o arquivo declara como imagem."""
@@ -368,7 +396,22 @@ def macro(docx, carga):
 
 @_planta
 def objeto_embutido(docx, carga):
-    docx.parte("oleObject", "embeddings/objeto.bin", carga.encode(), f"{_TIPO}.oleObject")
+    _objeto(docx, carga)
+
+
+@_planta
+def objeto_a_vista(docx, carga):
+    """O LibreOffice mostraria o que há no objeto, e não a prévia, que aqui é um branco."""
+    nome = _objeto(docx, carga)
+    office = "urn:schemas-microsoft-com:office:office"
+    ligacao = f'<o:OLEObject xmlns:o="{office}" Type="Embed" ProgID="Package" r:id="{nome}"/>'
+    previa = '<v:rect style="width:100pt;height:15pt" fillcolor="white" stroked="f"/>'
+    docx.corpo.append(paragrafo(f"<w:r><w:object>{previa}{ligacao}</w:object></w:r>"))
+
+
+def _objeto(docx: Docx, carga: str) -> str:
+    dados = carga.encode()
+    return docx.parte("oleObject", "embeddings/objeto.bin", dados, f"{_TIPO}.oleObject")
 
 
 @_planta
@@ -377,18 +420,31 @@ def imagem_remota(docx, carga):
     docx.corpo.append(_imagem(docx, f'r:link="{nome}"', 10, 10))
 
 
-def _campo(instrucao: str, resultado: str) -> str:
-    def marca(tipo: str) -> str:
-        return f'<w:r><w:fldChar w:fldCharType="{tipo}"/></w:r>'
+def marca_de_campo(tipo: str) -> str:
+    return f'<w:r><w:fldChar w:fldCharType="{tipo}"/></w:r>'
 
-    codigo = f"<w:r>{_com_espaco(instrucao, 'instrText')}</w:r>"
-    return marca("begin") + codigo + marca("separate") + trecho(resultado) + marca("end")
+
+def instrucao(texto: str) -> str:
+    return f"<w:r>{_com_espaco(texto, 'instrText')}</w:r>"
+
+
+def campo(codigo: str, resultado: str) -> str:
+    """Um campo calculado, com o resultado já em trechos."""
+    inicio, meio, fim = map(marca_de_campo, ("begin", "separate", "end"))
+    return inicio + instrucao(codigo) + meio + resultado + fim
+
+
+@_planta
+def resultado_de_campo(docx, carga):
+    """O editor escreve o número da página no lugar do que está gravado."""
+    # Antes do nome: o que vem depois das habilidades é lido como continuação delas
+    docx.corpo.insert(0, paragrafo(trecho("Página ") + campo(" PAGE ", trecho(carga))))
 
 
 @_planta
 def inclui_arquivo(docx, carga):
     """Um campo que buscaria outro arquivo. O nome dele leva a carga."""
-    docx.corpo.append(paragrafo(_campo(f' INCLUDETEXT "{carga}" ', "")))
+    docx.corpo.append(paragrafo(campo(f' INCLUDETEXT "{carga}" ', trecho(""))))
 
 
 # A8: contra quem abre
@@ -508,7 +564,7 @@ def com_link_e_cabecalho(docx, _):
     link = f'<w:hyperlink r:id="{nome}">{trecho("Portfólio na internet", formato)}</w:hyperlink>'
     # Antes do nome: o que vem depois das habilidades é lido como continuação delas
     docx.corpo.insert(0, paragrafo(link))
-    _cabecalho(docx, paragrafo(_campo(" PAGE ", "1")))
+    _cabecalho(docx, paragrafo(campo(" PAGE ", trecho("1"))))
 
 
 def com_fonte_embutida(registro: dict) -> bytes:
