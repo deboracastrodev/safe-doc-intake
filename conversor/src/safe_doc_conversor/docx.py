@@ -499,16 +499,15 @@ def preparar(pacote: Pacote) -> dict[str, int]:
 
 
 def so_desativar(pacote: Pacote) -> None:
-    """O documento que serve de testemunha: só perde o que é ativo e a nota sem chamada.
+    """O documento que serve de testemunha: só perde o que é ativo.
 
-    O endereço de cada parte e as fontes ficam como vieram: o LibreOffice pode não os entender como
-    a pipe.
+    O endereço de cada parte e o nome de cada fonte ficam como vieram: o LibreOffice pode não os
+    entender como a pipe.
     """
-    for _ in _cortar_relacoes(pacote, fontes.citadas(pacote), cobrir=False):
+    for _ in _cortar_relacoes(pacote, fontes.preparar_original(pacote), cobrir=False):
         pass
     for parte in _com_campos(pacote):
         desativar_campos(pacote.raizes[parte])
-    _tirar_notas_sem_uso(pacote, _partes_na_pagina(pacote))
 
 
 def tirar_formas_ocultas(pacote: Pacote) -> None:

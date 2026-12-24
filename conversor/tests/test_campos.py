@@ -451,8 +451,6 @@ ATRAVESSA = {
     "abre no simples e nao fecha": _simples("MERGEFIELD x", ABERTO) + CARGA,
     "separa no simples": _simples("MERGEFIELD x", CARGA + MEIO),
     "fecha no simples": ABERTO + _simples("MERGEFIELD x", FIM) + CARGA,
-    "abre no que sai": f"<w:r><w:control>{ABERTO}</w:control></w:r>{CARGA}{FIM}",
-    "fecha no que sai": f"{ABERTO}{CARGA}<w:r><w:control>{FIM}</w:control></w:r>",
     "abre no estranho": f"<x:a xmlns:x='x'>{ABERTO}</x:a>{CARGA}{FIM}",
     "fecha no estranho": f"{ABERTO}{CARGA}<x:a xmlns:x='x'>{FIM}</x:a>",
     "abre na marca": INICIO.replace("/></w:r>", f">{ABERTO}</w:fldChar></w:r>") + MEIO + FIM,

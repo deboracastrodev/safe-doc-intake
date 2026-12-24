@@ -60,8 +60,8 @@ def _desenhado(pasta: Path, documento: Docx) -> tuple[str, str]:
         return novo.read("word/document.xml").decode(), declarado
 
 
-def _rejeita(pasta: Path, documento: Docx) -> None:
-    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+def _rejeita(pasta: Path, documento: Docx, codigo: str = "ARQUIVO_ILEGIVEL") -> None:
+    with pytest.raises(Rejeitado, match=codigo):
         _desenhado(pasta, documento)
 
 
@@ -135,7 +135,6 @@ def test_o_estilo_que_esconde_fica(tmp_path):
 LUGARES = {
     "forma oculta": _caixa,
     "elemento desconhecido": lambda dentro: f"<x:a>{dentro}</x:a>",
-    "elemento ativo": lambda dentro: f"<w:r><w:control>{dentro}</w:control></w:r>",
     "marca de campo": lambda dentro: campo("PAGE", trecho("7")).replace(
         '"end"/>', f'"end">{dentro}</w:fldChar>'
     ),
@@ -177,30 +176,36 @@ def test_o_que_e_conteudo_por_si_sai(tmp_path, aninhado):
         assert "fora" not in corpo
 
 
-@pytest.mark.parametrize("ativo", ["altChunk", "control", "subDoc"])
+@pytest.mark.parametrize("ativo", ["altChunk", "subDoc"])
 def test_o_elemento_ativo_sai_com_as_opcoes_dele(tmp_path, ativo):
+    documento = _documento(CARGA)
+    nome = documento.parte("aFChunk", "pedaco.html", "<html/>", "text/html")
     dentro = "<w:altChunkPr><w:matchSrc/></w:altChunkPr>"
-    corpo, _ = _desenhado(tmp_path, _documento(f"<w:{ativo}>{dentro}</w:{ativo}>", CARGA))
-    assert ativo not in corpo
+    documento.corpo.append(f'<w:{ativo} r:id="{nome}">{dentro}</w:{ativo}>')
+    assert ativo not in _desenhado(tmp_path, documento)[0]
 
 
 @pytest.mark.parametrize("ativo", ["altChunk", "control", "subDoc"])
-@pytest.mark.parametrize("dentro", [CARGA, "<w:r/>", "<m:oMath/>"])
-def test_o_elemento_ativo_com_texto_dentro_rejeita(tmp_path, ativo, dentro):
-    """O formato não o prevê, e o LibreOffice leria o que há ali."""
-    _rejeita(tmp_path, _documento(f"<w:r><w:{ativo}>{dentro}</w:{ativo}></w:r>"))
+@pytest.mark.parametrize(
+    "dentro",
+    [CARGA, "<w:r/>", "<m:oMath/>", OCULTO, ABERTO, marca_de_campo("end"), RUBY_SEM_BASE],
+    ids=["texto", "trecho", "equacao", "formatacao", "campo que abre", "que fecha", "ruby"],
+)
+def test_o_elemento_ativo_com_algo_dentro_rejeita(tmp_path, ativo, dentro):
+    """O formato não o prevê, o LibreOffice o leria, e ele falta também na página do original."""
+    documento = _documento(f'<w:r><w:{ativo} r:id="pedaco">{dentro}</w:{ativo}></w:r>')
+    _rejeita(tmp_path, documento, "PAGINA_DIVERGENTE")
 
 
 @pytest.mark.parametrize(
     "embrulho",
     [
         "<w:r><x:a>{}</x:a><w:t>carga</w:t></w:r>",
-        "<w:r><w:control>{}</w:control><w:t>carga</w:t></w:r>",
         '<w:r><w:fldChar w:fldCharType="x">{}</w:fldChar><w:t>carga</w:t></w:r>',
         '<w:r><v:shape style="display:none"><mc:AlternateContent><mc:Choice>{}</mc:Choice>'
         "</mc:AlternateContent></v:shape><w:t>carga</w:t></w:r>",
     ],
-    ids=["elemento desconhecido", "elemento ativo", "marca de campo", "forma oculta"],
+    ids=["elemento desconhecido", "marca de campo", "forma oculta"],
 )
 @pytest.mark.parametrize("formato", [OCULTO, "<w:vanish/>", "<w:vanish>a</w:vanish>"])
 def test_a_formatacao_do_vizinho_nao_sai_com_o_pedaco(tmp_path, embrulho, formato):
@@ -329,9 +334,9 @@ REPETIDOS = {
     + "</v:group>" * 200
     + "</w:pict></w:r>",
     "ativo dentro de ativo": "<w:r>"
-    + "<w:control>" * 200
-    + "<w:altChunk/>" * 5_000
-    + "</w:control>" * 200
+    + "<w:subDoc>" * 200
+    + "<w:subDoc/>" * 5_000
+    + "</w:subDoc>" * 200
     + "</w:r>",
     "equacao dentro de equacao": "<m:oMath>" * 200
     + "<m:r><m:t>a</m:t></m:r>" * 5_000

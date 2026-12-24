@@ -16,7 +16,7 @@ from lxml import etree
 
 from . import MAXIMO_DESCOMPACTADO, Rejeitado, sfnt
 from .marcas import filho, remover
-from .nomes import atributo, do_texto, ligacao, nome_da_ligacao
+from .nomes import atributo, do_texto, escrever_atributo, ligacao, nome_da_ligacao
 from .pacote import Pacote, Relacao
 
 MAXIMO_DE_ESTILOS = 400
@@ -40,7 +40,7 @@ class _Uso:
     relacao: Relacao
     familia: str = ""
     nome: str = ""
-    """O que a família ganha na cópia."""
+    """O que a família tem na cópia."""
 
     conteudo: bytes = b""
     """Pronto para o desenho. Vazio, a fonte não se confere."""
@@ -85,7 +85,9 @@ def _as_claras(dados: bytes, chave: str) -> bytes:
     return bytes(a ^ b for a, b in comeco) + dados[_EMBARALHADOS:]
 
 
-def _usos(pacote: Pacote, lista: str, nos: list[etree._Element]) -> Iterator[_Uso]:
+def _usos(
+    pacote: Pacote, lista: str, nos: list[etree._Element], *, renomear: bool = True
+) -> Iterator[_Uso]:
     """O que a lista aponta. O estilo que aponta para nada não conta: nada foi embutido."""
     if len(nos) > MAXIMO_DE_ESTILOS:
         raise Rejeitado("ARQUIVO_ILEGIVEL")
@@ -104,7 +106,8 @@ def _usos(pacote: Pacote, lista: str, nos: list[etree._Element]) -> Iterator[_Us
         try:
             if do_texto(fonte) != "font" or not familia:
                 raise ValueError
-            nome = nomes.setdefault(familia, f"Embutida {len(nomes) + 1}")
+            novo = f"Embutida {len(nomes) + 1}" if renomear else atributo(fonte, "name")
+            nome = nomes.setdefault(familia, novo)
             claras = _as_claras(dados, atributo(no, "fontKey", _SEM_CHAVE))
             uso = _Uso(no, relacao, familia, nome, sfnt.pronta(claras, do_texto(no), nome))
         except ValueError:
@@ -177,12 +180,22 @@ def _estilos(raiz: etree._Element | None) -> list[etree._Element]:
     return [no for no in raiz.iter("*") if do_texto(no) in sfnt.ESTILOS]
 
 
-def citadas(pacote: Pacote) -> set[str]:
-    """As partes que alguma lista de fontes aponta, como vieram."""
-    citam = {p: set(map(ligacao, _estilos(pacote.raizes.get(p)))) for p in pacote.alcancadas()}
-    return {
-        r.alvo for parte, nomes in citam.items() for r in pacote.relacoes(parte) if r.nome in nomes
-    }
+def preparar_original(pacote: Pacote) -> set[str]:
+    """As fontes do documento que serve de testemunha. Devolve as partes delas.
+
+    A que se confere é regravada com o nome que tem, porque o LibreOffice a ignoraria pela licença
+    ou pelo peso. A outra fica como veio: tirada, o que ela escondia apareceria nas duas páginas.
+    """
+    partes = set()
+    for lista in pacote.alcancadas():
+        nos = _estilos(pacote.raizes.get(lista))
+        for uso in _separar(list(_usos(pacote, lista, nos, renomear=False)))[0]:
+            nova = pacote.acrescentar(lista, uso.relacao, uso.conteudo)
+            escrever_atributo(uso.no, "fontKey", _SEM_CHAVE)
+            uso.no.set(nome_da_ligacao(uso.no), nova.nome)
+        citadas = set(map(ligacao, nos))
+        partes |= {r.alvo for r in pacote.relacoes(lista) if r.nome in citadas}
+    return partes
 
 
 def preparar(pacote: Pacote) -> tuple[set[str], Counter[str]]:

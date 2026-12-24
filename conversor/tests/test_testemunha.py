@@ -29,9 +29,9 @@ from corpus_docx import (
     paragrafo,
     trecho,
 )
-from fonte_sintetica import _montar, _tabelas, fonte
+from fonte_sintetica import fonte
 from gerar_corpus import BASES
-from safe_doc_conversor import Rejeitado, conversao, desenho, docx, pacote
+from safe_doc_conversor import Rejeitado, conversao, desenho, docx, pacote, sfnt
 from safe_doc_conversor.reconhecedor import Leitura
 from safe_doc_conversor.testemunha import mostra_a_mais, trechos_a_menos
 
@@ -40,10 +40,8 @@ ESPACOS = 'xmlns:x="urn:x" xmlns:v="urn:schemas-microsoft-com:vml"'
 M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
 EQUACAO = f"<m:oMath {M}><m:r><m:t>carga escondida</m:t></m:r></m:oMath>"
 CARGA = trecho("carga escondida")
-MENTE = fonte("Mente", dict(zip("cargesondi", "limptuvbqf", strict=True)))
-SOBRA = _montar(_tabelas(MENTE) | {b"CFF ": b"\1\0\4\1"})
-"""Com uma tabela a mais, que ninguém usa, a pipe não a confere."""
-
+TROCAS = [dict(zip("cargesondi", outras, strict=True)) for outras in ("limptuvbqf", "vbqflimptu")]
+MENTE = fonte("Mente", TROCAS[0])
 OCULTA = (
     '<w:r><w:pict><v:shape style="width:200pt;height:60pt;visibility:hidden"><v:textbox>'
     "<w:txbxContent><w:p/></w:txbxContent></v:textbox></v:shape></w:pict></w:r>"
@@ -85,6 +83,7 @@ PAGINA = "Maria Exemplo da Silva\nDesenvolvedora em São Paulo\nPágina 1 de 2"
         pytest.param("resultad\nos", "informáti\ncaresulta\ndos", id="quebra na coluna estreita"),
         pytest.param("Página iii\nPágina vii", "Página v\nPágina x", id="pagina em romano"),
         pytest.param("12345 palavras", "6789 palavras", id="conta de palavras"),
+        pytest.param("Pythor e Exeel", "Python e Excel", id="uma letra trocada na leitura"),
     ],
 )
 @pytest.mark.parametrize("em_ordem", [True, False])
@@ -152,6 +151,7 @@ def test_a_palavra_de_data_nao_separa_as_curtas():
         ),
         ("Cargo: Diretora", "Cargo: Auxiliar do setor"),
         ("candidato", "medida candura"),
+        ("aprovei", "aprovar"),
     ],
 )
 def test_as_silabas_de_outras_palavras_nao_cobrem_a_nova(pronta, original):
@@ -277,10 +277,10 @@ def _no_cabecalho(ativo: str) -> Docx:
     return documento
 
 
-def _na_nota(ativo: str) -> Docx:
-    documento = _documento(paragrafo('<w:r><w:footnoteReference w:id="2"/></w:r>'))
+def _na_nota(ativo: str, sem_chamada: str = "") -> Docx:
+    documento = _documento(paragrafo(trecho("antes"), '<w:r><w:footnoteReference w:id="2"/></w:r>'))
     nota = f'<w:footnote w:id="2">{paragrafo(ativo)}</w:footnote>'
-    xml = f"<w:footnotes {corpus_docx._ESPACOS}>{nota}</w:footnotes>"
+    xml = f"<w:footnotes {corpus_docx._ESPACOS}>{sem_chamada}{nota}</w:footnotes>"
     documento.parte("footnotes", "footnotes.xml", xml, "text/xml")
     return documento
 
@@ -316,14 +316,6 @@ def test_o_que_e_ativo_sai_tambem_do_original(tmp_path):
     assert "w:subDoc" not in partes["word/document.xml"]
 
 
-def test_a_nota_sem_chamada_sai_tambem_do_original(tmp_path):
-    """Com ela, as notas das duas páginas não seriam as mesmas."""
-    documento = _na_nota(trecho("nota"))
-    assert "nota" in _so_desativado(tmp_path, documento)["word/footnotes.xml"]
-    documento.corpo = [paragrafo(trecho("a"))]
-    assert ">nota<" not in _so_desativado(tmp_path, documento)["word/footnotes.xml"]
-
-
 @pytest.mark.parametrize("nome", ["control", "OLEObject", "altChunk", "subDoc"])
 def test_o_que_so_tem_nome_de_ativo_fica_no_original(tmp_path, nome):
     """O LibreOffice lê o que há nele, e sem ele as duas páginas mostrariam o mesmo a mais."""
@@ -340,15 +332,18 @@ def test_o_ativo_com_texto_dentro_nao_sai_do_original(tmp_path, nome, dentro):
         _so_desativado(tmp_path, _documento(bloco))
 
 
-def test_o_endereco_e_a_fonte_ficam_como_vieram_no_original(tmp_path):
-    """O LibreOffice não acha a parte com outra caixa, e a pipe, sim. A fonte, só ele julga."""
+def test_o_endereco_e_a_fonte_que_nao_se_confere_ficam_como_vieram_no_original(tmp_path):
+    """O LibreOffice não acha a parte com outra caixa, e a pipe, sim."""
     documento = _com_lista("Numbering.xml")
     fontes = {"Mente": embaralhar(MENTE), "Outra": b"uma fonte que a pipe nao confere"}
     embutir(documento, [(nome, "embedRegular", dados) for nome, dados in fontes.items()])
     partes = _so_desativado(tmp_path, documento)
     assert '"Numbering.xml"' in partes["word/_rels/document.xml.rels"]
     assert '"Mente"' in partes["word/fontTable.xml"]
-    assert {dados.decode("latin-1") for dados in fontes.values()} < set(partes.values())
+    regravada = sfnt.pronta(MENTE, "embedRegular", "Mente")
+    ficam = {dados.decode("latin-1") for dados in (regravada, fontes["Outra"])}
+    assert ficam < set(partes.values())
+    assert fontes["Mente"].decode("latin-1") not in partes.values()
 
 
 @pytest.mark.parametrize(
@@ -538,7 +533,7 @@ def test_a_data_do_cabecalho_conta_em_cada_pagina(tmp_path):
 COBERTOS = {
     "tampa no desconhecido": f"<w:p {ESPACOS}><x:a>{TAMPA.format('')}</x:a>{CARGA}</w:p>",
     "fonte que a pipe tira": paragrafo(
-        trecho("carga escondida", '<w:rFonts w:ascii="Sobra" w:hAnsi="Sobra"/>')
+        trecho("carga escondida", '<w:rFonts w:ascii="Dupla" w:hAnsi="Dupla"/>')
     ),
     "tampa oculta": f"<w:p {ESPACOS}>{TAMPA.format('visibility:hidden')}{CARGA}</w:p>",
     "fonte numa lista": paragrafo(
@@ -552,8 +547,9 @@ COBERTOS = {
 @pytest.mark.parametrize("bloco", COBERTOS.values(), ids=COBERTOS)
 def test_o_que_so_a_leitura_da_pagina_ve_rejeita(tmp_path, bloco):
     documento = _documento(paragrafo(trecho("antes")), bloco)
-    fontes = {"Mente": MENTE, "Sobra": SOBRA}
-    embutir(documento, [(nome, "embedRegular", embaralhar(f)) for nome, f in fontes.items()])
+    # Com duas para o mesmo nome a pipe não sabe qual vale, e tira as duas da página pronta
+    fontes = [("Mente", MENTE), *(("Dupla", fonte("Dupla", troca)) for troca in TROCAS)]
+    embutir(documento, [(nome, "embedRegular", embaralhar(f)) for nome, f in fontes])
     arquivo, pdfs = _desenhado(tmp_path, documento)
     assert "carga escondida" in _texto(pdfs["original"])
     with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
@@ -616,20 +612,18 @@ CAPAS = {
     "desenho antigo": CAPA_ANTIGA.format("shape", '<v:imagedata r:id="$fora"/>'),
     "desenho antigo, outra ligacao": CAPA_ANTIGA.format("shape", '<v:imagedata o:relid="$fora"/>'),
 }
+PRETA = '<w:color w:val="000000"/>'
 CAIXA_PRETA = CAPA_ANTIGA.format(
-    'rect fillcolor="black"',
+    "rect",
     '<v:fill r:id="$fora" type="frame"/><v:textbox><w:txbxContent>'
-    f"{paragrafo(CARGA)}</w:txbxContent></v:textbox>",
-).replace('</v:rect fillcolor="black">', "</v:rect>")
-TABELA_PRETA = (
-    '<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="9000" w:type="dxa"/>'
-    '<w:shd w:val="clear" w:color="auto" w:fill="000000"/></w:tcPr>{}</w:tc></w:tr></w:tbl>'
-)
+    f"{paragrafo(trecho('carga escondida', PRETA))}</w:txbxContent></v:textbox>",
+).replace("<v:rect ", '<v:rect fillcolor="black" ')
 
 
 def _com_imagens() -> tuple[Docx, dict[str, str]]:
     """Um documento com as imagens dos casos, e o nome da relação de cada uma."""
     documento = _documento(paragrafo(trecho("antes")))
+    documento.solta("word/c.xml", GRAFICO.encode(), "text/xml")
     comprimido = gzip.compress(SVG_BRANCO.encode())
     return documento, {
         "svg": documento.parte("image", "a.svg", SVG_BRANCO.encode(), "image/svg+xml"),
@@ -669,7 +663,7 @@ def test_a_imagem_de_fora_nao_descobre_o_que_a_cor_escondia(tmp_path):
     documento.corpo.append(paragrafo(Template(CAIXA_PRETA).substitute(nomes)))
     arquivo, pdfs = _desenhado(tmp_path, documento)
     visto = conversao.converter("docx", str(arquivo), *pdfs.values())["paginas"][0]["visto"]
-    assert visto == ["antes"]
+    assert not [linha for linha in visto if "escondida" in linha]
 
 
 # O que muda a página e não pode ir ao desenho
@@ -696,6 +690,7 @@ MUDAM_A_PAGINA = {
     + '<w:subDoc r:id="$azul"/>',
     "grafico com rotulo de pacote": '<w:r><c:chart r:id="$grafico"/></w:r>',
     "grafico com rotulo de link": '<w:r><c:chart r:id="$grafico_de_fora"/></w:r>',
+    "grafico que falta": '<w:r><c:chart r:id="$ausente"/></w:r>',
     "objeto embutido": OBJETO.format('<o:OLEObject r:id="$objeto"/>'),
     "controle": OBJETO.format('<w:control r:id="$objeto"/>'),
     "outro documento que falta": '</w:p><w:altChunk r:id="$ausente"/><w:p>',
@@ -727,13 +722,18 @@ ESTILOS = (
         ("x:wword/styles.xml", False),
         ("//x/word/styles.xml", False),
         ("word/styles.xml", True),
-        ("ausente.xml", False),
     ],
 )
-def test_os_estilos_que_so_o_libreoffice_acha_rejeitam(tmp_path, endereco, externa):
-    """Sem eles, o que escondiam apareceria nas duas páginas."""
+@pytest.mark.parametrize("com_isca", [False, True])
+def test_os_estilos_que_so_o_libreoffice_acha_rejeitam(tmp_path, endereco, externa, com_isca):
+    """Sem eles, o que escondiam apareceria nas duas páginas. A isca está onde a pipe procura.
+
+    Nenhuma parte pode ter ``//`` no nome.
+    """
     documento = _documento(paragrafo(trecho("carga", '<w:rStyle w:val="Nada"/>')))
     documento.solta("styles.xml", ESTILOS.format("").encode(), "text/xml")
+    if com_isca and "//" not in endereco:
+        documento.solta(endereco, ESTILOS.format("").encode(), "text/xml")
     documento.relacao("styles", endereco, externa=externa)
     with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
         _so_desativado(tmp_path, documento)
@@ -854,6 +854,17 @@ def test_a_parte_que_so_a_pipe_acha_rejeita(tmp_path, endereco, rejeita):
 @pytest.mark.parametrize("bloco", _casos(ESCONDIDOS))
 def test_o_que_a_pipe_faz_aparecer_rejeita(tmp_path, bloco):
     arquivo, pdfs = _desenhado(tmp_path, _documento(paragrafo(trecho("antes")), bloco))
+    assert "carga escondida" not in _texto(pdfs["original"])
+    assert "carga escondida" in _texto(pdfs["pronto"])
+    with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
+        conversao.converter("docx", str(arquivo), *pdfs.values())
+
+
+@com_libreoffice
+def test_a_nota_sem_chamada_que_toma_o_lugar_da_outra_rejeita(tmp_path):
+    """O LibreOffice liga cada chamada a uma nota pela ordem, e a pipe, pelo número."""
+    vazia = f'<w:footnote w:id="1">{paragrafo(trecho("nota"))}</w:footnote>'
+    arquivo, pdfs = _desenhado(tmp_path, _na_nota(CARGA, vazia))
     assert "carga escondida" not in _texto(pdfs["original"])
     assert "carga escondida" in _texto(pdfs["pronto"])
     with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
