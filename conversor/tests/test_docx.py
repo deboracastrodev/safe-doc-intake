@@ -302,11 +302,6 @@ def test_o_elemento_que_o_formato_nao_preve_sai_com_o_que_embrulha(tmp_path, niv
     for espaco in (ESTRANHO, INVENTADO, DE_2010):
         for nivel in range(len(niveis.split())):
             xml = _aninhado(niveis, nivel)
-            if "txbxContent" in niveis and nivel <= niveis.split().index("w:txbxContent"):
-                # Num índice, a caixa esconderia o resto do documento
-                with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
-                    _preparado(tmp_path, _com_aninhado(onde, espaco, xml))
-                continue
             _, inventario, texto = _preparado(tmp_path, _com_aninhado(onde, espaco, xml))
             assert "carga" not in texto, (espaco, xml)
             assert "nota 1" in texto
