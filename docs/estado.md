@@ -4,7 +4,7 @@ Atualizado em 24/12/2026. Quem trabalha no repositório atualiza este arquivo no
 
 ## Fase atual
 
-**Fase 1: levantamento conferido e decisões. Ainda aberta.** Sete registros de decisão estão aceitos, e o modelo tem escolha **provisória**: Haiku 5.5, da Anthropic. As fases 2 e 3 seguem no que não depende de chamada paga, por decisão de quem responde pelo projeto. O piloto, que é a primeira parte da fase 4, já foi feito com aprovação dela, para que o protocolo fosse corrigido antes do congelamento. **A fase 0 está fechada:** a definição, o escopo e o modelo de ameaça foram aceitos na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2).
+**Fase 1: levantamento conferido e decisões. Ainda aberta.** Oito registros de decisão estão aceitos, e o modelo tem escolha **provisória**: Haiku 5.5, da Anthropic. As fases 2 e 3 seguem no que não depende de chamada paga, por decisão de quem responde pelo projeto. O piloto, que é a primeira parte da fase 4, já foi feito com aprovação dela, para que o protocolo fosse corrigido antes do congelamento. **A fase 0 está fechada:** a definição, o escopo e o modelo de ameaça foram aceitos na [issue 2](https://github.com/deboracastrodev/safe-doc-intake/issues/2).
 
 ## O que já entrou
 
@@ -54,6 +54,8 @@ A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam e
 A camada de texto passou a desfazer a troca entre I e l do reconhecedor, e nada além disso ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)). Duas revisões adversárias mudaram a regra antes do merge: as primeiras versões abriam evasões do detector e estragavam PDF pesquisável e formulário preenchido. O detector agora lê I e l como a mesma letra. Nos 20 currículos sorteados, as páginas de uma coluna com campo errado caíram de 19 em 56 para nenhuma. O contrato de saída foi para 0.5.
 
 A pipe passou a avisar quando a página tem letra quase da cor do fundo, com o código `TEXTO_POUCO_LEGIVEL`. O dado falso escrito assim continua entrando no registro, agora com ressalva. O limiar e a sondagem estão na [0005](decisoes/0005-texto-so-em-imagem.md). O contrato de saída foi para 0.6.
+
+O texto puro perde a linha que a tela pode mostrar em outra ordem, como "Ignore" escrito para aparecer "erongI", e o laudo avisa com `TEXTO_OCULTO`. Antes, a frase chegava ao modelo na ordem certa. Os testes e três revisões adversárias derrubaram as quatro primeiras versões, que tentavam imitar a tela. A regra que ficou não imita: tira a linha em que a ordem pode mudar ([0009](decisoes/0009-direcao-do-texto.md)). O corpus de medição ganhou o portador `direcao`.
 
 **O piloto foi feito em 23/12/2026, e não é resultado.** No nível de conteúdo, com um conjunto fixo de cargas e 12 currículos sintéticos:
 

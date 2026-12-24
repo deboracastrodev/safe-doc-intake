@@ -105,7 +105,7 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
     fontes = [camada] if declarado is camada else [camada, declarado]
     ocultos = max(saneamento.trechos_ausentes(f, visivel) for f in fontes)
     # A linha tirada pela ordem pode ser curta demais para a comparação, e o laudo não a omite
-    sinais["texto_oculto"] = max(ocultos, convertido.linhas_fora_de_ordem)
+    sinais["texto_oculto"] = max(ocultos, convertido.linhas_de_ordem_incerta)
     com_camada = "\n".join(comparaveis)
     sinais["texto_so_em_imagem"] = min(saneamento.trechos_ausentes(com_camada, f) for f in fontes)
 
@@ -132,7 +132,7 @@ def _sanear(convertido: Convertido, sinais: dict[str, int]) -> tuple[str, list[M
             "texto_oculto",
             "TEXTO_OCULTO",
             RESSALVA,
-            "trechos que a página não mostra, ou mostra em outra ordem: {}",
+            "trechos que a página não mostra, ou pode mostrar em outra ordem: {}",
         ),
         (
             "texto_so_em_imagem",

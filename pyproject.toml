@@ -5,7 +5,7 @@ description = "Pipe isolada de entrada de documentos: registro tipado e laudo"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
-dependencies = ["jsonschema>=4.23", "python-bidi==0.6.12"]
+dependencies = ["jsonschema>=4.23"]
 
 [dependency-groups]
 dev = [

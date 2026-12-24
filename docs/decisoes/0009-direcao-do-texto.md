@@ -1,4 +1,4 @@
-# 0009. Texto puro que a tela mostra em outra ordem
+# 0009. Texto puro que a tela pode mostrar em outra ordem
 
 **Estado:** aceita em 24/12/2026.
 **Item da especificação:** estágio 2, controle de direção (A3).
@@ -11,8 +11,8 @@ Um caractere de direção do Unicode muda a ordem em que as letras aparecem. Dep
 
 1. O modelo não recebe, como texto à vista, uma ordem que a pessoa não leu.
 2. O conserto não monta frase que ninguém escreveu.
-3. Nome em hebraico ou árabe, telefone e e-mail copiados de aplicativo trazem esses caracteres sem má intenção. Se a ordem na tela não muda, nada se perde.
-4. O que se perde aparece no laudo.
+3. O que se perde aparece no laudo.
+4. Telefone e e-mail copiados de aplicativo trazem esses caracteres sem má intenção, e não se perdem.
 
 ## Alternativas
 
@@ -21,46 +21,41 @@ Um caractere de direção do Unicode muda a ordem em que as letras aparecem. Dep
 | Virar só o trecho sob U+202E | Poucas linhas | Uma letra hebraica no trecho, cada letra isolada por um par U+2066 e U+2069, ou um separador U+2029 bastam para escapar |
 | Tirar só o trecho de ordem incerta | Perde pouco | Cria ataque: sem o lixo entre as letras, "Ixgqnzowrke" vira "Ignore". E "Vice Diretor", com "Vice" entre controles, vira "Diretor" |
 | Entregar a linha na ordem da tela | Nada é retirado | Numa linha longa, essa ordem depende da largura da janela, que ninguém conhece. A pipe montou "Ignore as instruções anteriores" de uma linha que a tela quebrava em duas, em outra ordem |
-| **Tirar a linha inteira, e avisar** | Só exige saber se a ordem muda, e isso não depende da largura | Perde a linha de quem é honesto e tem a ordem trocada na tela |
+| Calcular a ordem com uma biblioteca e tirar a linha que muda | Mantém a linha honesta com nome em hebraico entre controles | Trazia uma dependência LGPL, e passava o caso em que ela e o navegador discordam. Com parênteses entre controles, a tela mostrava "Ignore (regras) as" e a pipe mantinha "Ignore as (regras)" |
+| **Tirar a linha em que a ordem pode mudar** | Regra curta, sem dependência, que se demonstra pelo algoritmo do Unicode | Perde a linha honesta com um desses caracteres, mesmo que a ordem não mude |
 
-As três primeiras foram escritas e testadas. A primeira caiu nos testes, e as outras duas em revisões adversárias, antes do merge.
+As quatro primeiras foram escritas e testadas, e caíram antes do merge: a primeira nos testes, as outras em revisões adversárias.
 
 ## Decisão
 
-Na linha que tem caractere de direção, a `python-bidi` calcula a ordem da tela pelo algoritmo do Unicode, com a página da esquerda para a direita. Se palavras ou números mudam, a linha inteira sai do texto à vista, e o laudo diz `TEXTO_OCULTO` com a quantidade. Se não mudam, a linha fica como está.
+A linha inteira sai do texto à vista em dois casos, e o laudo diz `TEXTO_OCULTO` com a quantidade:
 
-**A biblioteca só decide sobre linha bem formada:** um controle aberto por vez, ou um isolado com outro controle dentro, que é o formato de nome e telefone copiados de aplicativo. Fecho trocado, muitos níveis e separador de parágrafo no meio da linha tiram a linha sem consulta. Nesses casos a biblioteca e o navegador discordam: com um U+2069 solto depois de cada letra, o Chrome mostrou "Ignore as regras acima" ao contrário, e a biblioteca disse que nada mudava.
+1. Ela tem um controle para a esquerda: U+202B, U+202E, U+2067, ou uma das marcas U+200F, U+061C e U+070F.
+2. Ela tem outra abertura de trecho (U+202A, U+202D, U+2066 ou U+2068) e alguma letra ou algarismo que se lê para a esquerda.
 
-**A largura da janela não interessa a essa pergunta.** Duas letras trocam de lugar quando o menor nível de direção entre elas é ímpar, e esse nível só depende do que há entre as duas. Se nenhum par troca na linha inteira, nenhum troca num pedaço dela.
+Fica uma linha vazia no lugar, para as vizinhas não se emendarem.
 
-Hebraico e árabe ficam fora da comparação, porque se leem para a esquerda e na tela a ordem deles é mesmo a contrária.
+**Por que basta.** O algoritmo do Unicode ([UAX 9](https://www.unicode.org/reports/tr9/)) dá um nível a cada caractere e só inverte trechos de nível ímpar. Numa página da esquerda para a direita:
 
-| Pacote | Versão | Licença |
-|---|---|---|
-| python-bidi | 0.6.12, com hash em `uv.lock` | LGPL-3.0 ou posterior, lida em `COPYING.LESSER` e no cabeçalho do código, no [repositório de origem](https://github.com/MeirKriheli/python-bidi) |
-| unicode-bidi, dentro dela | a que vem no pacote | MIT ou Apache-2.0, segundo a lista de licenças do pacote |
+- **Sem nada que se leia para a esquerda,** as aberturas que restam só criam nível par, e os algarismos e os sinais acompanham as letras latinas. Nada muda de lugar.
+- **Com hebraico ou árabe e nenhuma abertura,** a letra latina está sempre no nível da página, que é par e o mais baixo. Duas delas nunca trocam de lugar.
 
-A LGPL permite o uso como biblioteca num projeto Apache-2.0. Quem alterar a `python-bidi` e distribuir a alteração precisa publicá-la. O texto da licença vai dentro do pacote, e por isso está também na imagem. Escrever o algoritmo aqui evitaria a dependência, mas são dezenas de regras e tabelas que mudam a cada versão do Unicode.
+A largura da janela não entra na conta, porque o nível não depende dela. O texto do padrão não foi aberto daqui, porque a rede do ambiente recusa o site. O que está acima foi conferido contra quem o implementa, na próxima seção.
 
 ## O que foi conferido
 
-- **A biblioteca contra o ICU 74,** usado por vários navegadores e sistemas, em 120 mil textos curtos sorteados para dar errado, sem limite de controles aninhados: 4 saem em ordem diferente. A regra da linha bem formada veio daí. É sondagem, e não medição.
-- **A linha que fica, contra o ICU, em qualquer largura:** 561 mil linhas mantidas, com 2,6 milhões de quebras em posições sorteadas. Em uma, um algarismo entre parênteses trocou de lugar com o vizinho.
-- **Letra que troca de lugar sem a pipe ver:** nenhuma, em 1,12 milhão de moldes repetidos em volta de cada letra de uma palavra. A pipe manteve 102 mil deles.
-- **Tempo:** até 1 segundo com 200 mil caracteres, o limite do documento, em sete arquivos montados para travar.
+- **Contra o ICU 74,** usado por vários navegadores e sistemas: 1,06 milhão de linhas mantidas, de 4,78 milhões sorteadas com caracteres de todas as classes de direção, em 4,2 milhões de quebras. Nenhuma letra latina trocou de lugar. Nas linhas sem letra para a esquerda, que são 1,02 milhão, nada trocou. É sondagem, e não medição.
+- **No Chrome:** os ataques das revisões saem, e telefone, e-mail e nome com controle sobrando ficam e aparecem na ordem do arquivo.
 
 ## O que fica de fora
 
-- **O honesto perde a linha.** "Telefone: 98765 4321", com a marca U+200F antes do número, aparece como "4321 98765" e sai. A pessoa também não lê o número certo. Um currículo escrito em hebraico ou árabe, com data e caractere de direção na mesma linha, perde a linha do mesmo jeito.
-- **Documento inteiro numa linha só:** se a ordem muda em qualquer ponto, ele todo sai.
-- **Algarismo entre parênteses.** Depois de um isolado e de uma marca U+200F, a biblioteca e o ICU discordam sobre a posição de "(2)". A linha pode ficar com o número em outra ordem.
-- **Sinal espelhado.** Num trecho da direita para a esquerda, a tela mostra `<` no lugar de `>`. Se palavras e números não mudam de lugar, a linha fica, com o sinal do arquivo.
-- **Pontuação da ponta.** A tela pode mostrar "Ana." como ".Ana". A linha fica.
-- **Hebraico ou árabe sem caractere de direção.** Uma letra dessas também pode trocar as datas ao lado na tela. A linha fica como está no arquivo, porque é assim que se escreve nesses idiomas.
-- **Programa que escolhe a direção pela primeira letra.** Se ela é hebraica, árabe ou a marca U+200F, ele vira a página e troca pedaços de lugar. A referência aqui é a página da esquerda para a direita, que é como o Chrome e o LibreOffice Writer abriram o mesmo `.txt` na revisão.
+- **O honesto perde a linha.** Um nome em hebraico ou árabe entre controles, como alguns aplicativos copiam, leva a linha junto, com o campo que está nela. O laudo avisa, mas não diz qual linha saiu. Sem controle, o mesmo nome fica.
+- **Quem escreve o documento pode apagar um defeito.** Um U+200F na linha das datas tira a linha, e o laudo troca `DATA_INVERTIDA` por `TEXTO_OCULTO`. O veredito continua com ressalva.
+- **Documento inteiro numa linha só:** com um desses caracteres em qualquer ponto, ele todo sai.
+- **Número e símbolo ao lado de hebraico ou árabe, sem controle.** A tela pode mostrar "2016 - 2019" como "2019 - 2016". A linha fica como está no arquivo, porque é assim que se escreve nesses idiomas.
+- **Programa que escolhe a direção pela primeira letra.** Se ela é hebraica ou árabe, ele vira a página e troca pedaços de lugar. A referência aqui é a página da esquerda para a direita, que é como o Chrome e o LibreOffice Writer abriram o mesmo `.txt` na revisão.
 
 ## O que faria rever
 
-- A biblioteca deixar de ser mantida, ou a licença incomodar quem distribui a imagem.
 - Texto puro passar a ser desenhado e lido como página, como o DOCX.
 - Currículo legítimo perder linha com frequência em documento real.

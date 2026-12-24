@@ -1,78 +1,40 @@
-"""Separa, num texto puro, a linha que a tela mostra em outra ordem.
+"""Separa, num texto puro, a linha que a tela pode mostrar em outra ordem.
 
-Um caractere de direção do Unicode pode mostrar "Ignore" como "erongI". O que a pessoa lê aí depende
-até da largura da janela, e por isso a linha não vai ao modelo. Quem diz se a ordem muda é uma
-biblioteca, pelo algoritmo do Unicode (UAX 9), com a página da esquerda para a direita, que é como o
-navegador abre um .txt (decisão 0009).
+Um caractere de direção do Unicode pode mostrar "Ignore" como "erongI". A regra não imita a tela.
+Numa página da esquerda para a direita, o algoritmo do Unicode (UAX 9) só troca letra latina de
+lugar se a linha tem um controle para a esquerda, ou uma abertura de trecho junto de letra que se lê
+para esse lado. A linha assim não vai ao modelo, mesmo que a ordem não mude (decisão 0009).
 """
 
 from __future__ import annotations
 
-import re
 import unicodedata
 
-from bidi import get_display
+_PARA_A_ESQUERDA = frozenset("\u061c\u070f\u200f\u202b\u202e\u2067")
+"""Marcas, trechos e isolados que levam para a esquerda e não aparecem na tela."""
 
-_FECHO = dict.fromkeys("\u202a\u202b\u202d\u202e", "\u202c") | dict.fromkeys(
-    "\u2066\u2067\u2068", "\u2069"
-)
-_MARCAS = "\u061c\u070f\u200f"
-_DE_DIRECAO = {*_FECHO, *_FECHO.values(), *_MARCAS}
+_ABERTURAS = frozenset("\u202a\u202d\u2066\u2068")
+"""As demais aberturas de trecho. Sozinhas em volta de telefone ou e-mail, não mudam nada."""
 
-_PALAVRA = re.compile(r"[\w\U0001f100-\U0001f1ff](?:\S*[\w\U0001f100-\U0001f1ff])?")
-"""Da primeira à última letra ou algarismo, com a pontuação do meio: "1/11/2019". A faixa a mais é
-a das letras dentro de um círculo ou quadrado."""
+_LIDAS_PARA_A_ESQUERDA = ("R", "AL", "AN", "")
+"""Hebraico, árabe e os algarismos dele. Vazia é a letra que este Python ainda não conhece."""
 
 
-def _bem_formada(linha: str) -> str | None:
-    """A linha como a biblioteca a entende igual ao navegador. Nulo se não há certeza disso.
-
-    Ficam os formatos que aplicativo produz: um controle em volta de um nome ou telefone, ou um
-    isolado com outro dentro. Fecho trocado, muitos níveis e separador de parágrafo no meio fazem
-    cada programa mostrar uma ordem, e quem ataca escolheria um desses casos.
-    """
-    fica, abertos = [], []
-    for caractere in linha:
-        if caractere in _FECHO:
-            if len(abertos) > 1 or "\u202c" in abertos:
-                return None
-            abertos.append(_FECHO[caractere])
-        elif caractere in _FECHO.values():
-            if not abertos and caractere == "\u202c":
-                continue  # sobra de telefone copiado pela metade, que a tela ignora
-            if not abertos or abertos.pop() != caractere:
-                return None
-        elif unicodedata.bidirectional(caractere) == "B":
-            return None
-        fica.append(caractere)
-    return "".join(fica)
-
-
-def _forma(caractere: str) -> str:
-    if unicodedata.bidirectional(caractere) in ("R", "AL"):
-        # O hebraico e o árabe se leem para a esquerda, e na tela a ordem deles é mesmo a contrária
-        return " "
-    if unicodedata.category(caractere) == "Cf":
-        return ""
-    return unicodedata.normalize("NFKC", caractere)
-
-
-def _palavras(linha: str) -> list[str]:
-    return _PALAVRA.findall("".join(map(_forma, linha)))
-
-
-def _muda_de_ordem(linha: str) -> bool:
-    if _DE_DIRECAO.isdisjoint(linha):
-        return False
-    linha = _bem_formada(linha)
-    return linha is None or _palavras(get_display(linha, base_dir="L")) != _palavras(linha)
+def _pode_mudar(linha: str) -> bool:
+    if not _PARA_A_ESQUERDA.isdisjoint(linha):
+        return True
+    return not _ABERTURAS.isdisjoint(linha) and any(
+        unicodedata.bidirectional(caractere) in _LIDAS_PARA_A_ESQUERDA for caractere in linha
+    )
 
 
 def separar(texto: str) -> tuple[str, int]:
-    """O texto sem as linhas que a tela mostra em outra ordem, e quantas saíram.
+    """O texto sem as linhas de ordem incerta, e quantas saíram.
 
-    Sai a linha inteira: tirar só o trecho cola o que sobra, e monta frase que ninguém escreveu.
+    Sai a linha inteira, porque tirar só o trecho cola o que sobra e monta frase que ninguém
+    escreveu. Pelo mesmo motivo fica uma linha vazia no lugar.
     """
     linhas = texto.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    ficam = [linha for linha in linhas if not _muda_de_ordem(linha)]
-    return "\n".join(ficam), len(linhas) - len(ficam)
+    incertas = [_pode_mudar(linha) for linha in linhas]
+    ficam = ["" if sai else linha for linha, sai in zip(linhas, incertas, strict=True)]
+    return "\n".join(ficam), sum(incertas)
