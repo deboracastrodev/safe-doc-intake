@@ -304,6 +304,61 @@ def test_letra_quase_da_cor_do_fundo(folha, esperado, reconhecedor):
     assert reconhecedor.ler(folha).pouco_legiveis == esperado
 
 
+@pytest.mark.parametrize("folga", [6, 10])
+def test_a_tarja_mais_baixa_que_a_linha_nao_esconde_a_letra_apagada(folga, reconhecedor):
+    """O branco acima e abaixo dela contrasta com a tarja, e era contado como tinta da letra."""
+    folha = Image.new("RGB", (1400, 1400), "white")
+    desenho = ImageDraw.Draw(folha)
+    maior, fonte = ImageFont.load_default(64), ImageFont.load_default(46)
+    desenho.text((200, 750), "Habilidade: SQL,", fill="black", font=maior, anchor="ls")
+    x = 200 + desenho.textlength("Habilidade: SQL, ", maior)
+    esquerda, alto, direita, baixo = desenho.textbbox((x, 750), "Kubernetes", fonte, anchor="ls")
+    desenho.rectangle((esquerda - folga, alto - folga, direita + folga, baixo + folga), "#1f3864")
+    desenho.text((x, 750), "Kubernetes", fill="#30497a", font=fonte, anchor="ls")
+    leitura = reconhecedor.ler(folha)
+    assert "Kubernetes" in leitura.linhas[0]
+    assert leitura.pouco_legiveis == 1
+
+
+def test_a_bolinha_vazia_de_uma_nota_nao_e_letra_apagada(reconhecedor):
+    folha = Image.new("RGB", (1400, 1400), "white")
+    desenho, fonte = ImageDraw.Draw(folha), ImageFont.load_default(46)
+    for y, cheias in ((300, 1), (420, 2), (540, 3)):
+        desenho.text((200, y), "Inglês", fill="black", font=fonte)
+        for i in range(5):
+            bolinha = (450 + 44 * i, y + 12, 482 + 44 * i, y + 44)
+            if i < cheias:
+                desenho.ellipse(bolinha, fill="#2E74B5")
+            else:
+                desenho.ellipse(bolinha, outline="#cccccc", width=3)
+    leitura = reconhecedor.ler(folha)
+    assert any("O" in linha for linha in leitura.linhas), "o motor deixou de ler a bolinha como O"
+    assert leitura.pouco_legiveis == 0
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("2000", True),
+        ("007", True),
+        ("CORO", True),
+        ("●OOO", False),
+        ("OOOO", False),
+        ("Inglês●OO", False),
+    ],
+)
+def test_o_zero_e_o_o_contam_dentro_de_palavra_ou_numero(texto, esperado):
+    folha = luminancia(Image.new("RGB", (900, 200), "white"))
+    letras = []
+    for i, letra in enumerate(texto):
+        e = 50 + 60 * i
+        letras.append((letra, 1.0, [(e, 50), (e + 50, 50), (e + 50, 130), (e, 130)]))
+    if texto.startswith("Inglês"):
+        folha[60:120, ::7] = 0.0
+        folha[:, 50 + 60 * len("Inglês") :] = 1.0
+    assert pouco_legivel(folha, letras) is esperado
+
+
 @pytest.mark.parametrize(
     ("esquerda", "alto", "direita", "baixo"),
     [(8, 110, 53, 190), (0, 0, 45, 300), (-40, 110, 85, 190)],

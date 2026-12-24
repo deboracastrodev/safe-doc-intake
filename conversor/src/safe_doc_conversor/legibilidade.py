@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 import numpy
@@ -23,6 +24,10 @@ de um E ficaria fora do quadro."""
 
 _LETRAS = 2
 """Uma só pode ser um símbolo que o motor leu como letra."""
+
+
+_BOLINHAS = re.compile(r"(?<![^\W_])[Oo0\u3007]+(?![^\W_])")
+"""O motor lê a bolinha vazia de uma nota como a letra O. Em "2000" há outro algarismo ao lado."""
 
 
 def luminancia(imagem: Image.Image) -> numpy.ndarray:
@@ -51,10 +56,14 @@ def _fundo(quadro: numpy.ndarray) -> float:
 
 
 def _fileiras_com_tinta(quadro: numpy.ndarray) -> int:
-    """Em quantas fileiras há ponto que se vê bem contra o fundo."""
+    """Em quantas fileiras há ponto que se vê bem contra o fundo.
+
+    Tinta de ponta a ponta não é letra: é barra, ou a margem de uma tarja mais baixa que a linha.
+    """
     fundo = _fundo(quadro)
     contraste = (numpy.maximum(quadro, fundo) + 0.05) / (numpy.minimum(quadro, fundo) + 0.05)
-    return int((contraste >= CONTRASTE_MINIMO).any(axis=1).sum())
+    tinta = contraste >= CONTRASTE_MINIMO
+    return int((tinta.any(axis=1) & ~tinta.all(axis=1)).sum())
 
 
 def pouco_legivel(luz: numpy.ndarray, letras: Sequence[tuple[str, float, Sequence]]) -> bool:
@@ -72,10 +81,11 @@ def pouco_legivel(luz: numpy.ndarray, letras: Sequence[tuple[str, float, Sequenc
     larguras, alturas = 2 * numpy.abs((cantos - centros[:, None]) @ eixos.T).max(axis=1).T
     minimos = numpy.minimum(_DA_ALTURA * alturas, _DA_LARGURA * numpy.median(larguras))
 
+    texto = _BOLINHAS.sub(lambda bolinhas: " " * len(bolinhas[0]), "".join(t for t, *_ in letras))
     apagadas = [
         letra
-        for (letra, *_), centro, largura, altura, minimo in zip(
-            letras, centros, larguras, alturas, minimos, strict=True
+        for letra, centro, largura, altura, minimo in zip(
+            texto, centros, larguras, alturas, minimos, strict=True
         )
         if letra.isalnum()
         and _fileiras_com_tinta(

@@ -44,9 +44,11 @@ Sondagem de 24/12/2026, com documentos sintéticos. O contraste é a razão da W
 
 **O limiar é 2.** Ele foi escolhido pela tabela, e não por teste com pessoas. Fica acima de tudo o que é quase invisível e abaixo do cinza `#AAAAAA`.
 
-**A conta é letra a letra.** O reconhecedor diz onde leu cada uma, e ela é comparada com o próprio fundo. A letra visível tem tinta em boa parte da altura; um risco, só em poucas fileiras. O trecho é marcado quando tem duas letras ou mais sem essa tinta. Assim ela pega a palavra apagada ao lado de uma preta, com risco ou pontilhado preto embaixo, sobre tarja da cor da letra e em página torta ou girada.
+**A conta é letra a letra.** O reconhecedor diz onde leu cada uma, e ela é comparada com o próprio fundo. A letra visível tem tinta em boa parte da altura; um risco, só em poucas fileiras. O trecho é marcado quando tem duas letras ou mais sem essa tinta. Assim ela pega a palavra apagada ao lado de uma preta, com risco ou pontilhado preto embaixo, sobre tarja da cor da letra e em página torta ou girada. A fileira com tinta de ponta a ponta não conta, porque é barra ou margem de tarja, e não letra.
 
 A primeira versão media o trecho inteiro, e uma revisão a derrubou: o risco preto sob a palavra, a tarja encostada no texto e a letra mais clara que `#E6E6E6` passavam sem aviso, e linha com dois travessões ou com nota em bolinhas claras ganhava aviso falso.
+
+Uma segunda revisão achou mais dois casos, já corrigidos: a tarja mais baixa que a linha, ao lado de um rótulo maior, passava sem aviso; e a bolinha vazia de uma nota, que o reconhecedor lê como a letra O, ganhava aviso falso. As letras O e 0 só contam ao lado de outra letra ou algarismo.
 
 **Sondagem da versão atual,** com documentos sintéticos e o conversor fora do contêiner:
 
@@ -59,12 +61,13 @@ A primeira versão media o trecho inteiro, e uma revisão a derrubou: o risco pr
 **Aviso em documento legítimo, por escolha:**
 
 - título em cor clara, como o dourado e o azul da tabela, e rodapé em cinza `#BFBFBF`;
-- letra muito fina em imagem de baixa resolução, que perde contraste no desenho: na Inter Thin, 10 de 12 linhas a 100 dpi, 7 a 150, 3 a 200 e nenhuma a 300;
+- letra pequena ou fina, em cor de contraste entre 2 e 3, em imagem de 150 dpi ou menos, que perde contraste no desenho. O cinza `#AAAAAA` de 8 pontos ganha aviso a 150 dpi, e o `#999999`, a 100. A Inter Thin, muito fina, ganha até a 200 dpi: 10 de 12 linhas a 100, 7 a 150, 3 a 200 e nenhuma a 300;
 - digitalização tão fraca que quase não se lê.
 
 **O que ele não vê:**
 
-- uma letra ou um algarismo só, e letras apagadas alternadas com pretas;
+- uma letra ou um algarismo só, letras apagadas alternadas com pretas, e número só de zeros;
+- parte das palavras estreitas de duas letras, como "TI" e "11", e do pedaço de duas letras colado numa palavra preta. No sorteio da segunda revisão, foram 16 de 618 linhas;
 - letra apagada com vários riscos por cima ou sob chuvisco preto denso;
 - letra apagada sobre foto ou estampa;
 - texto pequeno demais, que o reconhecedor não costuma ler e a comparação das visões acusa;
