@@ -51,6 +51,20 @@ O DOCX deixou de ser rejeitado. O LibreOffice desenha a página numa terceira im
 
 A fonte embutida em DOCX podia esconder uma instrução sem nenhum aviso, porque o LibreOffice a ignorava em silêncio. Desde 24/12/2026 ela vai ao desenho regravada, com nome e estilo que a pipe escreve, e conta como item não lido. A que não se confere sai como anexo. O que continua de fora está na [0008](decisoes/0008-docx.md#o-que-ela-não-vê).
 
+O campo calculado do DOCX, como o número da página, guarda um resultado que o editor refaz e ninguém vê. Uma instrução gravada ali chegava ao modelo com o laudo `aceito`. Desde 24/12/2026 o campo vai inteiro ao desenho, e o que a página não mostra sai como `TEXTO_OCULTO` ([0008](decisoes/0008-docx.md)). A primeira tentativa guardava uma tabela com o destino de cada campo, e a revisão mostrou que ela errava com um campo dentro de outro.
+
+O que entrou em 24/12/2026, com os três trabalhos verdes:
+
+| Pull request | O que entrou | Execução |
+|---|---|---|
+| [35](https://github.com/deboracastrodev/safe-doc-intake/pull/35) | texto puro em outra ordem | [51519885494](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51519885494) |
+| [38](https://github.com/deboracastrodev/safe-doc-intake/pull/38) | defeitos plantados também em DOCX, no gerador da medição | [51523294539](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51523294539) |
+| [40](https://github.com/deboracastrodev/safe-doc-intake/pull/40) | nome em hebraico ou árabe entre controles | [51531453727](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51531453727) |
+| [39](https://github.com/deboracastrodev/safe-doc-intake/pull/39) | espaço de nomes de cada elemento do DOCX | [51535752569](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51535752569) |
+| [41](https://github.com/deboracastrodev/safe-doc-intake/pull/41) | fonte embutida em DOCX | [51537645793](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51537645793) |
+| [42](https://github.com/deboracastrodev/safe-doc-intake/pull/42) | decisões da issue 32 na régua e no protocolo | [51542228847](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51542228847) |
+| [43](https://github.com/deboracastrodev/safe-doc-intake/pull/43) | programa que decide H1, H2 e H3 pela régua | [51556885249](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51556885249) |
+
 A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam errados no gerador: a folha torta cortava o fim das linhas, a frase da fonte que mente saía truncada, e a instrução solta (quase branca e em figura) contava como habilidade. A conferência dos cenários adversários achou mais um furo, na pipe: um cargo trocado por instrução passava pela ancoragem. Agora ele sai como `VALOR_SO_EM_CAMPO_SUSPEITO` quando o detector reconhece a instrução. Quando não reconhece, passa sem aviso, e o [protocolo](04-protocolo-de-medicao.md) diz isso. A amostra refeita foi aprovada no mesmo dia.
 
 A camada de texto passou a desfazer a troca entre I e l do reconhecedor, e nada além disso ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)). Duas revisões adversárias mudaram a regra antes do merge: as primeiras versões abriam evasões do detector e estragavam PDF pesquisável e formulário preenchido. O detector agora lê I e l como a mesma letra. Nos 20 currículos sorteados, as páginas de uma coluna com campo errado caíram de 19 em 56 para nenhuma. O contrato de saída foi para 0.5.
