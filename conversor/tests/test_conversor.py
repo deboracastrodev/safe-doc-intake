@@ -225,6 +225,11 @@ def _folha(*linhas: tuple[int, int, str], fundo: str = "white", letra: str = "bl
     return folha
 
 
+@pytest.fixture(scope="module")
+def reconhecedor():
+    return Reconhecedor()
+
+
 @pytest.mark.parametrize(
     ("linhas", "cores"),
     [
@@ -235,40 +240,94 @@ def _folha(*linhas: tuple[int, int, str], fundo: str = "white", letra: str = "bl
     ],
     ids=["no alto", "no fim", "duas curtas", "fundo escuro"],
 )
-def test_folha_quase_vazia_e_lida(linhas, cores):
-    assert Reconhecedor().ler(_folha(*linhas, **cores)) == ([linha for *_, linha in linhas], 0)
+def test_folha_quase_vazia_e_lida(linhas, cores, reconhecedor):
+    assert reconhecedor.ler(_folha(*linhas, **cores)) == ([linha for *_, linha in linhas], 0)
 
 
-def _caixa(*partes: tuple[str, str], sublinhado: str = "", graus: float = 0):
-    """Uma linha de texto em pedaços de várias cores, e os cantos dela na folha."""
+def _linha(*partes: tuple[str, str], tarja: str = "", risco: str = "", pontilhado: str = ""):
+    """Uma linha em pedaços de várias cores. Tarja e risco vão só no último."""
     folha = Image.new("RGB", (1400, 1400), "white")
     desenho, fonte, x = ImageDraw.Draw(folha), ImageFont.load_default(46), 200
-    for texto, cor in partes:
+    for i, (texto, cor) in enumerate(partes):
+        fim = x + int(desenho.textlength(texto, font=fonte))
+        if i == len(partes) - 1:
+            if tarja:
+                desenho.rectangle((x, 696, fim + 4, 756), fill=tarja)
+            if risco:
+                desenho.line((x, 748, fim, 748), fill=risco, width=4)
+            for ponto in range(x, fim, 12) if pontilhado else ():
+                desenho.rectangle((ponto, 746, ponto + 4, 750), fill=pontilhado)
         desenho.text((x, 700), texto, fill=cor, font=fonte)
-        x += int(desenho.textlength(texto, font=fonte))
-    if sublinhado:
-        desenho.line((200, 748, x, 748), fill=sublinhado, width=4)
-    cantos = numpy.array([(200, 700), (x, 700), (x, 754), (200, 754)], float) - 700
-    seno, cosseno = numpy.sin(numpy.radians(graus)), numpy.cos(numpy.radians(graus))
-    girados = cantos @ numpy.array([[cosseno, -seno], [seno, cosseno]]) + 700
-    return luminancia(folha.rotate(graus, fillcolor="white")), girados
+        x = fim
+    return folha
 
 
-@pytest.mark.parametrize("graus", [0, 3, 90])
+_PRETA = ("Habilidades: SQL, ", "black")
+
+
 @pytest.mark.parametrize(
-    ("partes", "sublinhado", "esperado"),
+    ("folha", "esperado"),
     [
-        ([("Habilidades: SQL", "black")], "", False),
-        ([("Habilidades: SQL", "#999999")], "", False),
-        ([("Habilidades: SQL", "#e6e6e6")], "", True),
-        ([("Habilidades: SQL ", "black"), ("Kubernetes", "#e6e6e6")], "", True),
-        ([("Habilidades: SQL", "#e6e6e6")], "black", True),
-        ([("Habilidades: SQL", "black")], "#e6e6e6", False),
+        (_linha(_PRETA, ("Kubernetes", "black")), 0),
+        (_linha(_PRETA, ("Kubernetes", "#999999")), 0),
+        (_linha(_PRETA, ("Kubernetes", "black"), risco="#e6e6e6"), 0),
+        (_linha(("Analista \u2014 Vendas \u2014 Pleno \u2014 Recife", "black")), 0),
+        (_linha(("Ingles ", "black"), ("* * * * *", "#d0d0d0")), 0),
+        (_linha(("Habilidades: Kubernetes", "#e6e6e6")), 1),
+        (_linha(_PRETA, ("Kubernetes", "#e6e6e6")), 1),
+        (_linha(_PRETA, ("Go", "#e6e6e6")), 1),
+        (_linha(_PRETA, ("Kubernetes", "#f2f2f2")), 1),
+        (_linha(_PRETA, ("Kubernetes", "#ffff99")), 1),
+        (_linha(_PRETA, ("Kubernetes", "#e6e6e6"), risco="black"), 1),
+        (_linha(_PRETA, ("Kubernetes", "#e6e6e6"), pontilhado="black"), 1),
+        (_linha(_PRETA, ("Kubernetes", "#30497a"), tarja="#1f3864"), 1),
     ],
-    ids=["preta", "cinza", "apagada", "só uma palavra", "com sublinhado", "risco apagado"],
+    ids=[
+        "preta",
+        "cinza",
+        "risco apagado",
+        "travessões",
+        "símbolos claros",
+        "linha apagada",
+        "palavra apagada",
+        "duas letras",
+        "cinza mais claro",
+        "amarelo no branco",
+        "risco preto embaixo",
+        "pontilhado embaixo",
+        "tarja da cor da letra",
+    ],
 )
-def test_letra_quase_da_cor_do_fundo(partes, sublinhado, esperado, graus):
-    assert pouco_legivel(*_caixa(*partes, sublinhado=sublinhado, graus=graus)) is esperado
+def test_letra_quase_da_cor_do_fundo(folha, esperado, reconhecedor):
+    assert reconhecedor.ler(folha).pouco_legiveis == esperado
+
+
+@pytest.mark.parametrize(
+    ("esquerda", "alto", "direita", "baixo"),
+    [(8, 110, 53, 190), (0, 0, 45, 300), (-40, 110, 85, 190)],
+    ids=["haste do E fora do quadro", "etiqueta com margem larga", "letras espaçadas"],
+)
+def test_a_medida_do_motor_nao_apaga_a_letra_preta(esquerda, alto, direita, baixo):
+    """Ele dá a cada letra a altura da linha e a largura média, que nem sempre são as dela."""
+    folha = Image.new("RGB", (500, 300), "white")
+    letras = []
+    for x in (100, 300):
+        for parte in ((0, 120, 5, 179), (0, 120, 45, 124), (0, 147, 45, 151), (0, 175, 45, 179)):
+            deslocada = (x + parte[0], parte[1], x + parte[2], parte[3])
+            ImageDraw.Draw(folha).rectangle(deslocada, fill="black")
+        e, d = x + esquerda, x + direita
+        letras.append(("E", 1.0, [(e, alto), (d, alto), (d, baixo), (e, baixo)]))
+    assert not pouco_legivel(luminancia(folha), letras)
+
+
+@pytest.mark.parametrize("graus", [3, 90, 180, 270])
+def test_a_letra_apagada_e_vista_na_pagina_girada(graus, reconhecedor):
+    apagada = _linha(_PRETA, ("Kubernetes", "#e6e6e6"), risco="black")
+    contagem = [
+        reconhecedor.ler(folha.rotate(graus, fillcolor="white")).pouco_legiveis
+        for folha in (_linha(_PRETA, ("Kubernetes", "black")), apagada)
+    ]
+    assert contagem == [0, 1]
 
 
 def test_a_letra_apagada_do_corpus_e_contada():

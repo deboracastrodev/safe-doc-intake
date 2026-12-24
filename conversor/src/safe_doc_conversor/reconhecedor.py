@@ -54,15 +54,21 @@ class Reconhecedor:
     versao = f"rapidocr {metadata.version('rapidocr')}"
 
     def __init__(self) -> None:
-        self._motor = RapidOCR(params={"Global.log_level": "critical"})
+        self._motor = RapidOCR(
+            params={
+                "Global.log_level": "critical",
+                "Global.return_word_box": True,
+                "Global.return_single_char_box": True,
+            }
+        )
 
     def ler(self, imagem: Image.Image) -> Leitura:
         escrita = recortar(imagem.convert("RGB"))
         resultado = self._motor(numpy.asarray(escrita)[:, :, ::-1])
         if resultado.boxes is None:
             return Leitura([], 0)
-        caixas, luz = numpy.asarray(resultado.boxes), luminancia(escrita)
+        luz = luminancia(escrita)
         return Leitura(
-            linhas_em_ordem(endireitar(caixas), list(resultado.txts)),
-            sum(pouco_legivel(luz, cantos) for cantos in caixas),
+            linhas_em_ordem(endireitar(numpy.asarray(resultado.boxes)), list(resultado.txts)),
+            sum(pouco_legivel(luz, letras) for letras in resultado.word_results),
         )

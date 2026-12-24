@@ -48,7 +48,7 @@ Trigramas de letras e números, sem acento e sem caixa, em janelas de 15. Uma ja
 
 - texto escondido em linhas de menos de oito letras, enquanto o total ficar dentro da folga. **A folga cresce com o documento:** com 20 mil letras, cabem 420;
 - símbolo que não é letra nem número;
-- texto que o reconhecedor lê e a pessoa não, como letra quase da cor do fundo. Medido em 23/12/2026, uma linha isolada em página normal é lida com 10% de contraste em letra de 11 pontos e com 20% em 6 pontos; com 6% e 10%, respectivamente, não é lida, como acontece com o texto branco. **Em folha quase vazia o limite é mais baixo:** depois do recorte, a letra de 6 pontos foi lida com 8%. A comparação não acusa esse texto. Quem avisa é o sinal de contraste, com o limiar e os limites na [0005](0005-texto-so-em-imagem.md);
+- texto que o reconhecedor lê e a pessoa não, como letra quase da cor do fundo. O limite depende do tamanho da letra e do resto da página. Em currículo cheio, a letra de 11 pontos foi lida com 5% de contraste (`#F2F2F2`) numa linha que começa preta, e em amarelo `#FFFFBB`. Isolada, precisou de 10%, e a de 6 pontos, de 20%. O texto branco não é lido. A comparação não acusa esse texto. Quem avisa é o sinal de contraste, com o limiar e os limites na [0005](0005-texto-so-em-imagem.md);
 - letra parecida de outro alfabeto, quando a troca é pouca. A palavra que mistura alfabetos tem sinal próprio, `ALFABETOS_MISTURADOS`; a que troca todas as letras não tem.
 
 As constantes foram escolhidas à mão, sobre casos sintéticos, e são provisórias até uma sondagem própria. O [piloto](../07-piloto.md) só mostrou que elas não acusaram nenhum dos 39 documentos legítimos.

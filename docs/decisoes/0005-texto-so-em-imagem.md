@@ -34,21 +34,35 @@ Sondagem de 24/12/2026, com documentos sintéticos. O contraste é a razão da W
 
 | O que se mediu | Contraste |
 |---|---|
-| Menor contraste que o reconhecedor lê, em letra de 6 a 8 pontos, sobre fundo branco, cinza e escuro | 1,20 a 1,37 |
+| Letra de 11 pontos que o reconhecedor ainda leu, em cinza `#F2F2F2` e em amarelo `#FFFFBB` no branco | 1,12 e 1,04 |
 | Letra a 10% do branco, como a do ataque do corpus | 1,25 |
 | Cinza `#CCCCCC` e `#BBBBBB` no branco | 1,61 e 1,92 |
+| Dourado `#FFC000` e azul-claro `#9DC3E6` no branco, comuns em título | 1,64 e 1,84 |
 | Cinza `#AAAAAA` e `#999999` no branco | 2,32 e 2,85 |
 | Digitalização com sombra, do corpus | 3,1 no pior trecho |
 | O que a WCAG pede para texto comum e para texto grande | 4,5 e 3 |
 
-**O limiar é 2.** Fica abaixo de todo cinza que se espera num currículo e acima do que uma pessoa deixa de notar. Ele foi escolhido pela tabela, e não por teste com pessoas.
+**O limiar é 2.** Ele foi escolhido pela tabela, e não por teste com pessoas. Fica acima de tudo o que é quase invisível e abaixo do cinza `#AAAAAA`.
 
-- **A conta é por trecho, e não por linha.** Pega a palavra apagada ao lado de uma preta, em página torta ou girada, e com sublinhado escuro.
-- **Não marcou nada** em 17 páginas legítimas: 4 controles do corpus, 4 do gerador da medição e 9 do LibreOffice em quatro fontes. Também não marcou a digitalização com sombra, granulado, sujeira ou desfoque.
-- **Marca a digitalização inteira** quando ela é tão fraca que quase não se lê, com 8% de contraste. O aviso é verdadeiro.
-- **Letra muito fina perde contraste no desenho.** Na Inter Thin, o cinza `#AAAAAA` já é marcado.
+**A conta é letra a letra.** O reconhecedor diz onde leu cada uma, e ela é comparada com o próprio fundo. A letra visível tem tinta em boa parte da altura; um risco, só em poucas fileiras. O trecho é marcado quando tem duas letras ou mais sem essa tinta. Assim ela pega a palavra apagada ao lado de uma preta, com risco ou pontilhado preto embaixo, sobre tarja da cor da letra e em página torta ou girada.
 
-**O que ele não vê:** letra apagada mais curta que a altura da linha, ou a menos de meia altura de uma letra preta; letra apagada sobre foto ou estampa; e texto pequeno demais, que o reconhecedor não costuma ler e a comparação das visões acusa. Fica fora também quem usa contraste logo acima de 2.
+A primeira versão media o trecho inteiro, e uma revisão a derrubou: o risco preto sob a palavra, a tarja encostada no texto e a letra mais clara que `#E6E6E6` passavam sem aviso, e linha com dois travessões ou com nota em bolinhas claras ganhava aviso falso.
+
+@@SONDAGEM@@
+
+**Aviso em documento legítimo, por escolha:**
+
+- título em cor clara, como o dourado e o azul da tabela, e rodapé em cinza `#BFBFBF`;
+- letra muito fina em imagem de baixa resolução, que perde contraste no desenho: @@FINA@@;
+- digitalização tão fraca que quase não se lê.
+
+**O que ele não vê:**
+
+- uma letra ou um algarismo só, e letras apagadas alternadas com pretas;
+- letra apagada com vários riscos por cima ou sob chuvisco preto denso;
+- letra apagada sobre foto ou estampa;
+- texto pequeno demais, que o reconhecedor não costuma ler e a comparação das visões acusa;
+- quem usa contraste logo acima de 2.
 
 ## O que sustenta e o que não sustenta
 
