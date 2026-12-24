@@ -22,8 +22,8 @@ from lxml import etree
 
 from . import Rejeitado, fontes
 from .arvore import filho, ligado, remover, somar
-from .campos import exigir_campos_inteiros, valores_que_mudam
-from .marcas import limpar, so_desativar_marcas
+from .campos import desativar_campos, exigir_campos_inteiros, valores_que_mudam
+from .marcas import limpar
 from .nomes import (
     atributo,
     da_equacao,
@@ -375,20 +375,21 @@ def preparar(pacote: Pacote) -> dict[str, int]:
 def so_desativar(pacote: Pacote, paginas: int = 1) -> str:
     """O documento que serve de testemunha: só perde o que é ativo e a nota sem chamada.
 
-    A fonte embutida e o endereço de cada parte ficam como vieram: o LibreOffice pode ignorar os
-    que a pipe conserta.
+    O endereço de cada parte e o nome de cada fonte ficam como vieram: o LibreOffice pode não os
+    entender como a pipe.
 
-    Devolve o que ``preparar`` escreve no lugar de um campo ou de uma equação. A página deste
-    documento não o mostra, e a comparação precisa saber que foi a pipe que o pôs na outra. O que
-    está num cabeçalho pode estar em cada uma das ``paginas`` da pronta.
+    Devolve os valores que ``preparar`` escreve no lugar de um campo. A página deste documento
+    mostra outros, e a comparação precisa saber que foi a pipe que os pôs na outra. O que está num
+    cabeçalho pode estar em cada uma das ``paginas`` da pronta.
     """
-    for _ in _cortar_relacoes(pacote, fontes.como_vieram(pacote)):
+    embutidas, _ = fontes.preparar(pacote, renomear=False)
+    for _ in _cortar_relacoes(pacote, embutidas):
         pass
     na_pagina = _partes_na_pagina(pacote)
     escritos = []
     for parte in na_pagina:
         repeticoes = paginas if _raiz(pacote, parte) in ("hdr", "ftr") else 1
-        escritos += so_desativar_marcas(pacote.raizes[parte]) * repeticoes
+        escritos += desativar_campos(pacote.raizes[parte]) * repeticoes
     _tirar_notas_sem_uso(pacote, na_pagina)
     return "\n".join(escritos)
 

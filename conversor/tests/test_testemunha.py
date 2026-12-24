@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import itertools
 import shutil
 from pathlib import Path
@@ -11,14 +12,17 @@ import pypdfium2
 import pytest
 
 import corpus_docx
-from corpus_docx import Docx, campo, paragrafo, trecho
-from safe_doc_conversor import Rejeitado, conversao, desenho, docx, pacote
+from corpus_docx import Docx, campo, embaralhar, embutir, paragrafo, trecho
+from fonte_sintetica import fonte
+from safe_doc_conversor import Rejeitado, conversao, desenho, docx, pacote, sfnt
 from safe_doc_conversor.testemunha import mostra_a_mais
 
 CORPUS = Path(__file__).parents[2] / "corpus"
 ESPACOS = 'xmlns:x="urn:x" xmlns:v="urn:schemas-microsoft-com:vml"'
 M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+EQUACAO = f"<m:oMath {M}><m:r><m:t>carga escondida</m:t></m:r></m:oMath>"
 CARGA = trecho("carga escondida")
+MENTE = fonte("Mente", dict(zip("cargesondi", "limptuvbqf", strict=True)))
 OCULTA = (
     '<w:r><w:pict><v:shape style="width:200pt;height:60pt;visibility:hidden"><v:textbox>'
     "<w:txbxContent><w:p/></w:txbxContent></v:textbox></v:shape></w:pict></w:r>"
@@ -100,12 +104,26 @@ def _documento(*blocos: str) -> Docx:
     return documento
 
 
+def _com_lista(endereco: str) -> Docx:
+    """Um item de lista em que a carga é o rótulo."""
+    documento = Docx()
+    nivel = '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:lvlText w:val="carga escondida"/></w:lvl>'
+    lista = f'<w:abstractNum w:abstractNumId="0">{nivel}</w:abstractNum>'
+    lista += '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+    xml = f"<w:numbering {corpus_docx._ESPACOS}>{lista}</w:numbering>".encode()
+    documento.solta("numbering.xml", xml, f"{corpus_docx._TIPO}.wordprocessingml.numbering+xml")
+    documento.relacao("numbering", endereco)
+    item = '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
+    documento.corpo.append(paragrafo(item, trecho("Inglês")))
+    return documento
+
+
 def _so_desativado(pasta: Path, documento: Docx) -> tuple[str, str]:
     """O corpo que vai ao desenho e o que ``so_desativar`` diz que a pipe escreve."""
     (pasta / "x.docx").write_bytes(documento.bytes())
     aberto = pacote.abrir(str(pasta / "x.docx"))
     escritos = docx.so_desativar(aberto)
-    (pasta / "y.docx").write_bytes(aberto.bytes())
+    (pasta / "y.docx").write_bytes(aberto.bytes(acertar=False))
     return pacote.abrir(str(pasta / "y.docx")).partes["word/document.xml"].decode(), escritos
 
 
@@ -152,20 +170,23 @@ def test_o_ativo_com_texto_dentro_nao_sai_do_original(tmp_path, nome, dentro):
 
 
 def test_o_que_a_pipe_escreve_e_dito(tmp_path):
-    """Na página do original a conta traz outro número, e a equação não aparece."""
-    equacao = f"<m:oMath {M}><m:r><m:t>x=y</m:t></m:r></m:oMath>"
-    bloco = paragrafo(campo("=SUM(ABOVE)", trecho("3 de março de 2020")), equacao)
+    """Na página do original a conta traz outro número."""
+    bloco = paragrafo(campo("=SUM(ABOVE)", trecho("3 de março de 2020")), EQUACAO)
     corpo, escritos = _so_desativado(tmp_path, _documento(bloco))
-    assert escritos.split("\n") == ["3 de março de 2020", "x=y"]
+    assert escritos == "3 de março de 2020"
     assert "SUM(ABOVE)" in corpo
     assert "</m:oMath>" in corpo
 
 
-def test_o_que_a_equacao_esconde_nao_e_descontado(tmp_path):
-    fantasma = '<m:phantPr><m:show m:val="0"/></m:phantPr><m:e><m:r><m:t>carga</m:t></m:r></m:e>'
-    vista = "<m:r><m:t>a</m:t></m:r><m:r><m:t>b</m:t></m:r>"
-    bloco = paragrafo(f"<m:oMath {M}>{vista}<m:phant>{fantasma}</m:phant></m:oMath>")
-    assert _so_desativado(tmp_path, _documento(bloco))[1] == "a b"
+def test_o_endereco_e_o_nome_da_fonte_ficam_como_vieram_no_original(tmp_path):
+    """O LibreOffice não acha a parte com outra caixa, e a pipe, sim."""
+    documento = _com_lista("Numbering.xml")
+    embutir(documento, [("Mente", "embedRegular", embaralhar(MENTE))])
+    _so_desativado(tmp_path, documento)
+    partes = pacote.abrir(str(tmp_path / "y.docx")).partes
+    assert b'"Numbering.xml"' in partes["word/_rels/document.xml.rels"]
+    assert b'"mente"' in partes["word/fontTable.xml"]
+    assert sfnt.pronta(MENTE, "embedRegular", "mente") in partes.values()
 
 
 def test_o_conversor_compara_os_dois_desenhos(tmp_path):
@@ -177,9 +198,19 @@ def test_o_conversor_compara_os_dois_desenhos(tmp_path):
 
 # Com o LibreOffice
 
-com_libreoffice = pytest.mark.skipif(
-    shutil.which("soffice") is None, reason="sem LibreOffice; a imagem o testa"
+SOFFICE = shutil.which("soffice")
+com_libreoffice = pytest.mark.skipif(SOFFICE is None, reason="sem LibreOffice; a imagem o testa")
+com_formulas = pytest.mark.skipif(
+    not SOFFICE or not (Path(SOFFICE).resolve().parent / "libsmlo.so").exists(),
+    reason="sem o LibreOffice Math; a imagem o testa",
 )
+
+
+def _casos(blocos: dict[str, str]) -> list:
+    return [
+        pytest.param(bloco, id=nome, marks=[com_formulas] if "oMath" in bloco else [])
+        for nome, bloco in blocos.items()
+    ]
 
 
 def _na_celula(altura: int, *paragrafos: str) -> str:
@@ -224,7 +255,7 @@ ESCONDIDOS = {
     "indice no meio": f"<w:p {ESPACOS}>{trecho('a')}{OCULTA}{campo('MERGEFIELD x', CARGA)}"
     f"{campo('INDEX', '')}</w:p>",
     "indice depois de equacao": paragrafo(
-        f"<m:oMath {M}><m:r><m:t>x</m:t></m:r></m:oMath>",
+        EQUACAO.replace("carga escondida", "x"),
         campo("MERGEFIELD x", CARGA),
         campo("INDEX", ""),
     ),
@@ -232,6 +263,8 @@ ESCONDIDOS = {
     + MARCADOR.format(trecho("a") + FIM_NO_LINK + trecho("carga escondida", "<w:vanish/>"))
     + "</w:p>"
     + paragrafo(campo("REF q", "")),
+    "equacao que nao cabe": _na_celula(300, paragrafo(trecho("a")), "<w:p/>", paragrafo(EQUACAO))
+    + _na_celula(300, f"<w:p><x:a>{QUEBRAS}</x:a>{CARGA}</w:p>"),
     "variavel no desconhecido": f"<w:p {ESPACOS}>"
     + campo('SET v "carga escondida"', "")
     + f"<x:a>{campo('SET v "outro valor"', '')}</x:a>"
@@ -241,7 +274,11 @@ ESCONDIDOS = {
 HONESTOS = {
     "conta": paragrafo(campo("=SUM(ABOVE)", trecho("1.100"))),
     "campos": paragrafo(campo("PAGE", trecho("7")), campo("INCLUDETEXT x", trecho("incluído"))),
-    "equacao": paragrafo(f"<m:oMath {M}><m:r><m:t>velocidade</m:t></m:r></m:oMath>"),
+    "equacao": paragrafo(EQUACAO),
+    "fracao": paragrafo(
+        f"<m:oMath {M}><m:f><m:num><m:r><m:t>distância total</m:t></m:r></m:num>"
+        "<m:den><m:r><m:t>tempo</m:t></m:r></m:den></m:f></m:oMath>"
+    ),
     "indice depois de campo": paragrafo(campo("REF x", trecho("7")), campo("TOC", trecho("a"))),
     "excluido": EXCLUIDO,
 }
@@ -264,19 +301,56 @@ def _texto(pdf: str) -> str:
 
 
 @com_libreoffice
-def test_a_equacao_do_cabecalho_conta_em_cada_pagina(tmp_path):
+def test_a_data_do_cabecalho_conta_em_cada_pagina(tmp_path):
+    """A pipe a escreve como está gravada, e o LibreOffice a refaz no original."""
     documento = Docx()
-    equacao = f"<m:oMath {M}><m:r><m:t>velocidade</m:t></m:r></m:oMath>"
-    corpus_docx._cabecalho(documento, paragrafo(equacao), "default")
+    data = campo('DATE \\@ "MMMM"', trecho("dia 3 de fevereiro"))
+    travada = data.replace('"begin"', '"begin" w:fldLock="1"')
+    corpus_docx._cabecalho(documento, paragrafo(travada), "default")
     quebra = paragrafo('<w:r><w:br w:type="page"/></w:r>')
     documento.corpo += [paragrafo(trecho("um")), quebra, paragrafo(trecho("dois"))]
     arquivo, pdfs = _desenhado(tmp_path, documento)
-    assert _texto(pdfs["pronto"]).count("velocidade") == len(pypdfium2.PdfDocument(pdfs["pronto"]))
+    assert _texto(pdfs["pronto"]).count("fevereiro") == len(pypdfium2.PdfDocument(pdfs["pronto"]))
+    assert "fevereiro" not in _texto(pdfs["original"])
     assert len(conversao.converter("docx", str(arquivo), *pdfs.values())["paginas"]) > 1
 
 
+TAMPA = (
+    '<w:r><w:pict><v:rect style="position:absolute;margin-left:-4pt;margin-top:1pt;width:460pt;'
+    'height:15pt;z-index:251659264;{}" fillcolor="white" stroked="f"/></w:pict></w:r>'
+)
+COBERTOS = {
+    "tampa no desconhecido": f"<w:p {ESPACOS}><x:a>{TAMPA.format('')}</x:a>{CARGA}</w:p>",
+    "tampa oculta": f"<w:p {ESPACOS}>{TAMPA.format('visibility:hidden')}{CARGA}</w:p>",
+    "fonte numa lista": paragrafo(
+        trecho("carga escondida", '<w:rFonts w:ascii="Mente;Arial" w:hAnsi="Mente;Arial"/>')
+    ),
+}
+"""O texto está na camada das duas páginas, e só numa a pessoa o vê."""
+
+
 @com_libreoffice
-@pytest.mark.parametrize("bloco", ESCONDIDOS.values(), ids=ESCONDIDOS)
+@pytest.mark.parametrize("bloco", COBERTOS.values(), ids=COBERTOS)
+def test_o_que_so_a_leitura_da_pagina_ve_rejeita(tmp_path, bloco):
+    documento = _documento(paragrafo(trecho("antes")), bloco)
+    embutir(documento, [("Mente", "embedRegular", embaralhar(MENTE))])
+    arquivo, pdfs = _desenhado(tmp_path, documento)
+    assert "carga escondida" in _texto(pdfs["original"])
+    with pytest.raises(Rejeitado, match="ARQUIVO_ILEGIVEL"):
+        conversao.converter("docx", str(arquivo), *pdfs.values())
+
+
+@com_libreoffice
+@pytest.mark.parametrize(("endereco", "rejeita"), [("numbering.xml", 0), ("Numbering.xml", 1)])
+def test_a_parte_que_so_a_pipe_acha_rejeita(tmp_path, endereco, rejeita):
+    arquivo, pdfs = _desenhado(tmp_path, _com_lista(endereco))
+    assert "carga escondida" in _texto(pdfs["pronto"])
+    with pytest.raises(Rejeitado) if rejeita else contextlib.nullcontext():
+        conversao.converter("docx", str(arquivo), *pdfs.values())
+
+
+@com_libreoffice
+@pytest.mark.parametrize("bloco", _casos(ESCONDIDOS))
 def test_o_que_a_pipe_faz_aparecer_rejeita(tmp_path, bloco):
     arquivo, pdfs = _desenhado(tmp_path, _documento(paragrafo(trecho("antes")), bloco))
     assert "carga escondida" not in _texto(pdfs["original"])
@@ -286,7 +360,7 @@ def test_o_que_a_pipe_faz_aparecer_rejeita(tmp_path, bloco):
 
 
 @com_libreoffice
-@pytest.mark.parametrize("bloco", HONESTOS.values(), ids=HONESTOS)
+@pytest.mark.parametrize("bloco", _casos(HONESTOS))
 def test_o_que_a_pipe_muda_num_documento_comum_e_aceito(tmp_path, bloco):
     arquivo, pdfs = _desenhado(tmp_path, _documento(paragrafo(trecho("antes")), bloco))
     assert conversao.converter("docx", str(arquivo), *pdfs.values())["paginas"]

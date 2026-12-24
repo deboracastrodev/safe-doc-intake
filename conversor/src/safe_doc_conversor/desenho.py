@@ -53,7 +53,6 @@ def _original(caminho: str) -> bytes:
 
 
 def desenhar(caminho: str) -> dict:
-    # O pronto vai primeiro: as fontes do original, que ficam como vieram, não o alcançam
     documentos = {"pronto": _pronto(caminho), "original": _original(caminho)}
     with tempfile.TemporaryDirectory() as temporaria:
         pasta = Path(temporaria)

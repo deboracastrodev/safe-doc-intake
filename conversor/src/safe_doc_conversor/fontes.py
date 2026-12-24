@@ -85,7 +85,7 @@ def _as_claras(dados: bytes, chave: str) -> bytes:
     return bytes(a ^ b for a, b in comeco) + dados[_EMBARALHADOS:]
 
 
-def _usos(pacote: Pacote, lista: str, nos: list[etree._Element]) -> Iterator[_Uso]:
+def _usos(pacote: Pacote, lista: str, nos: list[etree._Element], renomear: bool) -> Iterator[_Uso]:
     """O que a lista aponta. O estilo que aponta para nada não conta: nada foi embutido."""
     if len(nos) > MAXIMO_DE_ESTILOS:
         raise Rejeitado("ARQUIVO_ILEGIVEL")
@@ -103,7 +103,7 @@ def _usos(pacote: Pacote, lista: str, nos: list[etree._Element]) -> Iterator[_Us
         try:
             if do_texto(fonte) != "font" or not familia:
                 raise ValueError
-            nome = nomes.setdefault(familia, f"Embutida {len(nomes) + 1}")
+            nome = nomes.setdefault(familia, f"Embutida {len(nomes) + 1}" if renomear else familia)
             claras = _as_claras(dados, atributo(no, "fontKey", _SEM_CHAVE))
             uso = _Uso(no, relacao, familia, nome, sfnt.pronta(claras, do_texto(no), nome))
         except ValueError:
@@ -169,23 +169,11 @@ def _refazer(pacote: Pacote, lista: str, boas: list[_Uso]) -> set[str]:
     return novas
 
 
-def _estilos(pacote: Pacote, lista: str) -> list[etree._Element]:
-    return [no for no in pacote.raizes[lista].iter("*") if do_texto(no) in sfnt.ESTILOS]
-
-
-def como_vieram(pacote: Pacote) -> set[str]:
-    """As partes que alguma lista aponta como fonte."""
-    listas = [p for p, raiz in pacote.raizes.items() if do_texto(raiz) == "fonts"]
-    return {
-        relacao.alvo
-        for lista in listas
-        for relacao in pacote.relacoes(lista)
-        if relacao.nome in set(map(ligacao, _estilos(pacote, lista))) and not relacao.externa
-    }
-
-
-def preparar(pacote: Pacote) -> tuple[set[str], Counter[str]]:
+def preparar(pacote: Pacote, *, renomear: bool = True) -> tuple[set[str], Counter[str]]:
     """Deixa as fontes prontas para o desenho. Devolve as partes novas e o que contar.
+
+    Sem ``renomear``, o texto pede a fonte pelo nome que o arquivo lhe dá, e o LibreOffice a procura
+    com as regras dele.
 
     Só a lista do documento vai ao desenho. A do glossário, que nenhuma página mostra, é conferida e
     sai. A fonte que nenhum estilo aponta não passa por aqui.
@@ -201,11 +189,11 @@ def preparar(pacote: Pacote) -> tuple[set[str], Counter[str]]:
         raiz = pacote.raizes.get(lista)
         if raiz is None or do_texto(raiz) != "fonts":
             continue
-        nos = _estilos(pacote, lista)
-        usos = list(_usos(pacote, lista, nos))
+        nos = [no for no in raiz.iter("*") if do_texto(no) in sfnt.ESTILOS]
+        usos = list(_usos(pacote, lista, nos, renomear))
         boas, ruins = _separar(usos)
         contagem.update(fonte=len(boas), anexo=len({uso.relacao.alvo for uso in ruins}))
-        if boas and lista in do_documento:
+        if boas and lista in do_documento and renomear:
             _trocar_nomes(pacote, lista, boas)
         for no in nos:
             remover(no.getparent() if do_texto(no.getparent()) == "font" else no)

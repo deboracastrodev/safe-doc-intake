@@ -13,7 +13,7 @@ from lxml import etree
 
 from . import Rejeitado
 from .arvore import desembrulhar, filho, ligado, mais_de_fora, remover, somar
-from .campos import desativar_campos, limpar_campos
+from .campos import limpar_campos
 from .nomes import COM_ESPACOS, atributo_da_equacao, da_equacao, do_texto, nome_local
 from .pedacos import tirar
 
@@ -126,9 +126,10 @@ def _escondidos(equacao: etree._Element) -> set[etree._Element]:
 
 
 def _escrever_equacoes(raiz: etree._Element) -> None:
-    """Escreve a equação como texto corrido: a imagem não tem o módulo que a desenha.
+    """Escreve a equação como texto corrido, que o reconhecedor lê melhor do que uma fração.
 
-    Cada trecho leva a formatação dele, porque a letra pode ser branca, oculta ou de outra fonte.
+    Cada trecho leva a formatação dele, porque a letra pode ser branca, oculta ou de outra fonte, e
+    o LibreOffice a mostraria preta.
     O que a equação manda não mostrar sai como texto oculto.
     """
     espaco = etree.QName(raiz).namespace
@@ -153,22 +154,6 @@ def _escrever_equacoes(raiz: etree._Element) -> None:
         remover(no)
     for no in [n for n in raiz.iter() if da_equacao(n) == "oMathPara"]:
         desembrulhar(no)
-
-
-def _das_equacoes(raiz: etree._Element) -> list[str]:
-    """O que ``_escrever_equacoes`` põe à vista."""
-    lidas = []
-    for no in mais_de_fora(raiz, {n for n in raiz.iter() if da_equacao(n) == "oMath"}):
-        escondidos = _escondidos(no)
-        letras = (n for n in no.iter() if nome_local(n) == "t")
-        lidas.append(" ".join(n.text or "" for n in letras if n.getparent() not in escondidos))
-    return lidas
-
-
-def so_desativar_marcas(raiz: etree._Element) -> list[str]:
-    """Só tira o que é ativo nos campos. Devolve o que ``limpar`` escreveria: o valor no lugar de
-    um campo e o texto no lugar de uma equação."""
-    return desativar_campos(raiz) + _das_equacoes(raiz)
 
 
 def limpar(raiz: etree._Element) -> Counter[str]:
