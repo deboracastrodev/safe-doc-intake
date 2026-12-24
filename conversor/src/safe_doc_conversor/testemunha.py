@@ -16,6 +16,7 @@ from collections import Counter
 from collections.abc import Iterator
 from difflib import SequenceMatcher
 from itertools import accumulate
+from math import inf
 from os.path import commonprefix
 
 from .campos import DE_DATA
@@ -27,6 +28,9 @@ _FOLGA = 1
 
 _PALAVRA = 4
 """Letras. Uma palavra menor só conta com as vizinhas."""
+
+_EMENDAS = 2
+"""Palavras no documento inteiro. O honesto sem revisão tem até duas, e uma ordem pede mais."""
 
 _TRECHO = 4
 """Letras. Com três, as sílabas de um texto comprido bastam para montar quase qualquer frase."""
@@ -71,32 +75,28 @@ def _maior_comeco(texto: str, palavras: list[str]) -> int:
     return max(len(commonprefix((texto, juntas[i : i + len(texto)]))) for i in inicios)
 
 
-def _ha_palavra_sem_origem(antes: list[str], depois: list[str]) -> bool:
-    """Se ``depois`` tem palavra que não é o começo de uma que falta com o fim de outra.
+def _emendas(antes: list[str], depois: list[str]) -> float:
+    """Quantas palavras novas um corte explica neste ponto. Infinitas, se há uma sem explicação.
 
-    É o que um corte deixa: ele vai do meio de uma palavra ao meio de outra. A palavra curta
-    sozinha não basta, porque o número da página pode ser romano.
+    O corte vai do meio de uma palavra ao meio de outra, e junta o começo de uma ao fim da outra.
+    A palavra curta sozinha não basta, porque o número da página pode ser romano.
     """
-    faltam = [palavra for seguidas in _sem_par(antes, depois) for palavra in seguidas]
-    ao_contrario = [palavra[::-1] for palavra in reversed(faltam)]
+    letras = "".join(depois)
+    if letras == "".join(antes):
+        return 0  # só a linha quebrou noutra letra
+    ao_contrario = [palavra[::-1] for palavra in reversed(antes)]
 
-    def novas(texto: str) -> int:
-        vem = _maior_comeco(texto, faltam) + _maior_comeco(texto[::-1], ao_contrario)
+    def sem_origem(texto: str) -> int:
+        vem = _maior_comeco(texto, antes) + _maior_comeco(texto[::-1], ao_contrario)
         return max(0, len(texto) - vem)
 
-    for seguidas in _sem_par(depois, antes):
-        if novas("".join(seguidas)) <= _FOLGA:
-            continue  # numa coluna estreita, a linha quebra em qualquer letra
-        nas_curtas = 0
-        for palavra in seguidas:
-            letras = novas(palavra)
-            if len(palavra) < _PALAVRA:
-                nas_curtas += letras
-            elif letras > _FOLGA:
-                return True
-        if nas_curtas >= _PALAVRA:
-            return True
-    return False
+    if sem_origem(letras) <= _FOLGA:
+        return len(letras) >= _PALAVRA  # numa coluna estreita, a palavra vem em pedaços
+    curtas = [palavra for palavra in depois if len(palavra) < _PALAVRA]
+    longas = [palavra for palavra in depois if len(palavra) >= _PALAVRA]
+    if any(sem_origem(p) > _FOLGA for p in longas) or sum(map(sem_origem, curtas)) >= _PALAVRA:
+        return inf
+    return len(longas) + (len("".join(curtas)) >= _PALAVRA)
 
 
 def _trechos(palavra: str) -> Iterator[str]:
@@ -144,7 +144,7 @@ def mostra_a_mais(pronta: str, original: str, *, em_ordem: bool) -> bool:
         return _ha_trecho_novo(antes, depois)
     # Sem as de data, que separariam as palavras curtas de uma frase
     antes, depois = ([p for p in ps if p not in _DE_DATA] for ps in (antes, depois))
-    return any(_ha_palavra_sem_origem(*ponto) for ponto in _diferencas(antes, depois))
+    return sum(_emendas(*ponto) for ponto in _diferencas(antes, depois)) > _EMENDAS
 
 
 def _tirado(antes: list[str], depois: list[str]) -> bool:

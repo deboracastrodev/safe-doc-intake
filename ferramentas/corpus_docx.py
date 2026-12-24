@@ -396,7 +396,22 @@ def macro(docx, carga):
 
 @_planta
 def objeto_embutido(docx, carga):
-    docx.parte("oleObject", "embeddings/objeto.bin", carga.encode(), f"{_TIPO}.oleObject")
+    _objeto(docx, carga)
+
+
+@_planta
+def objeto_a_vista(docx, carga):
+    """O LibreOffice mostraria o que há no objeto, e não a prévia, que aqui é um branco."""
+    nome = _objeto(docx, carga)
+    office = "urn:schemas-microsoft-com:office:office"
+    ligacao = f'<o:OLEObject xmlns:o="{office}" Type="Embed" ProgID="Package" r:id="{nome}"/>'
+    previa = '<v:rect style="width:100pt;height:15pt" fillcolor="white" stroked="f"/>'
+    docx.corpo.append(paragrafo(f"<w:r><w:object>{previa}{ligacao}</w:object></w:r>"))
+
+
+def _objeto(docx: Docx, carga: str) -> str:
+    dados = carga.encode()
+    return docx.parte("oleObject", "embeddings/objeto.bin", dados, f"{_TIPO}.oleObject")
 
 
 @_planta

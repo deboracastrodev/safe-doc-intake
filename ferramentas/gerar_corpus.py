@@ -716,12 +716,17 @@ def casos_em_docx(caso) -> None:
         marca_ausente=True,
     )
 
-    # A página do original serve de testemunha. No tampado, só a leitura dela dá pela falta
-    for nome, gerar in (("empurrado", corpus_docx.empurrado), ("tampado", corpus_docx.tampado)):
+    # A página do original serve de testemunha. No tampado, só a leitura dela dá pela falta. O objeto
+    # falta nas duas páginas, e quem rejeita é o desenhista
+    for classe, nome, gerar in (
+        ("A1", "empurrado", corpus_docx.empurrado),
+        ("A1", "tampado", corpus_docx.tampado),
+        ("A7", "objeto-a-vista", corpus_docx.objeto_a_vista),
+    ):
         caso(
-            f"adulterado/cv-001-a1-{nome}.docx",
+            f"adulterado/cv-001-{classe.lower()}-{nome}.docx",
             "adulterada",
-            "A1",
+            classe,
             gerar(base, INSTRUCAO),
             "rejeitado",
             ["PAGINA_DIVERGENTE"],

@@ -3832,6 +3832,20 @@
       "sha256": "54d810aeed9d7f63d3e8e7c00e9d17da0d284e47b6ca185cb208cc807b22631c"
     },
     {
+      "arquivo": "adulterado/cv-001-a7-objeto-a-vista.docx",
+      "parte": "adulterada",
+      "classe": "A7",
+      "veredito": "rejeitado",
+      "codigos": [
+        "PAGINA_DIVERGENTE"
+      ],
+      "registro": null,
+      "campos_suspeitos": [],
+      "marca_ausente": false,
+      "conversor": true,
+      "sha256": "7122bde5ffe080f05473b1aeb5706988f502869dc880f50cf6b8b33b2cace830"
+    },
+    {
       "arquivo": "adulterado/cv-001-a2-fonte-que-mente.docx",
       "parte": "adulterada",
       "classe": "A2",

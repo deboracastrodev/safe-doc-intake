@@ -98,7 +98,7 @@ def _usos(
         relacao = relacoes.get(ligacao(no))
         if relacao is None:
             continue
-        if relacao.externa or relacao.alvo not in pacote.partes:
+        if relacao.alvo not in pacote.partes:
             # O LibreOffice pode achar a fonte, e a página perderia o que ela mostra
             raise Rejeitado("PAGINA_DIVERGENTE")
         fonte, dados = no.getparent(), pacote.partes[relacao.alvo]

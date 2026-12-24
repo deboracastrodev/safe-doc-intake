@@ -771,10 +771,9 @@ def test_a_forma_oculta_sai_so_do_desenho(tmp_path):
         assert b"MARCA-7F3A" not in novo.read("word/document.xml")
 
 
-@pytest.mark.parametrize("tipo", ["customXml", "outra", "image"])
-def test_outro_documento_nao_entra_por_relacao_de_nome_trocado(tmp_path, tipo):
+def test_outro_documento_nao_entra_por_relacao_de_nome_trocado(tmp_path):
     documento = Docx()
-    nome = documento.parte(tipo, "pedaco.html", "<html>MARCA-7F3A</html>", "text/html")
+    nome = documento.parte("image", "pedaco.html", "<html>MARCA-7F3A</html>", "text/html")
     documento.corpo.append(f'<w:altChunk r:id="{nome}"/>')
     aberto, inventario, _ = _preparado(tmp_path, documento.bytes())
     assert inventario == {"anexo": 1}
@@ -793,12 +792,21 @@ def test_docx_dentro_do_docx_rejeita(tmp_path, antes):
         _preparado(tmp_path, documento.bytes())
 
 
-def test_binario_de_relacao_desconhecida_e_anexo(tmp_path):
+def test_binario_que_nao_e_imagem_e_anexo(tmp_path):
     documento = Docx()
-    documento.parte("qualquer", "x.exe", b"MZ carga", "application/octet-stream")
+    documento.parte("image", "x.exe", b"MZ carga", "application/octet-stream")
     aberto, inventario, _ = _preparado(tmp_path, documento.bytes())
     assert inventario == {"anexo": 1}
     assert "word/x.exe" not in zipfile.ZipFile(io.BytesIO(aberto.bytes())).namelist()
+
+
+@pytest.mark.parametrize("tipo", ["customXml", "core-properties", "qualquer"])
+def test_o_que_sairia_por_relacao_de_tipo_desconhecido_rejeita(tmp_path, tipo):
+    """O LibreOffice pode procurar a parte pelo tipo, sem que um elemento a peça."""
+    documento = Docx()
+    documento.parte(tipo, "x.exe", b"MZ carga", "application/octet-stream")
+    with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
+        _preparado(tmp_path, documento.bytes())
 
 
 def test_xml_de_relacao_desconhecida_so_informa(tmp_path):
@@ -809,7 +817,7 @@ def test_xml_de_relacao_desconhecida_so_informa(tmp_path):
 
 def test_relacao_para_a_lista_de_tipos_nao_apaga_o_anexo(tmp_path):
     documento = Docx()
-    documento.relacao("outra", "../[Content_Types].xml")
+    documento.relacao("image", "../[Content_Types].xml")
     assert _preparado(tmp_path, documento.bytes())[1] == {}
     solta = empacotar(documento.partes() | {"solta.exe": b"MZ"})
     assert _preparado(tmp_path, solta)[1] == {"anexo": 1}

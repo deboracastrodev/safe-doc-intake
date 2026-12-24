@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import posixpath
+import re
 import zipfile
 import zlib
 from copy import deepcopy
@@ -27,6 +28,12 @@ TIPOS = "[Content_Types].xml"
 _DO_PACOTE = "{http://schemas.openxmlformats.org/package/2006/"
 _DATA = (1980, 1, 1, 0, 0, 0)
 _CIFRADA = 0x1
+_ENDERECO_COMPLETO = re.compile(r"//|[^?#:]*[?#:]")
+"""O LibreOffice fica só com o caminho, e ``file:///word/styles.xml`` o leva a uma parte do pacote.
+
+A pipe não o imita: para ela o endereço não leva a parte nenhuma.
+"""
+
 _IMAGENS = (
     b"\x89PNG\r\n",
     b"\xff\xd8\xff",
@@ -139,7 +146,7 @@ class Relacao:
     externa: bool
     endereco: str
     alvo: str
-    """Nome da parte, quando a relação é interna."""
+    """O nome da parte. Vazio na relação externa e no endereço que não é só um caminho."""
 
 
 @dataclass
@@ -163,14 +170,16 @@ class Pacote:
         encontradas = []
         for no in raiz:
             endereco = no.get("Target", "")
-            alvo = self._parte_em(pasta, endereco)
             modo = no.get("TargetMode", "Internal")
             if modo not in ("Internal", "External"):
                 # "external" é de fora para uns programas e do pacote para o LibreOffice
                 raise Rejeitado("ARQUIVO_ILEGIVEL")
             tipo = no.get("Type", "").rsplit("/", 1)[-1]
             nome = no.get("Id", "")
-            encontradas.append(Relacao(no, nome, tipo, modo == "External", endereco, alvo))
+            externa = modo == "External"
+            so_caminho = not externa and not _ENDERECO_COMPLETO.match(endereco)
+            alvo = self._parte_em(pasta, endereco) if so_caminho else ""
+            encontradas.append(Relacao(no, nome, tipo, externa, endereco, alvo))
         return encontradas
 
     def acrescentar(self, parte: str, modelo: Relacao, dados: bytes, tipo: str = "") -> Relacao:
@@ -222,31 +231,28 @@ class Pacote:
         pilha = [""]
         while pilha:
             parte = pilha.pop()
-            alvos = [r.alvo for r in self.relacoes(parte) if not r.externa]
-            novas = [a for a in dict.fromkeys(alvos) if a not in ordem and self._e_conteudo(a)]
+            alvos = [r.alvo for r in self.relacoes(parte)]
+            novas = [a for a in dict.fromkeys(alvos) if a not in ordem and self.e_conteudo(a)]
             ordem.update(dict.fromkeys(novas))
             pilha += reversed(novas)
         return list(ordem)
 
-    def e_lista(self, parte: str) -> bool:
+    def e_conteudo(self, parte: str) -> bool:
         """A lista de tipos e as de relações não são conteúdo, mesmo que uma relação as aponte."""
-        return parte == TIPOS or parte.endswith(".rels")
-
-    def _e_conteudo(self, parte: str) -> bool:
-        return parte in self.partes and not self.e_lista(parte)
+        return parte in self.partes and parte != TIPOS and not parte.endswith(".rels")
 
     def soltas(self) -> set[str]:
         """O que veio no pacote e nenhuma relação usa."""
-        return {p for p in self.partes if self._e_conteudo(p)} - set(self.alcancadas())
+        return {p for p in self.partes if self.e_conteudo(p)} - set(self.alcancadas())
 
     def listas_sem_dona(self) -> int:
-        donas = {_relacoes_de(p) for p in ["", *filter(self._e_conteudo, self.partes)]}
+        donas = {_relacoes_de(p) for p in ["", *filter(self.e_conteudo, self.partes)]}
         return sum(p.endswith(".rels") and p not in donas for p in self.partes)
 
     def _acertar_enderecos(self, parte: str) -> None:
         """O LibreOffice não entende todo jeito de escrever um endereço, e pularia a parte."""
         for relacao in self.relacoes(parte):
-            if not relacao.externa and relacao.alvo in self.partes:
+            if relacao.alvo in self.partes:
                 pasta = posixpath.dirname(parte)
                 relacao.no.set("Target", posixpath.relpath(relacao.alvo, pasta or "."))
 

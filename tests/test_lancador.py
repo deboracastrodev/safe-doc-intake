@@ -227,6 +227,7 @@ def test_docx_passa_pelos_dois_conteineres_com_o_mesmo_isolamento(docker):
     ("desenhista", "codigo"),
     [
         (f"echo '{ERRO}'", "ARQUIVO_CIFRADO"),
+        ("""echo '{"erro": "PAGINA_DIVERGENTE"}'""", "PAGINA_DIVERGENTE"),
         ("exit 137", "CONVERSAO_INTERROMPIDA"),
         ("exit 125", "CONVERSOR_INDISPONIVEL"),
         ("echo lixo", "CONVERSAO_INVALIDA"),

@@ -72,16 +72,14 @@ PAGINA = "Maria Exemplo da Silva\nDesenvolvedora em São Paulo\nPágina 1 de 2"
         pytest.param("Ｖｅｎｄａｓ", "vendas", id="letra larga"),
         pytest.param("função fácil", "funcao facil", id="sem acento"),
         pytest.param("em 3 de março de 2020", "em 24/12/2026", id="data"),
-        pytest.param(
-            "gerente vendedora analista", "gerentes em vendedoras em analistas", id="muitos cortes"
-        ),
         pytest.param("a gerencia de vendas", "a gerentecia de vendas", id="corte na palavra"),
         pytest.param("gerencia", "gerente de vendascia", id="corte entre palavras"),
         pytest.param(
             "experi\nência em vendas", "experiência em vendas", id="outra quebra de linha"
         ),
         pytest.param("resultad\nos", "informáti\ncaresulta\ndos", id="quebra na coluna estreita"),
-        pytest.param("Página iii\nPágina vii", "Página v\nPágina x", id="pagina em romano"),
+        pytest.param("a iii\na vii\na xix", "a v\na x\na l", id="pagina em romano"),
+        pytest.param("Página\nPágina\nPágina", "a Página b Página c Página", id="so a menos"),
         pytest.param("12345 palavras", "6789 palavras", id="conta de palavras"),
         pytest.param("Pythor e Exeel", "Python e Excel", id="uma letra trocada na leitura"),
     ],
@@ -157,6 +155,15 @@ def test_a_palavra_de_data_nao_separa_as_curtas():
 def test_as_silabas_de_outras_palavras_nao_cobrem_a_nova(pronta, original):
     """No mesmo ponto da página, só vale o começo de uma com o fim de outra."""
     assert mostra_a_mais(f"antes\n{pronta}", f"antes\n{original}", em_ordem=True)
+
+
+def test_poucas_palavras_podem_vir_de_um_corte():
+    """Uma figura com "Escrevam", "marcas" e "cargos" cobriria a ordem que ela tapa."""
+    original = "gerentes em vendas\nanalistas em dados\nestagiária em obras"
+    assert not mostra_a_mais(original.replace("s em", " em"), original, em_ordem=True)
+    cortada = original.replace("s em", " em").replace("ria em", "r em")
+    assert mostra_a_mais(cortada, original, em_ordem=True)
+    assert not mostra_a_mais(cortada, original, em_ordem=False)
 
 
 def test_palavra_muito_repetida_tambem_alinha():
@@ -606,9 +613,6 @@ CAPAS = {
     "fora, com copia vazia": CAPA.format('<a:blip r:embed="" r:link="$fora"/>'),
     "fora, com copia que falta": CAPA.format('<a:blip r:embed="$ausente" r:link="$fora"/>'),
     "fora, com cor que some": CAPA.format(f'<a:blip r:link="$fora">{BRANCO_VIRA_NADA}</a:blip>'),
-    "svg de fora sobre outra imagem": CAPA.format(
-        f'<a:blip r:embed="$nada">{BRANCO_VIRA_NADA}{SVG_NO_BLIP.format("$fora")}</a:blip>'
-    ),
     "desenho antigo": CAPA_ANTIGA.format("shape", '<v:imagedata r:id="$fora"/>'),
     "desenho antigo, outra ligacao": CAPA_ANTIGA.format("shape", '<v:imagedata o:relid="$fora"/>'),
 }
@@ -625,7 +629,11 @@ def _com_imagens() -> tuple[Docx, dict[str, str]]:
     documento = _documento(paragrafo(trecho("antes")))
     documento.solta("word/c.xml", GRAFICO.encode(), "text/xml")
     comprimido = gzip.compress(SVG_BRANCO.encode())
+    for isca in ("word/o.docx", "o.docx?x"):
+        documento.solta(isca, b"<html/>", "text/html")
     return documento, {
+        "docx_de_fora": documento.relacao("aFChunk", "word/o.docx", externa=True),
+        "docx_com_busca": documento.relacao("aFChunk", "o.docx?x"),
         "svg": documento.parte("image", "a.svg", SVG_BRANCO.encode(), "image/svg+xml"),
         "svgz": documento.parte("image", "b.png", comprimido, "image/png"),
         "svgfora": documento.parte("image", "s.svg", SVG_DE_FORA.encode(), "image/svg+xml"),
@@ -675,6 +683,9 @@ OBJETO = (
 )
 MUDAM_A_PAGINA = {
     "svg que busca fora": CAPA.format('<a:blip r:embed="$svgfora"/>'),
+    "imagem de fora no fundo de uma forma": CAPA.replace("pic:blipFill", "a:blipFill").format(
+        '<a:blip r:link="$fora"/>'
+    ),
     "svg comprimido": CAPA.format('<a:blip r:embed="$svgz"/>'),
     "svg comprimido sobre outra": CAPA.format(
         f'<a:blip r:embed="$nada">{SVG_NO_BLIP.format("$svgz")}</a:blip>'
@@ -694,6 +705,12 @@ MUDAM_A_PAGINA = {
     "objeto embutido": OBJETO.format('<o:OLEObject r:id="$objeto"/>'),
     "controle": OBJETO.format('<w:control r:id="$objeto"/>'),
     "outro documento que falta": '</w:p><w:altChunk r:id="$ausente"/><w:p>',
+    "outro documento de fora": '</w:p><w:altChunk r:id="$docx_de_fora"/><w:p>',
+    "outro documento de endereco completo": '</w:p><w:altChunk r:id="$docx_com_busca"/><w:p>',
+    "link com rotulo de impressora": f'<w:hyperlink r:id="$impressora">{CARGA}</w:hyperlink>',
+    "link na imagem com rotulo de impressora": CAPA.format(
+        '<a:blip r:embed="$azul"><a:hlinkClick r:id="$impressora"/></a:blip>'
+    ),
 }
 
 
@@ -739,6 +756,44 @@ def test_os_estilos_que_so_o_libreoffice_acha_rejeitam(tmp_path, endereco, exter
         _so_desativado(tmp_path, documento)
 
 
+VINCULO = (
+    '<w:sdt><w:sdtPr><w:dataBinding w:xpath="{}" w:storeItemID="{{0}}"/><w:text/></w:sdtPr>'
+    f"<w:sdtContent>{CARGA}</w:sdtContent></w:sdt>"
+)
+
+
+@pytest.mark.parametrize(
+    ("caminho", "rejeita"),
+    [
+        ("/ficha/cargo", False),
+        ("/ns0:ficha[1]/ns0:cargo[2]/@nome", False),
+        ("/ficha/comment()", True),
+        ("/ficha/processing-instruction()", True),
+        ("/ficha[comment()]/cargo", True),
+        ("//cargo", True),
+    ],
+)
+def test_o_dado_que_a_regravacao_mudaria_rejeita(tmp_path, caminho, rejeita):
+    """O controle mostra o dado no lugar do que traz escrito, e a carga está no que ele traz."""
+    documento = _documento(paragrafo(VINCULO.format(caminho)))
+    dado = "<ficha><!--Gerente--><cargo>Gerente</cargo></ficha>"
+    documento.parte("customXml", "item1.xml", dado, "application/xml")
+    if not rejeita:
+        assert "word/item1.xml" in _so_desativado(tmp_path, documento)
+        return
+    with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
+        _so_desativado(tmp_path, documento)
+
+
+def test_o_dado_com_nome_de_glossario_rejeita(tmp_path):
+    """A pipe tira o glossário, e com ele sairia o que o controle mostra."""
+    documento = _documento(paragrafo(VINCULO.format("/g:glossaryDocument/g:cargo")))
+    dado = '<glossaryDocument xmlns="urn:g"><cargo>Gerente</cargo></glossaryDocument>'
+    documento.parte("customXml", "item1.xml", dado, "application/xml")
+    with pytest.raises(Rejeitado, match="PAGINA_DIVERGENTE"):
+        _so_desativado(tmp_path, documento)
+
+
 def test_os_estilos_fundos_demais_para_a_pipe_rejeitam(tmp_path):
     """O leitor dela para em 256 níveis, e o do LibreOffice, não."""
     documento = _documento(paragrafo(trecho("carga", '<w:rStyle w:val="Nada"/>')))
@@ -765,9 +820,10 @@ def test_o_desenho_do_smartart_com_rotulo_de_objeto_rejeita(tmp_path):
         '<w:hyperlink r:id="$ancora"/>',
         CAPA.format('<a:blip r:embed="$ausente"/>'),
         CAPA.format('<a:blip r:embed="$azul"><a:hlinkClick r:id="$link"/></a:blip>'),
+        CAPA.format('<a:blip r:embed="$azul"><a:picAttrSrcUrl r:id="$link"/></a:blip>'),
         '<w:sectPr><w:printerSettings r:id="$impressora"/></w:sectPr>',
     ],
-    ids=["link para um marcador", "imagem que falta", "link na imagem", "impressora"],
+    ids=["link para um marcador", "imagem que falta", "link na imagem", "origem", "impressora"],
 )
 def test_o_que_nao_muda_a_pagina_nao_rejeita(tmp_path, bloco):
     documento, nomes = _com_imagens()
@@ -795,10 +851,17 @@ def test_o_svg_que_busca_fora(elemento, fora):
 
 
 @com_libreoffice
-def test_a_copia_da_imagem_de_fora_continua_na_pagina(tmp_path):
+@pytest.mark.parametrize(
+    "imagem",
+    [
+        '<a:blip r:embed="$azul" r:link="$fora"/>',
+        f'<a:blip r:embed="$azul">{SVG_NO_BLIP.format("$fora")}</a:blip>',
+    ],
+    ids=["da mesma imagem", "em pontos, da que e svg"],
+)
+def test_a_copia_da_imagem_de_fora_continua_na_pagina(tmp_path, imagem):
     documento, nomes = _com_imagens()
-    imagem = f'<a:blip r:embed="{nomes["azul"]}" r:link="{nomes["fora"]}"/>'
-    documento.corpo.append(paragrafo(CAPA.format(imagem)))
+    documento.corpo.append(paragrafo(Template(CAPA.format(imagem)).substitute(nomes)))
     for pdf in _desenhado(tmp_path, documento)[1].values():
         pagina = pypdfium2.PdfDocument(pdf)[0].render().to_pil().convert("RGB")
         assert (0, 0, 255) in {cor for _, cor in pagina.getcolors(1 << 24)}

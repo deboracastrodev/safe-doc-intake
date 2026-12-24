@@ -7,7 +7,14 @@
       "additionalProperties": false,
       "required": ["erro"],
       "properties": {
-        "erro": { "enum": ["ARQUIVO_CIFRADO", "ARQUIVO_ILEGIVEL", "DESCOMPRESSAO_EXCEDIDA"] }
+        "erro": {
+          "enum": [
+            "ARQUIVO_CIFRADO",
+            "ARQUIVO_ILEGIVEL",
+            "DESCOMPRESSAO_EXCEDIDA",
+            "PAGINA_DIVERGENTE"
+          ]
+        }
       }
     },
     {

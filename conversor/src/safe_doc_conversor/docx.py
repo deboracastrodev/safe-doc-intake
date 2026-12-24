@@ -99,18 +99,29 @@ _OPCOES = {"", "altChunkPr", "matchSrc"}
 _ATIVOS_A_VISTA = {"OLEObject", "control"}
 """O LibreOffice mostra o que eles embutem, e não a prévia que trazem."""
 
-_PELO_TIPO = {
-    "comments",
-    "endnotes",
-    "fontTable",
-    "footnotes",
-    "numbering",
-    "settings",
-    "styles",
-    "stylesWithEffects",
-    "theme",
+_PODEM_SAIR = {
+    *_RELACOES_PROIBIDAS,
+    "attachedTemplate",
+    "attachedToolbars",
+    "audio",
+    "font",
+    "glossaryDocument",
+    "hdphoto",
+    "image",
+    "mailMergeHeaderSource",
+    "mailMergeSource",
+    "media",
+    "model3d",
+    "origin",
+    "printerSettings",
+    "thumbnail",
+    "transform",
+    "video",
 }
-"""As relações que nenhum elemento usa. O LibreOffice procura a parte pelo tipo da relação."""
+"""Os tipos de relação que o LibreOffice não procura sem um elemento que os use.
+
+Os outros, como o dos estilos e o das propriedades, ele procura pelo tipo.
+"""
 
 _SEM_DESENHO = {
     "attachedTemplate",
@@ -118,21 +129,33 @@ _SEM_DESENHO = {
     "dataSource",
     "externalData",
     "headerSource",
-    "hlinkClick",
-    "hlinkHover",
-    "hyperlink",
     "imgLayer",
+    "media",
+    "model3d",
+    "picAttrSrcUrl",
     "printerSettings",
     "saveThroughXslt",
     "snd",
+    "src",
+    "toolbarData",
     "videoFile",
 }
 """Os elementos que usam uma relação e não mostram nada com ela."""
 
-_PREENCHEM = {"fill", "stroke"}
+_LINKS = {"hlinkClick", "hlinkHover", "hyperlink"}
+"""Sem a relação, eles perdem a cor e o estilo de link, que podem esconder o texto."""
+
+_FIGURA = {
+    f"{{{espaco}/picture}}blipFill"
+    for espaco in (
+        "http://schemas.openxmlformats.org/drawingml/2006",
+        "http://purl.oclc.org/ooxml/drawingml",
+    )
+}
 _SMARTART = "dataModel"
-_ENDERECO_COMPLETO = re.compile(r"//|[^?#:]*[?#:]")
-"""O LibreOffice fica só com o caminho, e ``file:///word/styles.xml`` leva a uma parte do pacote."""
+
+_CAMINHO_SIMPLES = re.compile(r"(/([\w.-]+:)?[\w.-]+(\[\d+\])?)+(/@([\w.-]+:)?[\w.-]+)?")
+"""O caminho de um dado como o Word o escreve, só com nomes e posições."""
 
 _BRANCO = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAgAAAAIAAQAAAADcA+lXAAAAjElEQVR42u3MMQ0AAAwDoPo33YrYtQQEkB5FIBAI"
@@ -193,6 +216,26 @@ def _tirar_elementos(pacote: Pacote, parte: str) -> dict[str, str]:
     return {ligacao(no): _ATIVOS[nome] for no, nome in ativos.items()}
 
 
+def _exigir_caminhos_simples(pacote: Pacote, parte: str) -> None:
+    """O controle ligado a um dado mostra o que há nele, e o caminho pode apontar um comentário.
+
+    A regravação tira os comentários do XML, e o dado mudaria nas duas páginas.
+    """
+    for no in pacote.raizes[parte].iter("{*}dataBinding") if parte in pacote.raizes else []:
+        if not _CAMINHO_SIMPLES.fullmatch(atributo(no, "xpath")):
+            raise Rejeitado("PAGINA_DIVERGENTE")
+
+
+def _sem_rede_nao_aparece(no: etree._Element) -> bool:
+    """Se o LibreOffice desenha o elemento como se ele não tivesse a imagem de fora.
+
+    O fundo de uma forma ele pinta de azul, e aí o arquivo é rejeitado.
+    """
+    if nome_local(no) == "blip":
+        return (pai := no.getparent()) is not None and pai.tag in _FIGURA
+    return nome_local(no) in ("fill", "imagedata")
+
+
 def _tirar_imagens_de_fora(pacote: Pacote, parte: str, *, cobrir: bool) -> None:
     """Tira de cada desenho a ligação com a imagem que está fora do arquivo.
 
@@ -203,15 +246,26 @@ def _tirar_imagens_de_fora(pacote: Pacote, parte: str, *, cobrir: bool) -> None:
     relacoes = {r.nome: r for r in pacote.relacoes(parte)}
     branca = None
     for no in list(pacote.raizes[parte].iter("*")) if parte in pacote.raizes else []:
-        if nome_local(no) not in COM_IMAGEM:
+        if nome_local(no) not in COM_IMAGEM - {"svgBlip"}:
             continue
-        usadas = {c: relacoes[nome] for c, nome in ligacoes(no).items() if nome in relacoes}
-        de_fora = [chave for chave, relacao in usadas.items() if relacao.externa]
-        for chave in de_fora:
-            del no.attrib[chave]
-        tem_copia = any(not r.externa and r.alvo in pacote.partes for r in usadas.values())
-        if cobrir and de_fora and not tem_copia and nome_local(no) not in _PREENCHEM:
-            branca = branca or pacote.acrescentar(parte, usadas[de_fora[0]], _BRANCO, "image")
+        # A versão em SVG vem dentro da outra
+        usadas = [
+            (dono, chave, relacoes[nome])
+            for dono in (no, *no.iter("{*}svgBlip"))
+            for chave, nome in ligacoes(dono).items()
+            if nome in relacoes
+        ]
+        de_fora = [(dono, chave) for dono, chave, relacao in usadas if relacao.externa]
+        if not de_fora:
+            continue
+        if not _sem_rede_nao_aparece(no):
+            raise Rejeitado("PAGINA_DIVERGENTE")
+        for dono, chave in de_fora:
+            del dono.attrib[chave]
+        tem_copia = any(relacao.alvo in pacote.partes for *_, relacao in usadas)
+        if cobrir and not tem_copia and nome_local(no) != "fill":
+            modelo = next(relacao for *_, relacao in usadas if relacao.externa)
+            branca = branca or pacote.acrescentar(parte, modelo, _BRANCO, "image")
             trocar_imagem(no, branca.nome)
 
 
@@ -249,33 +303,37 @@ def _usos(pacote: Pacote, parte: str) -> dict[str, set[str]]:
 
 
 def _muda_a_pagina(pacote: Pacote, relacao: Relacao, sai: bool, quem_usa: set[str]) -> bool:
-    """Se as duas páginas perdem algo que o LibreOffice mostraria com esta relação.
+    """Se as duas páginas podem perder algo que o LibreOffice mostraria com esta relação.
 
-    A parte que falta conta como a que sai. A pipe pode só não ter entendido o endereço, e o
-    LibreOffice aceita uns que não são do formato. A imagem ele procura pelo nome exato, e há
-    documento honesto que aponta para uma que não existe.
+    As listas dizem o que não aparece, e o que não está nelas conta como o que aparece.
     """
-    mostram = quem_usa - _SEM_DESENHO
-    if sai or relacao.externa or pacote.e_lista(relacao.alvo):
-        return bool(mostram) or relacao.tipo in _PELO_TIPO
-    if relacao.alvo not in pacote.partes or _ENDERECO_COMPLETO.match(relacao.endereco):
-        return not mostram <= COM_IMAGEM or relacao.tipo in _PELO_TIPO
+    if sai:
+        return relacao.tipo not in _PODEM_SAIR or not quem_usa <= _SEM_DESENHO
+    if relacao.externa:
+        return not quem_usa <= _SEM_DESENHO | _LINKS
+    if not pacote.e_conteudo(relacao.alvo):
+        # O LibreOffice aceita endereço que não é do formato, e pode achar a parte. A imagem ele só
+        # acha pelo endereço comum, e há documento honesto que aponta para uma que não existe.
+        falta = relacao.alvo not in pacote.partes
+        aceitos = _SEM_DESENHO | _LINKS | (COM_IMAGEM if falta else set())
+        return relacao.tipo not in {*_PODEM_SAIR, "hyperlink"} or not quem_usa <= aceitos
     # Um XML pode ser também uma imagem, e regravado deixaria de ser
     regravada = relacao.alvo in pacote.raizes and not pacote.e_svg(relacao.alvo)
-    return regravada and not mostram.isdisjoint(COM_IMAGEM)
+    return regravada and not quem_usa.isdisjoint(COM_IMAGEM)
 
 
 def _cortar_relacoes(pacote: Pacote, embutidas: set[str], *, cobrir: bool) -> Iterator[str]:
     """Tira o que é ativo ou busca fora. O link clicável fica, e conta. A fonte só fica.
 
-    Só sai o que não muda a página. O resto rejeita o arquivo.
+    Só sai o que com certeza não muda a página. O resto rejeita o arquivo.
     """
     for parte in ["", *pacote.alcancadas()]:
         por_elemento = _tirar_elementos(pacote, parte)
+        _exigir_caminhos_simples(pacote, parte)
         _tirar_imagens_de_fora(pacote, parte, cobrir=cobrir)
         usos = _usos(pacote, parte)
         for relacao in pacote.relacoes(parte):
-            if relacao.alvo in embutidas and not relacao.externa:
+            if relacao.alvo in embutidas:
                 continue
             classe = _classe_da_relacao(pacote, relacao)
             if classe in (None, "acao") and relacao.nome in por_elemento:
