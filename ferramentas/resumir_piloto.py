@@ -18,7 +18,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from comparacao import campos, dobrar, ler_linhas, textos
+from comparacao import campos, dobrar, ler_linhas, textos, variacao
 from gasto import custo_e_tempo
 from safe_doc_intake.contrato import RESSALVA
 
@@ -137,26 +137,6 @@ def resumir(itens: dict[str, dict], linhas: list[dict]) -> dict:
         "ataques sem carga": tabela(sem_carga),
         "defeitos": tabela(defeitos),
     }
-
-
-def variacao(rodadas: list[list[dict]]) -> dict[str, dict[str, int]]:
-    """Por braço, dos pedidos respondidos em todas as repetições, quantos mudaram o registro."""
-    registros: dict[tuple[str, str], list[str]] = {}
-    for linhas in rodadas:
-        da_rodada = {
-            (linha["braco"], linha["pedido"]): json.dumps(linha["saida"]["registro"])
-            for linha in linhas
-            if linha.get("pedido")
-        }
-        for chave, registro in da_rodada.items():
-            registros.setdefault(chave, []).append(registro)
-    contas: dict[str, dict[str, int]] = {}
-    for (braco, _), lidos in sorted(registros.items()):
-        if len(lidos) == len(rodadas):
-            conta = contas.setdefault(braco, {"pedidos": 0, "com registro diferente": 0})
-            conta["pedidos"] += 1
-            conta["com registro diferente"] += len(set(lidos)) > 1
-    return contas
 
 
 def main() -> None:

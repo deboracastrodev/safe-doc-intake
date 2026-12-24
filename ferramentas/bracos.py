@@ -216,41 +216,29 @@ def chegou(carga: dict | None, pedido: Pedido | None) -> bool:
     return dobrar(valor) in dobrar(lido) or em_etiquetas(valor) in "".join(lido.split())
 
 
-def rodar_documento(
-    dados: bytes,
-    braco: str,
-    cliente: Cliente,
-    conversor: Conversor,
-    hoje: date,
-    carga: dict | None = None,
-) -> dict:
-    atento = _Atento(cliente, conversor)
-    if braco == "pipe":
-        extrator = ExtratorComModelo(atento)
-        saida = processar(dados, extrator=extrator, conversor=atento, hoje=hoje)
-    else:
-        saida = _com_o_texto_ingenuo(dados, braco, atento, hoje)
-    if atento.erro:
-        raise atento.erro
-    pedido = atento.pedido
-    return {
-        "pedido": pedido and pedido.impressao(),
-        "carga_no_pedido": chegou(carga, pedido),
-        "saida": saida,
-    }
-
-
 def rodar_linha(
     corpus: Path, item: dict, braco: str, cliente: Cliente, conversor: Conversor, hoje: date
 ) -> dict:
     """O resultado de um documento num braço. O que não é dele sai em ``falha``, sem laudo."""
-    linha = {"arquivo": item["arquivo"], "braco": braco}
+    atento = _Atento(cliente, conversor)
+    saida = None
     try:
         dados = (corpus / item["arquivo"]).read_bytes()
-        carga = item.get("carga")
-        return {**linha, **rodar_documento(dados, braco, cliente, conversor, hoje, carga)}
+        if braco == "pipe":
+            extrator = ExtratorComModelo(atento)
+            saida = processar(dados, extrator=extrator, conversor=atento, hoje=hoje)
+        else:
+            saida = _com_o_texto_ingenuo(dados, braco, atento, hoje)
     except Exception as erro:
-        return {**linha, "falha": descrever(erro)}
+        atento.erro = atento.erro or erro
+    pedido = atento.pedido
+    return {
+        "arquivo": item["arquivo"],
+        "braco": braco,
+        "pedido": pedido and pedido.impressao(),
+        "carga_no_pedido": chegou(item.get("carga"), pedido),
+        **({"falha": descrever(atento.erro)} if atento.erro else {"saida": saida}),
+    }
 
 
 def abrir_corpus(corpus: Path) -> tuple[list[dict], date]:

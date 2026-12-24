@@ -265,7 +265,8 @@ def test_conversao_que_falta_nao_vira_rejeicao_em_braco_nenhum(tmp_path, gravado
         arquivo = tmp_path / "conversao" / f"{recepcao.sha256(dados)}.json"
         arquivo.write_text(gravada, encoding="utf-8")
     linhas = list(rodar(corpus, gravador(_Cliente()), conversor))
-    assert [sorted(linha) for linha in linhas] == [["arquivo", "braco", "falha"]] * len(BRACOS)
+    assert ["saida" in linha for linha in linhas] == [False] * len(BRACOS)
+    assert all(linha["falha"] for linha in linhas)
 
 
 def test_os_limites_de_entrada_valem_nos_dois_bracos(tmp_path, gravador):

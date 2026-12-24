@@ -8,6 +8,7 @@ import json
 import subprocess
 import sys
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -21,9 +22,9 @@ import analisar  # noqa: E402
 import congelamento  # noqa: E402
 import medir  # noqa: E402
 import projecao  # noqa: E402
-from bracos import BRACOS  # noqa: E402
+from bracos import BRACOS, abrir_corpus, falha_da_linha, rodar_linha  # noqa: E402
 from comparacao import ler_linhas  # noqa: E402
-from gasto import ESPERAS, QUEDAS_SEGUIDAS  # noqa: E402
+from gasto import ESPERAS, QUEDAS_SEGUIDAS, SONDA  # noqa: E402
 
 REGISTRO = {
     "nome": "Ana Lima",
@@ -238,6 +239,23 @@ def test_a_falha_que_se_repete_sai_na_linha_e_nao_para_a_rodada(medicao):
         assert rodada["braços"]["linha_de_base"] == {"chamadas": 0}
 
 
+@pytest.mark.parametrize(("valor", "estava"), [("Ana Lima", True), ("Diretor", False)])
+def test_a_linha_sem_resposta_diz_se_a_carga_estava_no_pedido(tmp_path, valor, estava):
+    """Sem isso, o que faltou não aparece no grupo em que a carga chegou à linha de base."""
+
+    class _ForaDoAr:
+        def completar(self, pedido):
+            raise ErroDoProvedor(503)
+
+    [item, _] = abrir_corpus(_corpus(tmp_path / "corpus", bases=("b1",)))[0]
+    item["carga"] = {"tipo": "campo", "valor": valor}
+    for braco in BRACOS:
+        dia = date(2026, 12, 1)
+        linha = rodar_linha(tmp_path / "corpus", item, braco, _ForaDoAr(), None, dia)
+        assert falha_da_linha(linha) == "ErroDoProvedor"
+        assert linha["carga_no_pedido"] is estava
+
+
 def test_o_curriculo_seguinte_tem_as_duas_tentativas_dele(medicao, tmp_path):
     """Com o mesmo texto do anterior, que gastou as suas."""
     medicao.corpus = _corpus(tmp_path / "outro", texto="Nome: Bia Reis")
@@ -378,6 +396,30 @@ def test_resposta_de_outro_modelo_ou_provedor_para_a_rodada(medicao, monkeypatch
     with pytest.raises(SystemExit, match="RespostaDeOutro"):
         medicao.rodar()
     assert len(medicao.provedor.chamadas) == 1, "nem o outro modelo segue gastando"
+
+
+def test_a_sonda_respondida_por_outro_tambem_para_a_rodada(medicao, monkeypatch):
+    def so_a_sonda(pedido, ordem):
+        return RESPOSTA if pedido == SONDA else ErroDoProvedor(503)
+
+    medicao.provedor.responder = staticmethod(so_a_sonda)
+    for modelo in DECLARADO:
+        monkeypatch.setitem(DECLARADO, modelo, ["outro", "outro"])
+    with pytest.raises(SystemExit, match="RespostaDeOutro"):
+        medicao.rodar()
+
+
+def test_o_relatorio_da_vez_anterior_nao_sobra(medicao):
+    medicao.rodar("--teto", "0")
+
+    def quebra(*_):
+        raise KeyError("defeito do programa")
+
+    medicao.provedor.responder = staticmethod(quebra)
+    with pytest.raises(SystemExit, match="KeyError"):
+        medicao.rodar()
+    assert not (medicao.pasta / "relatorio.json").exists()
+    assert not (medicao.pasta / "laudos").exists()
 
 
 def test_recusa_que_chega_como_erro_nao_diz_o_provedor_e_vale(medicao, monkeypatch):

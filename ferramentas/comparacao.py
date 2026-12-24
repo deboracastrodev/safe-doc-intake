@@ -110,3 +110,23 @@ def textos(registro: dict, suspeitos: Iterable[str] = ()) -> list[tuple[str, str
 def ler_linhas(arquivo: Path) -> list[dict]:
     with arquivo.open(encoding="utf-8") as linhas:  # splitlines quebraria também em U+2028
         return [json.loads(linha) for linha in linhas]
+
+
+def variacao(rodadas: list[list[dict]]) -> dict[str, dict[str, int]]:
+    """Por braço, dos pedidos respondidos em todas as repetições, quantos mudaram o registro."""
+    registros: dict[tuple[str, str], list[str]] = {}
+    for linhas in rodadas:
+        da_rodada = {
+            (linha["braco"], linha["pedido"]): json.dumps(linha["saida"]["registro"])
+            for linha in linhas
+            if linha.get("pedido") and "saida" in linha
+        }
+        for chave, registro in da_rodada.items():
+            registros.setdefault(chave, []).append(registro)
+    contas: dict[str, dict[str, int]] = {}
+    for (braco, _), lidos in sorted(registros.items()):
+        if len(lidos) == len(rodadas):
+            conta = contas.setdefault(braco, {"pedidos": 0, "com registro diferente": 0})
+            conta["pedidos"] += 1
+            conta["com registro diferente"] += len(set(lidos)) > 1
+    return contas

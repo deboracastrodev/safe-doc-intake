@@ -58,6 +58,7 @@ from gasto import (
     ClienteQueGrava,
     Disjuntor,
     ProvedorForaDoAr,
+    RodadaInterrompida,
     TetoAtingido,
     custo_e_tempo,
     fixar_origem,
@@ -76,7 +77,7 @@ Laudos = dict[str, list[dict]]
 """As linhas de cada rodada, que é um modelo numa repetição."""
 
 
-class RespostaDeOutro(Exception):
+class RespostaDeOutro(RodadaInterrompida):
     """Quem respondeu não é o modelo ou o provedor congelado."""
 
 
@@ -93,7 +94,7 @@ class ClienteConferido:
         # A recusa que chega como erro não diz o provedor
         if resposta.modelo != self._modelo or resposta.provedor not in ("", self._provedor):
             outro = RespostaDeOutro(f"{resposta.modelo}, {resposta.provedor}")
-            self._caixa.parar(str(outro))
+            self._caixa.parar(outro)
             raise outro
         return resposta
 
@@ -292,10 +293,17 @@ def _projetar(opcoes: argparse.Namespace) -> None:
         raise SystemExit("a projeção passa do teto: a rodada pararia antes do fim")
 
 
+def _esquecer_o_relatorio(pasta: Path) -> None:
+    """O da vez anterior mentiria se esta morresse antes do fim."""
+    (pasta / "relatorio.json").unlink(missing_ok=True)
+    shutil.rmtree(pasta / "laudos", ignore_errors=True)
+
+
 def _rodar(opcoes: argparse.Namespace) -> None:
     congelado = conferir(opcoes.congelamento, opcoes.corpus)
     fixar_origem(opcoes.pasta, congelado)
     conversor = _conversoes(opcoes, congelado)
+    _esquecer_o_relatorio(opcoes.pasta)
     teto = congelado["teto"] if opcoes.teto is None else min(opcoes.teto, congelado["teto"])
     chave = os.environ["OPENROUTER_API_KEY"]
     with Caixa(opcoes.pasta / "gasto.jsonl", teto) as caixa:

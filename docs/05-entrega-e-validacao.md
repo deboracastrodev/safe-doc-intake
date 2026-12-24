@@ -50,7 +50,7 @@ O disparo pede um modo:
 
 - **`ensaiar`**, o padrão: um currículo do piloto, congelado na hora, sem o trabalho `rodar`. Prova o caminho sem tocar no corpus da medição, e falha se alguma conversão falhar. O trabalho que gasta e a retomada só são provados em teste local.
 - **`medir`**: a rodada de verdade. Pelos tempos do piloto, são quatro a cinco horas de chamadas, e o trabalho `rodar` para em 320 minutos. Se não acabar, segue por `retomar`, com outra aprovação.
-- **`retomar`**: continua a execução que parou, pelo número dela, sem pagar de novo o que já foi respondido. Serve para a rodada que o tempo ou o provedor interrompeu. A que atingiu o teto acabou: subir o teto é emenda. O botão "Re-run" do GitHub não serve para isso: ele voltaria ao começo com o gasto zerado, e o trabalho `rodar` o recusa.
+- **`retomar`**: continua a execução que parou, pelo número dela, sem pagar de novo o que já foi respondido. Serve para a rodada que o tempo ou o provedor interrompeu. A que atingiu o teto acabou: subir o teto é emenda. O botão "Re-run" do GitHub não serve para isso: ele voltaria ao começo com o gasto zerado, e o trabalho `rodar` recusa a segunda tentativa. Só serve para uma conversão que falhou antes de `rodar` começar.
 
 A pasta da rodada fica guardada como artefato mesmo quando ela para no meio. Com ela inteira, a conta se refaz sem gasto. Se a máquina do Actions se perder antes de guardar, o gasto daquela execução só aparece no painel do provedor, e precisa ser descontado do teto antes de recomeçar.
 

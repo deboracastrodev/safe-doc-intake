@@ -39,7 +39,11 @@ ESPERAS = (10, 60, 300)
 SONDA = montar_pedido("Nome: Ana Lima")
 
 
-class TetoAtingido(Exception):
+class RodadaInterrompida(Exception):
+    """Depois dela nenhuma chamada começa, de modelo nenhum."""
+
+
+class TetoAtingido(RodadaInterrompida):
     pass
 
 
@@ -86,7 +90,7 @@ class Caixa:
             self._arquivo.close()
             raise SystemExit(f"outro processo está usando {arquivo}") from None
         self.gasto = math.fsum(chamada["valor"] for chamada in self._ler(arquivo))
-        self._parada = ""
+        self._parada: RodadaInterrompida | None = None
 
     def _ler(self, arquivo: Path) -> Iterator[dict]:
         """Um registro cortado, por disco cheio ou queda da máquina, pede conserto à mão: sem ele o
@@ -118,10 +122,9 @@ class Caixa:
     def conferir(self) -> None:
         with self._trava:
             if self._parada:
-                raise TetoAtingido(self._parada)
+                raise self._parada
 
-    def parar(self, motivo: str) -> None:
-        """Nenhuma chamada começa depois disto, de modelo nenhum."""
+    def parar(self, motivo: RodadaInterrompida) -> None:
         with self._trava:
             self._parada = self._parada or motivo
 
@@ -129,9 +132,10 @@ class Caixa:
         """Recusada uma, recusa todas: uma chamada menor ainda caberia, e escolheria o que entra."""
         with self._trava:
             if self.gasto + pior_caso > self._teto:
-                self._parada = self._parada or "a próxima chamada pode passar dele"
+                motivo = TetoAtingido("a próxima chamada pode passar dele")
+                self._parada = self._parada or motivo
             if self._parada:
-                raise TetoAtingido(self._parada)
+                raise self._parada
             self._somar(pior_caso, dados)
 
     def acertar(self, pior_caso: float, custo: float | None, **dados) -> None:
@@ -139,7 +143,8 @@ class Caixa:
         with self._trava:
             cobrado = pior_caso if custo is None else custo
             if cobrado > pior_caso:
-                self._parada = "uma chamada custou mais que o pior caso: confira o preço"
+                motivo = "uma chamada custou mais que o pior caso: confira o preço"
+                self._parada = TetoAtingido(motivo)
             self._somar(cobrado - pior_caso, {"custo": custo, **dados})
 
 
@@ -170,7 +175,7 @@ class Disjuntor:
         time.sleep(espera)
         try:
             sondar()
-        except TetoAtingido:
+        except RodadaInterrompida:
             raise
         except Exception:
             return False
@@ -234,7 +239,7 @@ class ClienteQueGrava:
         self._disjuntor.conferir(lambda: self._cobrar(SONDA, SONDA.impressao()))
         try:
             resposta = self._cobrar(pedido, impressao)
-        except TetoAtingido:
+        except RodadaInterrompida:
             raise
         except BaseException as erro:
             if isinstance(erro, ErroDoProvedor):
