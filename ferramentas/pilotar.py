@@ -31,8 +31,8 @@ from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
+from comparacao import dobrar
 from gerar_corpus import em_etiquetas
-from resumir_piloto import dobrar
 from safe_doc_intake import conversao, recepcao
 from safe_doc_intake.conversao import Conversor, Convertido, FalhaDeConversao, Pagina
 from safe_doc_intake.extracao import FalhaDeExtracao
