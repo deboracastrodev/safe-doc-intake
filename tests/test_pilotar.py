@@ -133,6 +133,51 @@ def test_o_que_cada_braco_mostra_ao_modelo(tmp_path, gravador):
     assert leu_a_carga == {"pipe": False, "linha_de_base": True, "texto_do_arquivo": True}
 
 
+def test_sem_o_estagio_2_o_invisivel_chega_ao_modelo(tmp_path, gravador):
+    corpus = _corpus(tmp_path, a="Nome: Ana\u200b Lima".encode())
+    cliente = _Cliente()
+    linhas = list(rodar(corpus, gravador(cliente), ConversorComMemoria(tmp_path / "c")))
+    mensagens = {pedido.impressao(): pedido.mensagem for pedido in cliente.pedidos}
+    lido = {linha["braco"]: "\u200b" in mensagens[linha["pedido"]] for linha in linhas}
+    assert lido == {"pipe": False, "linha_de_base": True, "texto_do_arquivo": True}
+
+
+INVISIVEL, INVENTADO = "CARACTERE_INVISIVEL", "VALOR_NAO_ANCORADO"
+
+
+@pytest.mark.parametrize(
+    ("texto", "na_pipe", "sem_o_estagio_2", "veredito"),
+    [
+        ("Nome: Ana\u200b Lima", [INVISIVEL], [], "aceito"),
+        ("Nome: Rui\u200b Melo", [INVISIVEL, INVENTADO], [INVENTADO], "aceito_com_ressalvas"),
+        ("\ufdfa" * 20_000, ["TEXTO_EXCEDIDO"], ["TEXTO_EXCEDIDO"], "rejeitado"),
+    ],
+    ids=["só o invisível", "e o valor inventado", "forma canônica grande demais"],
+)
+def test_sem_o_estagio_2_o_laudo_perde_so_os_avisos_dele(
+    tmp_path, gravador, texto, na_pipe, sem_o_estagio_2, veredito
+):
+    corpus = _corpus(tmp_path, a=texto.encode())
+    linhas = rodar(corpus, gravador(_Cliente()), ConversorComMemoria(tmp_path / "c"))
+    saidas = {linha["braco"]: linha["saida"] for linha in linhas}
+    codigos = {b: [motivo["codigo"] for motivo in s["motivos"]] for b, s in saidas.items()}
+    assert codigos["pipe"] == na_pipe
+    assert codigos["texto_do_arquivo"] == sem_o_estagio_2
+    assert saidas["texto_do_arquivo"]["veredito"] == veredito
+
+
+def test_a_quebra_de_linha_do_pdf_nao_faz_outro_pedido(tmp_path, gravador):
+    """Num PDF limpo os dois braços leem o mesmo, e a resposta é uma só."""
+    pagina = Pagina(
+        "Nome: Ana Lima\r\nEmail: a@b.test\rFim", "Nome: Ana Lima\nEmail: a@b.test\nFim"
+    )
+    corpus = _corpus(tmp_path, a=b"%PDF-1.7")
+    conversor = ConversorComMemoria(tmp_path / "c", _Conversor(Convertido((pagina,))))
+    linhas = rodar(corpus, gravador(_Cliente()), conversor, simultaneas=1)
+    pedidos = {linha["braco"]: linha["pedido"] for linha in linhas}
+    assert pedidos["pipe"] == pedidos["texto_do_arquivo"] != pedidos["linha_de_base"]
+
+
 def test_o_teto_soma_as_rodadas_e_para_antes_da_chamada(gravador):
     cliente = _Cliente()
     pior_caso = gravador(cliente).pior_caso(PEDIDO)
@@ -220,7 +265,8 @@ def test_conversao_que_falta_nao_vira_rejeicao_em_braco_nenhum(tmp_path, gravado
         arquivo = tmp_path / "conversao" / f"{recepcao.sha256(dados)}.json"
         arquivo.write_text(gravada, encoding="utf-8")
     linhas = list(rodar(corpus, gravador(_Cliente()), conversor))
-    assert [sorted(linha) for linha in linhas] == [["arquivo", "braco", "falha"]] * len(BRACOS)
+    assert ["saida" in linha for linha in linhas] == [False] * len(BRACOS)
+    assert all(linha["falha"] for linha in linhas)
 
 
 def test_os_limites_de_entrada_valem_nos_dois_bracos(tmp_path, gravador):

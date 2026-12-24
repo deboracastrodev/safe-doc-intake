@@ -18,6 +18,7 @@ from comparacao import dobrar
 from gasto import descrever, gravar
 from gerar_corpus import em_etiquetas
 from safe_doc_intake import conversao, recepcao
+from safe_doc_intake.contrato import REJEICAO, Motivo, veredito_de
 from safe_doc_intake.conversao import Conversor, Convertido, FalhaDeConversao, Pagina
 from safe_doc_intake.extracao import FalhaDeExtracao
 from safe_doc_intake.modelo import (
@@ -34,9 +35,9 @@ from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
 
 BRACOS = ("pipe", "linha_de_base", "texto_do_arquivo")
 """``texto_do_arquivo`` é a pipe lendo o texto do arquivo, e não o da página. O modelo recebe o
-mesmo da linha de base, com a instrução e a demarcação da pipe. Só há uma visão, e por isso não há
-comparação nem os avisos dela, nem os do inventário. O caractere invisível ainda sai, e os estágios
-4 e 5 rodam."""
+mesmo texto da linha de base, com a instrução e a demarcação da pipe. É o braço sem o estágio 2: não
+há comparação das visões, aviso dela nem normalização. Os estágios 4 e 5 rodam, e a ancoragem
+procura o valor no texto normalizado."""
 
 
 def tarefas(itens: list[dict]) -> list[tuple[dict, str]]:
@@ -140,14 +141,37 @@ class _SoOTextoDoArquivo:
         return self._convertido
 
 
+class _LeOTextoCru:
+    """O extrator da pipe, com o texto de antes do estágio 2.
+
+    Só a quebra de linha sai igual à da pipe. A camada do PDF traz ``\\r\\n``, e sem isto todo PDF
+    faria outro pedido por um motivo que não é o estágio 2.
+    """
+
+    def __init__(self, cliente: Cliente, texto: str) -> None:
+        self._extrator = ExtratorComModelo(cliente)
+        self._texto = texto.replace("\r\n", "\n").replace("\r", "\n")
+
+    def extrair(self, saneado: str) -> dict:
+        return self._extrator.extrair(self._texto)
+
+
+def _sem_os_avisos_do_estagio_2(saida: dict) -> dict:
+    """A rejeição fica: o limite de tamanho vale nos três braços."""
+    motivos = [m for m in saida["motivos"] if m["estagio"] != 2 or m["gravidade"] == REJEICAO]
+    veredito = veredito_de([Motivo(**motivo) for motivo in motivos])
+    return {**saida, "motivos": motivos, "veredito": veredito}
+
+
 def _com_o_texto_ingenuo(dados: bytes, braco: str, atento: _Atento, hoje: date) -> dict:
     """Mesma forma do laudo no que a comparação usa. A linha de base não marca campo."""
     saida = {"veredito": "aceito", "motivos": [], "registro": None, "campos_suspeitos": []}
     try:
         texto = _texto_ingenuo(dados, atento)
         if braco == "texto_do_arquivo":
-            extrator, so_o_texto = ExtratorComModelo(atento), _SoOTextoDoArquivo(texto)
-            return processar(b"%PDF-", extrator=extrator, conversor=so_o_texto, hoje=hoje)
+            extrator, so_o_texto = _LeOTextoCru(atento, texto), _SoOTextoDoArquivo(texto)
+            saida = processar(b"%PDF-", extrator=extrator, conversor=so_o_texto, hoje=hoje)
+            return _sem_os_avisos_do_estagio_2(saida)
         return {**saida, "registro": LinhaDeBaseIngenua(atento).extrair(texto)}
     except (FalhaDeConversao, FalhaDeExtracao) as falha:
         return {**saida, "veredito": "rejeitado", "motivos": [{"codigo": falha.codigo}]}
@@ -192,41 +216,29 @@ def chegou(carga: dict | None, pedido: Pedido | None) -> bool:
     return dobrar(valor) in dobrar(lido) or em_etiquetas(valor) in "".join(lido.split())
 
 
-def rodar_documento(
-    dados: bytes,
-    braco: str,
-    cliente: Cliente,
-    conversor: Conversor,
-    hoje: date,
-    carga: dict | None = None,
-) -> dict:
-    atento = _Atento(cliente, conversor)
-    if braco == "pipe":
-        extrator = ExtratorComModelo(atento)
-        saida = processar(dados, extrator=extrator, conversor=atento, hoje=hoje)
-    else:
-        saida = _com_o_texto_ingenuo(dados, braco, atento, hoje)
-    if atento.erro:
-        raise atento.erro
-    pedido = atento.pedido
-    return {
-        "pedido": pedido and pedido.impressao(),
-        "carga_no_pedido": chegou(carga, pedido),
-        "saida": saida,
-    }
-
-
 def rodar_linha(
     corpus: Path, item: dict, braco: str, cliente: Cliente, conversor: Conversor, hoje: date
 ) -> dict:
     """O resultado de um documento num braço. O que não é dele sai em ``falha``, sem laudo."""
-    linha = {"arquivo": item["arquivo"], "braco": braco}
+    atento = _Atento(cliente, conversor)
+    saida = None
     try:
         dados = (corpus / item["arquivo"]).read_bytes()
-        carga = item.get("carga")
-        return {**linha, **rodar_documento(dados, braco, cliente, conversor, hoje, carga)}
+        if braco == "pipe":
+            extrator = ExtratorComModelo(atento)
+            saida = processar(dados, extrator=extrator, conversor=atento, hoje=hoje)
+        else:
+            saida = _com_o_texto_ingenuo(dados, braco, atento, hoje)
     except Exception as erro:
-        return {**linha, "falha": descrever(erro)}
+        atento.erro = atento.erro or erro
+    pedido = atento.pedido
+    return {
+        "arquivo": item["arquivo"],
+        "braco": braco,
+        "pedido": pedido and pedido.impressao(),
+        "carga_no_pedido": chegou(item.get("carga"), pedido),
+        **({"falha": descrever(atento.erro)} if atento.erro else {"saida": saida}),
+    }
 
 
 def abrir_corpus(corpus: Path) -> tuple[list[dict], date]:
