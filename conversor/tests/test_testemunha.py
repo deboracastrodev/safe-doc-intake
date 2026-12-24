@@ -46,40 +46,35 @@ PAGINA = "Maria Exemplo da Silva\nDesenvolvedora em São Paulo\nPágina 1 de 2"
 @pytest.mark.parametrize(
     ("pronta", "original"),
     [
-        (PAGINA, PAGINA),
-        ("", ""),
-        ("", PAGINA),
-        (PAGINA.replace("1 de 2", "10 de 12"), PAGINA),
-        (PAGINA.replace("Exemplo ", ""), PAGINA),
-        (PAGINA.replace("\n", " ").upper(), PAGINA),
-        ("Desenvolvedora em São Paulo\nMaria Exemplo da Silva", PAGINA),
-        (PAGINA, PAGINA.replace("Silva", "Sil-\nva")),
-        (PAGINA + " km", PAGINA),
-        ("n Inglês\nn Python", "v Inglês\nv Python"),
-        ("Ｖｅｎｄａｓ", "vendas"),
-        ("função fácil", "funcao facil"),
-        ("em 3 de março de 2020", "em 24/12/2026"),
-        ("gerente vendedora analista", "gerentes em vendedoras em analistas"),
-        ("a gerencia de vendas", "a gerentecia de vendas"),
-        ("gerencia", "gerente de vendascia"),
-        ("experi\nência em vendas", "experiência em vendas"),
-        ("resultad\nos", "informáti\ncaresulta\ndos"),
-        (f"{PAGINA}\nMaria Exemplo da Silva\nfim", f"{PAGINA}\nfim"),
-    ],
-    ids=[
-        *("iguais", "vazias", "tudo a menos", "numero da pagina", "trecho a menos", "caixa alta"),
-        *(
-            "outra ordem",
-            "hifen",
-            "duas letras a mais",
-            "outro marcador",
-            "letra larga",
-            "sem acento",
-            "data",
+        pytest.param(PAGINA, PAGINA, id="iguais"),
+        pytest.param("", "", id="vazias"),
+        pytest.param("", PAGINA, id="tudo a menos"),
+        pytest.param(PAGINA.replace("1 de 2", "10 de 12"), PAGINA, id="numero da pagina"),
+        pytest.param(PAGINA.replace("Exemplo ", ""), PAGINA, id="trecho a menos"),
+        pytest.param(PAGINA.replace("\n", " ").upper(), PAGINA, id="caixa alta"),
+        pytest.param(
+            "Desenvolvedora em São Paulo\nMaria Exemplo da Silva", PAGINA, id="outra ordem"
         ),
-        "muitos cortes",
-        *("corte na palavra", "corte entre palavras", "outra quebra de linha"),
-        *("quebra na coluna estreita", "a mesma linha outra vez"),
+        pytest.param(PAGINA, PAGINA.replace("Silva", "Sil-\nva"), id="hifen"),
+        pytest.param(PAGINA + " km", PAGINA, id="duas letras a mais"),
+        pytest.param("n Inglês\nn Python", "v Inglês\nv Python", id="outro marcador"),
+        pytest.param("Ｖｅｎｄａｓ", "vendas", id="letra larga"),
+        pytest.param("função fácil", "funcao facil", id="sem acento"),
+        pytest.param("em 3 de março de 2020", "em 24/12/2026", id="data"),
+        pytest.param(
+            "gerente vendedora analista", "gerentes em vendedoras em analistas", id="muitos cortes"
+        ),
+        pytest.param("a gerencia de vendas", "a gerentecia de vendas", id="corte na palavra"),
+        pytest.param("gerencia", "gerente de vendascia", id="corte entre palavras"),
+        pytest.param(
+            "experi\nência em vendas", "experiência em vendas", id="outra quebra de linha"
+        ),
+        pytest.param("resultad\nos", "informáti\ncaresulta\ndos", id="quebra na coluna estreita"),
+        pytest.param(
+            f"{PAGINA}\nMaria Exemplo da Silva\nfim", f"{PAGINA}\nfim", id="a mesma linha outra vez"
+        ),
+        pytest.param("Página iii\nPágina vii", "Página v\nPágina x", id="pagina em romano"),
+        pytest.param("12345 palavras", "6789 palavras", id="conta de palavras"),
     ],
 )
 def test_diferenca_que_a_pipe_pode_causar(pronta, original):
