@@ -94,6 +94,7 @@ Medido em 23/12/2026 com os 20 primeiros currículos de `ferramentas/bases.py`, 
 A tabela foi refeita em 24/12/2026, antes e depois da correção descrita abaixo.
 
 - **Letra parecida.** "Pl." vira "PI.", "UTI" vira "UTi" e "CI/CD" vira "Cl/CD". Na fonte usada, o I maiúsculo e o l minúsculo têm quase o mesmo desenho. A taxa depende das palavras que o gerador sorteia, e aqui elas favorecem o erro. Em duas colunas sobram "os" lido como "OS" ou "SO", em 3 páginas, e o e-mail, em outras 3.
+- **Palavra curta virada de ponta-cabeça.** O motor decide a orientação trecho por trecho e errava em palavra de uma a três letras sozinha na linha: "ou" saía como "no", e "os", como "SO". Medido em 24/12/2026 em seis páginas de duas colunas e seis digitalizadas: dos 7 trechos com menos de duas alturas de largura, 2 eram virados sem motivo; dos 291 maiores, nenhum. Agora o trecho curto segue o lado da maioria dos longos. A troca de "os" por "OS" continua, porque sozinhas na linha as duas têm o mesmo desenho.
 - **E-mail vazio em 2 de 17 páginas de duas colunas.** Eram 4 na primeira contagem, antes de a coluna direita de duas linhas ser aceita. Nas duas que restam, as duas únicas linhas da direita estão quase na altura das da esquerda, como numa tabela. Acontece em currículo sem formação.
 - **A comparação das visões tolera esses erros por construção:** ela existe para achar texto escondido, e não letra trocada.
 

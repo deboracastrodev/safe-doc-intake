@@ -246,6 +246,24 @@ def test_folha_quase_vazia_e_lida(linhas, cores, reconhecedor):
     assert reconhecedor.ler(_folha(*linhas, **cores)) == ([linha for *_, linha in linhas], 0)
 
 
+@pytest.mark.parametrize("graus", [0, 180])
+def test_a_palavra_curta_segue_o_lado_da_pagina(graus, reconhecedor, monkeypatch):
+    """Julgada sozinha, "ou" era virada de ponta-cabeça e saía como "no", e "uso" como "osn"."""
+    sentidos = []
+
+    def anotar(_, letras):
+        esquerda, direita = (min(x for x, _ in letras[i][2]) for i in (0, -1))
+        sentidos.append(direita > esquerda)
+        return False
+
+    monkeypatch.setattr("safe_doc_conversor.reconhecedor.pouco_legivel", anotar)
+    linhas = [(200, 200 + 140 * i, "Organizou a agenda da equipe e") for i in range(3)]
+    curtas = [(200, 270, "ou"), (200, 410, "uso"), (200, 550, "no")]
+    lidas = reconhecedor.ler(_folha(*linhas, *curtas).rotate(graus)).linhas
+    assert sorted(set(lidas)) == ["Organizou a agenda da equipe e", "no", "ou", "uso"]
+    assert sentidos == [graus == 0] * 6, "a posição das letras acompanha o lado da página"
+
+
 def _linha(*partes: tuple[str, str], tarja: str = "", risco: str = "", pontilhado: str = ""):
     """Uma linha em pedaços de várias cores. Tarja e risco vão só no último."""
     folha = Image.new("RGB", (1400, 1400), "white")
