@@ -12,7 +12,7 @@ from collections.abc import Callable, Collection
 from lxml import etree
 
 from . import Rejeitado
-from .arvore import remover
+from .arvore import mais_de_fora, remover
 from .campos import exigir_campos_inteiros
 from .nomes import da_equacao, do_texto
 
@@ -67,12 +67,6 @@ def tirar(
     conferir: Callable[[etree._Element], None] = exigir_inteiro,
 ) -> None:
     """Confere e tira cada alvo. O que está dentro de outro sai com ele."""
-    saem = []
-    caminhada = etree.iterwalk(raiz, events=("start",))
-    for _, no in caminhada:
-        if no is not raiz and no in alvos:
-            saem.append(no)
-            caminhada.skip_subtree()
-    for no in saem:
+    for no in mais_de_fora(raiz, alvos):
         conferir(no)
         remover(no)

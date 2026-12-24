@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 
 from lxml import etree
 
@@ -13,6 +13,17 @@ from .nomes import atributo, do_texto, nome_local
 def remover(no: etree._Element) -> None:
     if (pai := no.getparent()) is not None:
         pai.remove(no)
+
+
+def mais_de_fora(raiz: etree._Element, alvos: Collection[etree._Element]) -> list[etree._Element]:
+    """Os alvos que não estão dentro de outro. A raiz não entra."""
+    achados = []
+    caminhada = etree.iterwalk(raiz, events=("start",))
+    for _, no in caminhada:
+        if no is not raiz and no in alvos:
+            achados.append(no)
+            caminhada.skip_subtree()
+    return achados
 
 
 def desembrulhar(no: etree._Element) -> None:

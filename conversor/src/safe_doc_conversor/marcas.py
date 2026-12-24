@@ -10,7 +10,7 @@ from copy import deepcopy
 
 from lxml import etree
 
-from .arvore import desembrulhar, filho, ligado, remover, somar
+from .arvore import desembrulhar, filho, ligado, mais_de_fora, remover, somar
 from .campos import limpar_campos
 from .nomes import COM_ESPACOS, atributo_da_equacao, da_equacao, do_texto, nome_local
 from .pedacos import tirar
@@ -119,12 +119,8 @@ def _escondidos(equacao: etree._Element) -> set[etree._Element]:
         regra = (da_equacao(onde), da_equacao(chave), ligado(chave, atributo_da_equacao))
         if pedaco := _ESCONDEM.get(regra):
             mandados.add((onde.getparent(), pedaco))
-    pedacos = (no for dono, nome in mandados for no in dono if da_equacao(no) == nome)
-    escondidos: set[etree._Element] = set()
-    for pedaco in pedacos:
-        if pedaco not in escondidos:
-            escondidos.update(pedaco.iter())
-    return escondidos
+    pedacos = {no for dono, nome in mandados for no in dono if da_equacao(no) == nome}
+    return {no for pedaco in mais_de_fora(equacao, pedacos) for no in pedaco.iter()}
 
 
 def _escrever_equacoes(raiz: etree._Element) -> None:
@@ -135,7 +131,7 @@ def _escrever_equacoes(raiz: etree._Element) -> None:
     """
     espaco = etree.QName(raiz).namespace
     formatacao = f"{{{espaco}}}rPr"
-    for no in [n for n in raiz.iter() if da_equacao(n) == "oMath"]:
+    for no in mais_de_fora(raiz, {n for n in raiz.iter() if da_equacao(n) == "oMath"}):
         escondidos = _escondidos(no)
         for escrito in [n for n in no.iter() if nome_local(n) == "t"]:
             trecho = etree.Element(f"{{{espaco}}}r")

@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from lxml import etree
 
@@ -167,11 +168,16 @@ class _Campo:
     def simples(self) -> bool:
         return do_texto(self.no) == "fldSimple"
 
-    @property
+    @cached_property
+    def instrucao(self) -> str:
+        """Só se lê depois de completa: no começo do resultado, ou no fim do campo."""
+        if self.simples:
+            return atributo(self.no, "instr")
+        return "".join(map(escrito_com_espacos, self.instrucoes))
+
+    @cached_property
     def nome(self) -> str:
-        partes = map(escrito_com_espacos, self.instrucoes)
-        instrucao = atributo(self.no, "instr") if self.simples else "".join(partes)
-        achado = _NOME.match(instrucao)
+        achado = _NOME.match(self.instrucao)
         return achado[1].upper() if achado else ""
 
     @property
@@ -182,8 +188,7 @@ class _Campo:
     @property
     def serie(self) -> str:
         """A sequência que um SEQ conta, como a das figuras."""
-        instrucao = atributo(self.no, "instr") if self.simples else ""
-        achada = _SERIE.match(instrucao or "".join(map(escrito_com_espacos, self.instrucoes)))
+        achada = _SERIE.match(self.instrucao)
         return achada[1].lower() if achada else ""
 
     def fechar(self, textos: list[etree._Element]) -> None:

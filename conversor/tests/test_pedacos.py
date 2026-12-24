@@ -312,6 +312,21 @@ REPETIDOS = {
     + "<w:altChunk/>" * 5_000
     + "</w:control>" * 200
     + "</w:r>",
+    "equacao dentro de equacao": "<m:oMath>" * 200
+    + "<m:r><m:t>a</m:t></m:r>" * 5_000
+    + "</m:oMath>" * 200,
+    "oculto dentro de oculto": "<m:oMath>"
+    + '<m:phant><m:phantPr><m:show m:val="0"/></m:phantPr><m:e>' * 100
+    + "<m:r><m:t>a</m:t></m:r>" * 5_000
+    + "</m:e></m:phant>" * 100
+    + "</m:oMath>",
+    "instrucao no fundo": "<w:smartTag>" * 200
+    + marca_de_campo("begin")
+    + instrucao("a") * 10_000
+    + marca_de_campo("separate")
+    + CARGA
+    + marca_de_campo("end")
+    + "</w:smartTag>" * 200,
     "marca dentro de marca": "<w:r>"
     + '<w:fldChar w:fldCharType="x">' * 200
     + "<w:t>a</w:t>" * 5_000
