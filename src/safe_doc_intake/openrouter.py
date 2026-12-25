@@ -11,40 +11,8 @@ Nenhum teste chama este endereço. A linha de comando ainda não o usa.
 
 from __future__ import annotations
 
-import http.client
-import json
-import ssl
-import time
-import urllib.error
-import urllib.request
-from collections.abc import Callable
-
 from .modelo import Parada, Pedido, Resposta
-
-ENDERECO = "https://openrouter.ai/api/v1/chat/completions"
-TEMPO_LIMITE = 120
-"""Segundos. A leitura inteira pode somar no máximo mais um desses, se o corpo vier aos poucos."""
-
-MAXIMO_DA_RESPOSTA = 4 * 1024 * 1024
-
-Transporte = Callable[[bytes, dict[str, str]], tuple[int, bytes]]
-"""Recebe o corpo e os cabeçalhos. Devolve o código HTTP e o corpo da resposta."""
-
-
-class ErroDoProvedor(RuntimeError):
-    """O pedido falhou antes de o modelo terminar. Traz só o código: a mensagem do provedor pode
-    repetir trecho do documento."""
-
-    def __init__(self, codigo: object) -> None:
-        super().__init__(f"código {codigo}" if isinstance(codigo, int) else "sem código")
-
-
-class QuedaDeRede(ErroDoProvedor):
-    """A resposta não chegou inteira. Traz só o nome do erro."""
-
-    def __init__(self, erro: Exception) -> None:
-        RuntimeError.__init__(self, type(erro).__name__)
-
+from .provedor import ClienteDeProvedor, ErroDoProvedor, Transporte, enviar
 
 _PARADAS = {
     "stop": Parada.COMPLETA,
@@ -58,54 +26,21 @@ _ERROS_DE_RECUSA = {"refusal", "content_policy_violation"}
 _PLUGINS_DA_CONTA = ("web", "response-healing", "context-compression")
 
 
-class _SemRedirecionamento(urllib.request.HTTPRedirectHandler):
-    """Seguir o redirecionamento levaria a chave a outro endereço."""
-
-    def redirect_request(self, *_: object) -> None:
-        return None
-
-
-def _enviar(corpo: bytes, cabecalhos: dict[str, str]) -> tuple[int, bytes]:
-    tls = urllib.request.HTTPSHandler(context=ssl.create_default_context())
-    abridor = urllib.request.build_opener(tls, _SemRedirecionamento)
-    prazo = time.monotonic() + TEMPO_LIMITE
-    pedido = urllib.request.Request(ENDERECO, corpo, cabecalhos, method="POST")  # noqa: S310
-    try:
-        resposta = abridor.open(pedido, timeout=TEMPO_LIMITE)
-    except urllib.error.HTTPError as erro:
-        resposta = erro
-    with resposta:
-        return resposta.status, _ler_ate(resposta, prazo)
-
-
-def _ler_ate(resposta: urllib.request.addinfourl, prazo: float) -> bytes:
-    """O tempo limite do socket vale por leitura. Este vale para a soma delas."""
-    recebido = bytearray()
-    while len(recebido) <= MAXIMO_DA_RESPOSTA and (pedaco := resposta.read1(65_536)):
-        recebido += pedaco
-        if time.monotonic() > prazo:
-            raise TimeoutError
-    return bytes(recebido)
-
-
 def _custo(uso: dict) -> float | None:
     custo = uso.get("cost")
     return custo if isinstance(custo, int | float) and custo >= 0 else None
 
 
-class ClienteOpenRouter:
+class ClienteOpenRouter(ClienteDeProvedor):
+    endereco = "https://openrouter.ai/api/v1/chat/completions"
+
     def __init__(
-        self, modelo: str, provedor: str, chave: str, transporte: Transporte = _enviar
+        self, modelo: str, provedor: str, chave: str, transporte: Transporte = enviar
     ) -> None:
-        if not (modelo and provedor and chave):
-            raise ValueError("modelo, provedor e chave são obrigatórios")
-        if not chave.isascii() or not chave.isprintable() or " " in chave:
-            # O erro que o cabeçalho inválido daria depois traz a chave inteira na mensagem
-            raise ValueError("a chave tem espaço, quebra de linha ou caractere inválido")
-        self._modelo = modelo
+        super().__init__(modelo, chave, transporte)
+        if not provedor:
+            raise ValueError("o provedor é obrigatório")
         self._provedor = provedor
-        self._chave = chave
-        self._transporte = transporte
 
     def corpo(self, pedido: Pedido) -> dict:
         sistema = [{"role": "system", "content": pedido.sistema}] if pedido.sistema else []
@@ -127,23 +62,11 @@ class ClienteOpenRouter:
             "plugins": [{"id": plugin, "enabled": False} for plugin in _PLUGINS_DA_CONTA],
         }
 
-    def completar(self, pedido: Pedido) -> Resposta:
-        cabecalhos = {
+    def _cabecalhos(self) -> dict[str, str]:
+        return {
             "Authorization": f"Bearer {self._chave}",
             "Content-Type": "application/json",
         }
-        corpo = json.dumps(self.corpo(pedido), ensure_ascii=True).encode("ascii")
-        try:
-            codigo, recebido = self._transporte(corpo, cabecalhos)
-        except (OSError, http.client.HTTPException) as erro:
-            raise QuedaDeRede(erro) from None
-        if len(recebido) > MAXIMO_DA_RESPOSTA:
-            raise ErroDoProvedor(codigo)
-        try:
-            return self._ler(codigo, json.loads(recebido))
-        except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
-            # A causa fica de fora: a mensagem dela pode trazer conteúdo
-            raise ErroDoProvedor(codigo) from None
 
     def _ler(self, codigo: int, dados: dict) -> Resposta:
         escolha = {} if "error" in dados else dados["choices"][0]

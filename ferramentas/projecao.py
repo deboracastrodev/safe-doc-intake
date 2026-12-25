@@ -14,17 +14,16 @@ from bracos import ConversorComMemoria, falha_da_linha, rodar_linha, tarefas
 from safe_doc_intake.modelo import Pedido, Resposta
 
 CUSTO_NO_PILOTO = {
-    "anthropic/claude-haiku-5.5": {
-        "pipe": (1.7e-05, 2.07e-07),
-        "linha de base": (1.19e-04, 2.28e-07),
-    },
+    "claude-haiku-5-5": {"pipe": (1.7e-05, 2.07e-07), "linha de base": (1.19e-04, 2.28e-07)},
     "openai/gpt-6-luna": {"pipe": (-2.2e-05, 1.25e-07), "linha de base": (1.6e-05, 1.79e-07)},
 }
 """Em dólares, a parte fixa da chamada e a de cada byte de instrução e documento.
 
 São retas ajustadas nas respostas do piloto a 602 pedidos, uma para o pedido da pipe e outra para o
 da linha de base. No currículo deixado de fora do ajuste, o erro foi de até 22% num dos modelos e
-num dos dois pedidos, e de até 11% na soma de tudo."""
+num dos dois pedidos, e de até 11% na soma de tudo.
+
+No piloto o Haiku 5.5 passou pelo OpenRouter. O preço de tabela dele é o mesmo no caminho direto."""
 
 
 class _SoAnotou(Exception):

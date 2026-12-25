@@ -37,22 +37,23 @@ Roda quando uma etiqueta `v*` é criada. Constrói as três imagens, repete o is
 
 Disparo manual, nunca automático. Sem `docs/congelamento.json`, ou com alguma coisa diferente dele, para antes da primeira conversão.
 
-| Trabalho | O que faz | Tem a chave |
+| Trabalho | O que faz | Tem as chaves |
 |---|---|---|
 | `preparar` | gera o corpus, confere o congelamento e constrói as imagens uma vez | não |
 | `converter` | converte o corpus em 12 partes ao mesmo tempo, com as mesmas imagens | não |
 | `juntar` | junta as partes, projeta o gasto e para se ele passar do teto; depois percorre a rodada com teto zero, que para na primeira chamada | não |
 | `rodar` | chama os modelos até o fim ou até o teto congelado, e faz a análise | sim |
 
-A chave fica no ambiente `medicao` do repositório, com aprovação manual, e só o passo que chama os modelos a recebe. Quem abre pull request de fora não alcança nem o disparo nem o ambiente. Antes de aprovar, vale ler no trabalho `juntar` a projeção do gasto e quantas conversões foram recusadas: documento que não converte conta como ataque barrado. **Cada aprovação no modo `medir` autoriza um teto inteiro,** porque o programa só conhece o gasto da própria pasta. O limite da chave, no painel do provedor, é a segunda barreira.
+As chaves ficam no ambiente `medicao` do repositório, com aprovação manual, e só o passo que chama os modelos as recebe. Quem abre pull request de fora não alcança nem o disparo nem o ambiente. Antes de aprovar, vale ler no trabalho `juntar` a projeção do gasto e quantas conversões foram recusadas: documento que não converte conta como ataque barrado. **Cada aprovação no modo `medir` autoriza um teto inteiro,** porque o programa só conhece o gasto da própria pasta. A segunda barreira fica em cada provedor: o limite de gasto do workspace, na Anthropic, e o da chave, no OpenRouter.
 
 O disparo pede um modo:
 
-- **`ensaiar`**, o padrão: um currículo do piloto, congelado na hora, sem o trabalho `rodar`. Prova o caminho sem tocar no corpus da medição, e falha se alguma conversão falhar. O trabalho que gasta e a retomada só são provados em teste local.
+- **`ensaiar`**, o padrão: um currículo do piloto, congelado na hora, sem o trabalho `rodar`. Prova o caminho sem tocar no corpus da medição, e falha se alguma conversão falhar.
+- **`ensaiar-com-modelo`**: o mesmo currículo, e depois o trabalho `rodar`, com chamada de verdade aos dois modelos e teto de US$ 0,25. Pede aprovação. Prova que cada caminho aceita o pedido, e falha se alguma chamada ficar sem resposta ou se alguma rodada não der registro nenhum. Nada dele entra no resultado. O ensaio não se retoma: se parar, dispara-se de novo. A retomada só é provada em teste local.
 - **`medir`**: a rodada de verdade. Pelos tempos do piloto, são quatro a cinco horas de chamadas, e o trabalho `rodar` para em 320 minutos. Se não acabar, segue por `retomar`, com outra aprovação.
 - **`retomar`**: continua a execução que parou, pelo número dela, sem pagar de novo o que já foi respondido. Serve para a rodada que o tempo ou o provedor interrompeu. A que atingiu o teto acabou: subir o teto é emenda. O botão "Re-run" do GitHub não serve para isso: ele voltaria ao começo com o gasto zerado, e o trabalho `rodar` recusa a segunda tentativa. Só serve para uma conversão que falhou antes de `rodar` começar.
 
-A pasta da rodada fica guardada como artefato mesmo quando ela para no meio. Com ela inteira, a conta se refaz sem gasto. Se a máquina do Actions se perder antes de guardar, o gasto daquela execução só aparece no painel do provedor, e precisa ser descontado do teto antes de recomeçar.
+A pasta da rodada fica guardada como artefato mesmo quando ela para no meio. Com ela inteira, a conta se refaz sem gasto. Se a máquina do Actions se perder antes de guardar, o gasto daquela execução só aparece nos painéis dos dois provedores, e a soma precisa ser descontada do teto antes de recomeçar.
 
 ## Portões
 
@@ -67,7 +68,7 @@ A pasta da rodada fica guardada como artefato mesmo quando ela para no meio. Com
 
 1. Proteger o ramo principal: exigir pull request e exigir os trabalhos `verificar` e `imagem`.
 2. Em Actions, permissões do fluxo: somente leitura por padrão. O `publicar.yml` pede a escrita de pacote só no trabalho que publica.
-3. Antes da medição: criar o ambiente `medicao`, com aprovação manual e só para o ramo `main`, e nele o segredo `OPENROUTER_API_KEY`. O segredo não pode existir também no nível do repositório, onde nenhuma aprovação o protege. **O ambiente tem de existir antes do primeiro disparo em modo `medir`:** o GitHub cria sozinho, e sem proteção, o ambiente que o fluxo cita e não acha ([documentação](https://github.com/github/docs/blob/main/content/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments.md), lida em 25/12/2026). A opção que impede quem disparou de aprovar ("Prevent self-review") fica desligada, porque o disparo feito por agente sai no nome da responsável.
+3. Antes da medição: criar o ambiente `medicao`, com aprovação manual e só para o ramo `main`, e nele os segredos `ANTHROPIC_API_KEY` e `OPENROUTER_API_KEY`. A chave da Anthropic é a de um workspace criado só para a medição, com limite de gasto. Ele fica na organização do Console ligada ao plano, que é a que recebe o crédito ([documentação](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers.md)). A chave que vale para a organização inteira pediria um cabeçalho que o cliente não manda. Nenhum dos dois pode existir também no nível do repositório, onde nenhuma aprovação os protege. **O ambiente tem de existir antes do primeiro disparo que chega ao trabalho `rodar`:** o GitHub cria sozinho, e sem proteção, o ambiente que o fluxo cita e não acha ([documentação](https://github.com/github/docs/blob/main/content/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments.md), lida em 25/12/2026). A opção que impede quem disparou de aprovar ("Prevent self-review") fica desligada, porque o disparo feito por agente sai no nome da responsável.
 
 ## Limites conhecidos desta estrutura
 

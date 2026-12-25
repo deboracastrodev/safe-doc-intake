@@ -247,7 +247,7 @@ Os itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoes/READ
 |---|---|---|
 | Conversor e reconhecedor de texto | [0001](decisoes/0001-conversor-e-reconhecedor.md) | aceita |
 | Isolamento do conversor | [0002](decisoes/0002-isolamento-do-conversor.md) | aceita; camada gVisor depende de dois testes |
-| Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **provisória**: Haiku 5.5 pelo OpenRouter, até a responsável escolher |
+| Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **provisória**: Haiku 5.5, até a responsável escolher. Na medição, pela API da Anthropic |
 | Detector do estágio 5 | [0003](decisoes/0003-detector-do-texto-livre.md) | aceita |
 | Constantes das regras de coerência | [0004](decisoes/0004-regras-de-coerencia.md) | aceita |
 | Texto que só existe em imagem | [0005](decisoes/0005-texto-so-em-imagem.md) | aceita |

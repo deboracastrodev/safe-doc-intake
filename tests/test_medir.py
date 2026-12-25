@@ -16,16 +16,17 @@ import pytest
 
 from safe_doc_intake.conversao import Convertido, FalhaDeConversao, Pagina
 from safe_doc_intake.modelo import Parada, Resposta, montar_pedido, montar_pedido_ingenuo
-from safe_doc_intake.openrouter import ErroDoProvedor
+from safe_doc_intake.provedor import ErroDoProvedor
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))
 import analisar  # noqa: E402
+import caminhos  # noqa: E402
 import congelamento  # noqa: E402
 import medir  # noqa: E402
 import projecao  # noqa: E402
 from bracos import BRACOS, abrir_corpus, falha_da_linha, rodar_linha  # noqa: E402
 from comparacao import ler_linhas  # noqa: E402
-from gasto import ESPERAS, QUEDAS_SEGUIDAS, SONDA  # noqa: E402
+from gasto import ESPERAS, QUEDAS_SEGUIDAS, SONDA, nome_da_rodada  # noqa: E402
 
 REGISTRO = {
     "nome": "Ana Lima",
@@ -58,13 +59,16 @@ def _corpus(pasta, bases=("b1", "b2"), integros=(), hoje="2026-12-01", texto="No
 
 
 class _Provedor:
-    """No lugar do cliente do OpenRouter. ``responder`` recebe o pedido e a ordem da chamada."""
+    """No lugar do cliente de cada caminho. ``responder`` recebe o pedido e a ordem da chamada."""
 
     chamadas: list[tuple[str, str]]
     responder = staticmethod(lambda pedido, ordem: RESPOSTA)
 
-    def __init__(self, modelo, provedor, chave):
-        self.modelo = modelo
+    def __init__(self, modelo, chave):
+        self.modelo = modelo["modelo"]
+
+    def vezes_a_tabela(self, tokens_de_entrada):
+        return 1
 
     def completar(self, pedido):
         self.chamadas.append((self.modelo, pedido.mensagem))
@@ -110,8 +114,9 @@ class _Medicao:
 @pytest.fixture
 def medicao(tmp_path, monkeypatch):
     provedor = type("_ProvedorDoTeste", (_Provedor,), {"chamadas": []})
-    monkeypatch.setattr(medir, "ClienteOpenRouter", provedor)
+    monkeypatch.setattr(medir, "construir_cliente", provedor)
     monkeypatch.setenv("OPENROUTER_API_KEY", "chave-de-teste")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "chave-de-teste")
     monkeypatch.setattr("gasto.time.sleep", lambda _: None)
     preparada = _Medicao(tmp_path, provedor)
     preparada.congelar()
@@ -213,6 +218,7 @@ def test_falha_passageira_e_repetida_uma_vez_no_fim_do_curriculo(medicao):
     assert len(chamadas) == 2 * do_primeiro + 1
     assert chamadas.index(chamadas[do_primeiro]) < do_primeiro, "no fim do primeiro currículo"
     assert relatorio["chamadas sem resposta"] == 1
+    assert relatorio["falhas"] == {"ErroDoProvedor: código 502": 1}
     assert relatorio["dólares contados no teto"] > relatorio["dólares cobrados"] + 0.008
 
 
@@ -468,10 +474,9 @@ def test_o_congelamento_diz_o_que_o_protocolo_pede(medicao):
         analisar.MODELOS,
         analisar.REPETICOES,
     )
-    assert [m["parâmetros"]["provider"]["allow_fallbacks"] for m in congelado["modelos"]] == [
-        False,
-        False,
-    ]
+    haiku, luna = congelado["modelos"]
+    assert (haiku["caminho"], luna["caminho"]) == ("anthropic", "openrouter")
+    assert luna["parâmetros"]["provider"]["allow_fallbacks"] is False
     arquivos = congelado["arquivos"]
     for nome in (
         ".github/workflows/medir.yml",
@@ -502,6 +507,230 @@ def test_arquivo_que_nao_esta_no_git_tambem_conta(tmp_path, monkeypatch):
         "ferramentas/analisar.py",
         "ferramentas/analisar/__init__.py",
     }
+
+
+# O caminho de cada modelo
+
+
+HAIKU, LUNA = congelamento.MODELOS
+DIRETO = {**HAIKU, "preco": [0.2, 1.5]}
+"""O preço não é o dele nem o do outro: assim se vê se o congelado chega à conta."""
+
+NO_PILOTO = {
+    **HAIKU,
+    "modelo": "anthropic/claude-haiku-5.5",
+    "caminho": "openrouter",
+    "provedor": "google-vertex",
+}
+"""O mesmo modelo, com intermediário."""
+
+
+@pytest.fixture
+def pelos_dois(medicao, monkeypatch):
+    """Um modelo por caminho, com os clientes de verdade."""
+    monkeypatch.setattr(congelamento, "MODELOS", (DIRETO, LUNA))
+    monkeypatch.setattr(medir, "construir_cliente", caminhos.construir_cliente)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "chave-do-openrouter")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "chave-da-anthropic")
+    medicao.congelar()
+    return medicao
+
+
+@pytest.fixture
+def os_dois_no_ar(servidor, monkeypatch):
+    """Os dois endereços num servidor local. Devolve o que cada um responde e o que chegou."""
+    for cliente in (caminhos.ClienteAnthropic, caminhos.ClienteOpenRouter):
+        monkeypatch.setattr(cliente, "endereco", f"{servidor.endereco}/{cliente.__name__}")
+    texto = json.dumps(REGISTRO)
+    respostas = {
+        "/ClienteAnthropic": {
+            "type": "message",
+            "model": DIRETO["modelo"],
+            "content": [{"type": "text", "text": texto}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 900, "output_tokens": 50},
+        },
+        "/ClienteOpenRouter": {
+            "model": LUNA["modelo"],
+            "provider": "Azure",
+            "choices": [{"finish_reason": "stop", "message": {"content": texto}}],
+            "usage": {"prompt_tokens": 900, "completion_tokens": 50, "cost": 0.002},
+        },
+    }
+
+    def responder(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps(respostas[self.path]).encode())
+
+    servidor.responder = responder
+    return respostas, servidor.pedidos
+
+
+def test_cada_modelo_vai_pelo_seu_caminho_com_a_sua_chave(pelos_dois, os_dois_no_ar):
+    relatorio = pelos_dois.rodar()
+    _, pedidos = os_dois_no_ar
+    chaves = {(onde, c["x-api-key"], c["authorization"]) for onde, c, _ in pedidos}
+    assert chaves == {
+        ("/ClienteAnthropic", "chave-da-anthropic", None),
+        ("/ClienteOpenRouter", None, "Bearer chave-do-openrouter"),
+    }
+    assert {json.loads(corpo)["model"] for _, _, corpo in pedidos} == {
+        DIRETO["modelo"],
+        LUNA["modelo"],
+    }
+    assert relatorio["parou"] is None
+    assert set(pelos_dois.laudos()) == {
+        f"{rodada}-{repeticao}"
+        for rodada in ("claude-haiku-5-5-direto", "openai_gpt-6-luna-azure")
+        for repeticao in (1, 2, 3)
+    }
+    direto = relatorio["rodadas"]["claude-haiku-5-5-direto-1"]
+    assert direto["quem respondeu"] == ["claude-haiku-5-5"]
+    # Calculado pelos tokens: sem isso cada chamada contaria pelo pior caso, dezenas de vezes maior
+    por_documento = direto["braços"]["pipe"]["por documento"]
+    assert por_documento["dólares"] == por_documento["dólares, pela tabela"] == 0.000255
+    assert direto["braços"]["pipe"]["sem custo declarado"] == 0
+    chamadas = len(pedidos) // 2
+    total = pytest.approx(chamadas * (0.000255 + 0.002), abs=1e-4)
+    assert relatorio["dólares contados no teto"] == relatorio["dólares cobrados"] == total
+
+
+def test_nem_a_chamada_mais_cara_passa_do_pior_caso(
+    pelos_dois, os_dois_no_ar, servidor, tmp_path, monkeypatch
+):
+    """No maior texto que a pipe aceita, com um token por byte e a saída inteira."""
+    pelos_dois.corpus = _corpus(
+        tmp_path / "longo", bases=(), integros=("b1",), texto="{} " + "7 " * 99_000
+    )
+    monkeypatch.setattr(congelamento, "MODELOS", (DIRETO,))
+    pelos_dois.congelar()
+    respostas, pedidos = os_dois_no_ar
+    responder = servidor.responder
+
+    def cobrar_o_maximo(self):
+        corpo = json.loads(pedidos[-1][2])
+        texto = corpo["system"] + corpo["messages"][0]["content"]
+        respostas[self.path]["usage"] = {
+            "input_tokens": len(texto.encode()),
+            "output_tokens": corpo["max_tokens"],
+        }
+        responder(self)
+
+    servidor.responder = cobrar_o_maximo
+    relatorio = pelos_dois.rodar()
+    assert relatorio["parou"] is None
+    tokens = 198_000 * congelamento.REPETICOES
+    assert relatorio["dólares cobrados"] > tokens * 0.2 * 5 / 1_000_000
+
+
+@pytest.mark.parametrize(
+    ("onde", "campo", "outro", "quem"),
+    [
+        ("/ClienteAnthropic", "model", "outro-modelo", "outro-modelo"),
+        ("/ClienteOpenRouter", "model", "outro-modelo", "outro-modelo, Azure"),
+        ("/ClienteOpenRouter", "provider", "X", "openai/gpt-6-luna, X"),
+    ],
+)
+def test_nos_dois_caminhos_so_vale_a_resposta_do_congelado(
+    pelos_dois, os_dois_no_ar, onde, campo, outro, quem
+):
+    respostas, _ = os_dois_no_ar
+    respostas[onde][campo] = outro
+    with pytest.raises(SystemExit, match=f"RespostaDeOutro: {quem}$"):
+        pelos_dois.rodar()
+
+
+@pytest.mark.parametrize("valor", [None, ""])
+@pytest.mark.parametrize("variavel", ["OPENROUTER_API_KEY", "ANTHROPIC_API_KEY"])
+def test_a_chave_que_falta_impede_a_rodada_antes_de_gastar(
+    pelos_dois, os_dois_no_ar, monkeypatch, variavel, valor
+):
+    """Também quando ela é a do segundo modelo."""
+    monkeypatch.delenv(variavel) if valor is None else monkeypatch.setenv(variavel, valor)
+    with pytest.raises(SystemExit, match=f"falta a chave: {variavel}$"):
+        pelos_dois.rodar()
+    _, pedidos = os_dois_no_ar
+    assert pedidos == []
+    assert not (pelos_dois.pasta / "gasto.jsonl").exists()
+
+
+def test_a_chave_que_falta_nao_deixa_o_relatorio_de_antes(pelos_dois, monkeypatch):
+    """O do teto zero diria que esta rodada parou no teto."""
+    pelos_dois.rodar("--teto", "0")
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    with pytest.raises(SystemExit, match="falta a chave"):
+        pelos_dois.rodar()
+    assert not (pelos_dois.pasta / "relatorio.json").exists()
+
+
+def test_so_se_exige_a_chave_do_caminho_usado(monkeypatch):
+    for caminho, variavel in caminhos.VARIAVEIS.items():
+        monkeypatch.setenv(variavel, f"chave-{caminho}")
+        for outra in set(caminhos.VARIAVEIS.values()) - {variavel}:
+            monkeypatch.delenv(outra, raising=False)
+        assert caminhos.ler_chaves([{"caminho": caminho}] * 2) == {caminho: f"chave-{caminho}"}
+
+
+def test_caminho_desconhecido_nao_vira_outro():
+    with pytest.raises(ValueError, match="não há caminho direto"):
+        caminhos.construir_cliente({**DIRETO, "caminho": "direto"}, "chave")
+
+
+@pytest.mark.parametrize(
+    "esquecido", [{"provedor": "google-vertex"}, {"responde": ["claude-haiku-5-5", "Google"]}]
+)
+def test_o_caminho_direto_nao_congela_um_provedor(pelos_dois, monkeypatch, esquecido):
+    """Quem trocar só o caminho publicaria o Vertex, com as chamadas indo à Anthropic."""
+    monkeypatch.setattr(congelamento, "MODELOS", ({**DIRETO, **esquecido}, LUNA))
+    with pytest.raises(ValueError, match="não tem provedor"):
+        pelos_dois.congelar()
+
+
+def test_o_congelamento_traz_os_parametros_de_cada_caminho(pelos_dois):
+    congelado = json.loads(pelos_dois.congelamento.read_text(encoding="utf-8"))
+    direto, luna = congelado["modelos"]
+    assert direto["parâmetros"] == {
+        "anthropic-version": "2026-10-21",
+        "model": "claude-haiku-5-5",
+        "max_tokens": 16_000,
+        "messages": [{"role": "user", "content": ""}],
+        "thinking": {"type": "disabled"},
+        "inference_geo": "global",
+        "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": {}}},
+    }
+    assert luna["parâmetros"]["provider"]["only"] == ["azure"]
+
+
+def test_a_pasta_do_caminho_direto_nao_e_a_de_outro():
+    """O mesmo modelo, servido pela mesma empresa, com e sem intermediário."""
+    por_fora = {**NO_PILOTO, "provedor": "anthropic"}
+    nomes = [
+        nome_da_rodada(modelo["modelo"], modelo["provedor"], repeticao)
+        for modelo in (HAIKU, NO_PILOTO, por_fora, LUNA)
+        for repeticao in (1, 2, 3)
+    ]
+    assert len(set(nomes)) == len(nomes)
+    assert nomes[0] == "claude-haiku-5-5-direto-1"
+
+
+def test_respostas_de_um_caminho_nao_se_aproveitam_no_outro(pelos_dois, os_dois_no_ar):
+    pasta = pelos_dois.pasta / "claude-haiku-5-5-direto-1"
+    pasta.mkdir()
+    pedido = json.dumps(congelamento.pedido_vazio(NO_PILOTO))
+    (pasta / "origem.json").write_text(pedido, encoding="utf-8")
+    with pytest.raises(SystemExit, match="direto-1 foi gravada com outra configuração"):
+        pelos_dois.rodar()
+
+
+def test_respostas_de_outra_versao_da_api_nao_se_aproveitam(pelos_dois, os_dois_no_ar, monkeypatch):
+    """Ela vai no cabeçalho, e o corpo do pedido continua igual."""
+    pelos_dois.rodar()
+    monkeypatch.setattr("safe_doc_intake.anthropic.VERSAO_DA_API", "2027-01-01")
+    pelos_dois.congelar()
+    (pelos_dois.pasta / "origem.json").unlink()  # a emenda leva as respostas a outra pasta
+    with pytest.raises(SystemExit, match="direto-1 foi gravada com outra configuração"):
+        pelos_dois.rodar()
 
 
 # A projeção do gasto
@@ -543,6 +772,15 @@ def test_o_custo_cresce_com_o_pedido():
                 for tamanho in (300, 900)
             )
             assert 0 < menor < maior < 0.001
+
+
+def test_o_custo_estimado_e_o_do_modelo_certo():
+    """No piloto o Haiku custou o dobro, e cada modelo sai de uma conta."""
+    for montar in (montar_pedido, montar_pedido_ingenuo):
+        haiku, luna = (
+            projecao.custo_estimado(montar("a" * 900), modelo["modelo"]) for modelo in (HAIKU, LUNA)
+        )
+        assert haiku > 1.5 * luna
 
 
 def test_projecao_acima_do_teto_falha_antes_da_aprovacao(medicao, capsys, monkeypatch):
@@ -661,6 +899,24 @@ def test_o_sinal_do_actions_chega_ao_programa_que_gasta():
     fluxo = (congelamento.RAIZ / ".github/workflows/medir.yml").read_text("utf-8")
     passo = fluxo.split("- name: Rodar\n")[1].split("- name:")[0]
     assert "run: exec uv run python ferramentas/medir.py rodar " in passo
+
+
+def test_o_ensaio_com_modelo_gasta_no_maximo_centavos():
+    """Sem o teto dele valeria o congelado, e a aprovação foi de centavos."""
+    fluxo = (congelamento.RAIZ / ".github/workflows/medir.yml").read_text("utf-8")
+    assert "TETO_DO_ENSAIO: ${{ startsWith(inputs.modo, 'ensaiar') && '0.25' || '' }}" in fluxo
+    [comando] = [linha for linha in fluxo.splitlines() if "run: exec " in linha]
+    assert comando.endswith('${TETO_DO_ENSAIO:+--teto "$TETO_DO_ENSAIO"}')
+
+
+def test_so_o_passo_que_chama_os_modelos_recebe_as_chaves_e_recebe_todas():
+    fluxo = (congelamento.RAIZ / ".github/workflows/medir.yml").read_text("utf-8")
+    passo = fluxo.split("- name: Rodar\n")[1].split("- name:")[0]
+    teto_zero = fluxo.split("- name: Percorrer a rodada com teto zero")[1].split("- name:")[0]
+    for variavel in caminhos.VARIAVEIS.values():
+        assert f"{variavel}: ${{{{ secrets.{variavel} }}}}" in passo
+        assert f"{variavel}: nenhuma" in teto_zero
+    assert fluxo.count("secrets.") == len(caminhos.VARIAVEIS)
 
 
 def test_a_rodada_interrompida_guarda_o_que_pagou_e_nao_paga_de_novo(medicao, monkeypatch):

@@ -7,8 +7,8 @@ Uso: python ferramentas/medir.py congelar CORPUS --conta TEXTO > docs/congelamen
      python ferramentas/medir.py projetar CORPUS PASTA
      python ferramentas/medir.py rodar CORPUS PASTA
 
-Sem o congelamento, ou com alguma coisa diferente dele, nada converte nem roda. A chave vem de
-``OPENROUTER_API_KEY``.
+Sem o congelamento, ou com alguma coisa diferente dele, nada converte nem roda. ``caminhos.py`` diz
+de que variável vem a chave de cada caminho, e só se exige a dos que o congelamento usa.
 
 A rodada pode ser retomada na mesma pasta: o currículo pronto não roda de novo, e a resposta já
 gravada não é pedida outra vez. A pasta é de um congelamento só. Depois de uma emenda, outra pasta
@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import shutil
 import statistics
 import sys
@@ -45,6 +44,7 @@ from bracos import (
     sem_conversao,
     tarefas,
 )
+from caminhos import construir_cliente, ler_chaves
 from comparacao import ler_linhas
 from congelamento import (
     RAIZ,
@@ -68,13 +68,17 @@ from gasto import (
 from pilotar import identidade
 from projecao import projetar
 from safe_doc_intake.lancador import ConversorEmConteiner
-from safe_doc_intake.modelo import Pedido, Resposta
-from safe_doc_intake.openrouter import ClienteOpenRouter
+from safe_doc_intake.modelo import Cliente, Pedido, Resposta
 
 PARADAS = {falha.__name__ for falha in (TetoAtingido, ProvedorForaDoAr)}
 
 Laudos = dict[str, list[dict]]
 """As linhas de cada rodada, que é um modelo numa repetição."""
+
+
+def _quem(modelo: str, provedor: str) -> str:
+    """No caminho direto não há provedor a dizer."""
+    return f"{modelo}, {provedor}" if provedor else modelo
 
 
 class RespostaDeOutro(RodadaInterrompida):
@@ -84,16 +88,16 @@ class RespostaDeOutro(RodadaInterrompida):
 class ClienteConferido:
     """A primeira resposta de outro para a rodada: só terminam as chamadas já em curso."""
 
-    def __init__(self, cliente: ClienteOpenRouter, responde: list[str], caixa: Caixa) -> None:
+    def __init__(self, cliente: Cliente, responde: list[str], caixa: Caixa) -> None:
         self._cliente = cliente
         self._modelo, self._provedor = responde
         self._caixa = caixa
 
     def completar(self, pedido: Pedido) -> Resposta:
         resposta = self._cliente.completar(pedido)
-        # A recusa que chega como erro não diz o provedor
+        # A recusa que chega como erro não diz o provedor, e o caminho direto nunca o diz
         if resposta.modelo != self._modelo or resposta.provedor not in ("", self._provedor):
-            outro = RespostaDeOutro(f"{resposta.modelo}, {resposta.provedor}")
+            outro = RespostaDeOutro(_quem(resposta.modelo, resposta.provedor))
             self._caixa.parar(outro)
             raise outro
         return resposta
@@ -214,7 +218,7 @@ def relatar(corpus: Path, pasta: Path, rodadas: dict[str, dict], parou: str) -> 
         das_rodadas[nome] = {
             "sem resposta": dict(Counter(filter(None, map(falha_da_linha, linhas)))),
             "quem respondeu": sorted(
-                {f"{c['modelo']}, {c['provedor']}" for c in chamadas if "modelo" in c}
+                {_quem(c["modelo"], c["provedor"]) for c in chamadas if "modelo" in c}
             ),
             "braços": {
                 braco: custo_e_tempo(registro, nome, dele, modelo["preco"])
@@ -226,6 +230,7 @@ def relatar(corpus: Path, pasta: Path, rodadas: dict[str, dict], parou: str) -> 
         "dólares contados no teto": _dolares(chamada["valor"] for chamada in registro),
         "dólares cobrados": _dolares(chamada.get("custo") or 0 for chamada in registro),
         "chamadas sem resposta": sum("falha" in chamada for chamada in registro),
+        "falhas": dict(Counter(chamada["falha"] for chamada in registro if "falha" in chamada)),
         "currículos prontos": len(prontos),
         "currículos de fora": sorted(curriculos - prontos),
         "conversões": _das_conversoes(pasta / "conversao", itens),
@@ -304,12 +309,12 @@ def _rodar(opcoes: argparse.Namespace) -> None:
     fixar_origem(opcoes.pasta, congelado)
     conversor = _conversoes(opcoes, congelado)
     _esquecer_o_relatorio(opcoes.pasta)
+    chaves = ler_chaves(congelado["modelos"])
     teto = congelado["teto"] if opcoes.teto is None else min(opcoes.teto, congelado["teto"])
-    chave = os.environ["OPENROUTER_API_KEY"]
     with Caixa(opcoes.pasta / "gasto.jsonl", teto) as caixa:
         clientes, rodadas = {}, {}
         for modelo in congelado["modelos"]:
-            cliente = ClienteOpenRouter(modelo["modelo"], modelo["provedor"], chave)
+            cliente = construir_cliente(modelo, chaves[modelo["caminho"]])
             provedor = ClienteConferido(cliente, modelo["responde"], caixa)
             disjuntor = Disjuntor()
             for repeticao in range(1, congelado["repetições"] + 1):
@@ -317,7 +322,9 @@ def _rodar(opcoes: argparse.Namespace) -> None:
                 pasta = opcoes.pasta / nome
                 fixar_origem(pasta, pedido_vazio(modelo))
                 rodadas[nome] = modelo
-                clientes[nome] = ClienteQueGrava(provedor, pasta, caixa, modelo["preco"], disjuntor)
+                clientes[nome] = ClienteQueGrava(
+                    provedor, pasta, caixa, modelo["preco"], disjuntor, cliente.vezes_a_tabela
+                )
         parou = medir(opcoes.corpus, opcoes.pasta, clientes, conversor, opcoes.simultaneas)
     reunir_laudos(opcoes.pasta, list(rodadas))
     relatorio = relatar(opcoes.corpus, opcoes.pasta, rodadas, parou)
@@ -366,7 +373,10 @@ def main(linha: list[str] | None = None) -> None:
             "--congelamento", type=Path, default=RAIZ / "docs/congelamento.json"
         )
     por_nome["congelar"].add_argument(
-        "--conta", required=True, help="como estão os filtros, os plugins e a gravação da conta"
+        "--conta",
+        required=True,
+        help="como estão as contas: no OpenRouter, os filtros, os plugins e a gravação; "
+        "na Anthropic, a retenção e o limite de gasto",
     )
     por_nome["converter"].add_argument("--parte", type=_parte, default=(1, 1), metavar="N/TOTAL")
     por_nome["converter"].add_argument("--conversor", required=True)
