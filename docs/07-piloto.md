@@ -130,7 +130,7 @@ Os três currículos do corpus completo são curtos, com uma experiência cada. 
 
 Outros registros esperavam o piloto para estes pontos, e ele não os cobriu. Nenhum pede chamada paga:
 
-- RapidOCR contra Tesseract, o limiar da comparação e a memória por página ([0001](decisoes/0001-conversor-e-reconhecedor.md));
+- RapidOCR contra Tesseract, o limiar da comparação e a memória por página, respondidos depois, por sondagem ([0001](decisoes/0001-conversor-e-reconhecedor.md), [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md));
 - o limite de 300 MB com digitalização legítima pesada ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 
 ## O que fica para decidir
