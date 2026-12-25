@@ -13,7 +13,7 @@ import pikepdf
 import pypdfium2
 import pytest
 from pikepdf import Array, Name
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from PIL.PngImagePlugin import PngInfo
 
 from bases import curriculo
@@ -263,6 +263,40 @@ def test_a_palavra_curta_segue_o_lado_da_pagina(graus, reconhecedor, monkeypatch
     lidas = reconhecedor.ler(_folha(*linhas, *curtas).rotate(graus)).linhas
     assert sorted(set(lidas)) == ["Organizou a agenda da equipe e", "no", "ou", "uso"]
     assert sentidos == [graus == 0] * 6, "a posição das letras acompanha o lado da página"
+
+
+def _trecho(texto: str) -> numpy.ndarray:
+    fonte = ImageFont.load_default(46)
+    folha = Image.new("RGB", (int(fonte.getlength(texto)) + 8, 60), "white")
+    ImageDraw.Draw(folha).text((4, 2), texto, fill="black", font=fonte)
+    return numpy.asarray(folha)
+
+
+_COMUNS = ["Organizou a agenda da equipe e", "Curso de Docker, 2020", "Vendas: Python e SQL"]
+
+
+@pytest.mark.parametrize("meias_voltas", [0, 1])
+@pytest.mark.parametrize(
+    "texto",
+    ["Telefone 0069-0909 para recado", "0069-0909 e o telefone de recado", "uso do", "99,9%"],
+)
+def test_o_trecho_duvidoso_segue_a_pagina(texto, meias_voltas, reconhecedor):
+    """O motor julgava só o meio de cada linha, e 0069 de ponta-cabeça é 6900."""
+    trechos = [_trecho(linha) for linha in [*_COMUNS, texto]]
+    virados = [numpy.rot90(trecho, 2 * meias_voltas) for trecho in trechos]
+    no_prumo, _ = reconhecedor._motor.cls_and_rotate(virados)
+    assert all(map(numpy.array_equal, no_prumo, trechos))
+
+
+def test_folha_fora_de_foco_nao_vira_sem_certeza(reconhecedor):
+    """O motor pende para "de ponta-cabeça" em todas, com nota baixa, e a página toda virava."""
+    linhas = map(
+        _trecho, ["Organizou a agenda da equipe e", "Curso de Docker, 2020", "Python e SQL"]
+    )
+    desfoque = ImageFilter.GaussianBlur(6)
+    trechos = [numpy.asarray(Image.fromarray(linha).filter(desfoque)) for linha in linhas]
+    no_prumo, _ = reconhecedor._motor.cls_and_rotate(trechos)
+    assert all(map(numpy.array_equal, no_prumo, trechos))
 
 
 def _linha(*partes: tuple[str, str], tarja: str = "", risco: str = "", pontilhado: str = ""):

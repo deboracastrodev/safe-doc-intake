@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import hashlib
 from importlib import metadata
+from itertools import islice
+from math import ceil
+from statistics import fmean
 from typing import NamedTuple
 
 import numpy
@@ -23,6 +26,9 @@ _LADO_MINIMO = 736
 
 _LONGO = 2
 """Largura do trecho, em alturas dele. Abaixo disto são uma a três letras."""
+
+_JANELA = 4
+"""Largura, em alturas do trecho, do pedaço em que o motor julga de que lado ele está."""
 
 
 def _intervalo(com_tinta: numpy.ndarray) -> tuple[int, int]:
@@ -45,27 +51,42 @@ def recortar(pagina: Image.Image) -> Image.Image:
     return pagina.crop((esquerda, alto, direita, baixo))
 
 
+def _janelas(trecho: numpy.ndarray) -> list[numpy.ndarray]:
+    """O trecho inteiro, em pedaços do tamanho que o motor julga."""
+    altura, largura = trecho.shape[:2]
+    janela = _JANELA * altura
+    comecos = numpy.linspace(0, max(largura - janela, 0), ceil(largura / janela), dtype=int)
+    return [trecho[:, comeco : comeco + janela] for comeco in comecos]
+
+
 class _Motor(RapidOCR):
-    """O RapidOCR julga cada trecho sozinho e, com duas letras, vira de ponta-cabeça o que está no
-    prumo: "os" sai como "SO". Aqui o trecho curto segue o lado em que está a maioria dos longos."""
+    """O RapidOCR julga de que lado está cada trecho só pelo meio dele, e vira o que está no prumo:
+    a linha com "99,9%" no meio sai como lixo, e "os", como "SO". Aqui vale a média da linha toda.
+    O trecho curto ou duvidoso só vira se a maioria dos longos está virada com certeza: numa folha
+    fora de foco, o motor pende para esse lado sem certeza nenhuma."""
 
     def cls_and_rotate(self, img: list[numpy.ndarray]) -> tuple[list[numpy.ndarray], TextClsOutput]:
-        no_prumo, julgados = super().cls_and_rotate(img)
+        janelas = [_janelas(trecho) for trecho in img]
+        _, julgados = super().cls_and_rotate([j for do_trecho in janelas for j in do_trecho])
+        de_cabeca = (nota if lado == "180" else 1 - nota for lado, nota in julgados.cls_res)
+        notas = [fmean(islice(de_cabeca, len(do_trecho))) for do_trecho in janelas]
         longos = [trecho.shape[1] >= _LONGO * trecho.shape[0] for trecho in img]
-        limiar = self.text_cls.cls_thresh
-        votos = [
-            lado == "180" and nota > limiar
-            for (lado, nota), longo in zip(julgados.cls_res, longos, strict=True)
-            if longo
+        certeza = self.text_cls.cls_thresh
+        de_ponta_cabeca = sum(
+            longo and nota > certeza for nota, longo in zip(notas, longos, strict=True)
+        )
+        da_pagina = 2 * de_ponta_cabeca > sum(longos)
+        virados = [
+            nota > certeza if longo and max(nota, 1 - nota) > certeza else da_pagina
+            for nota, longo in zip(notas, longos, strict=True)
         ]
-        if votos:
-            meia_volta = 2 * sum(votos) > len(votos)
-            for i, longo in enumerate(longos):
-                if not longo:
-                    no_prumo[i] = numpy.rot90(img[i], 2).copy() if meia_volta else img[i]
-                    # A posição de cada letra é calculada com este lado
-                    julgados.cls_res[i] = ("180" if meia_volta else "0", 1.0)
-        return no_prumo, julgados
+        no_prumo = [
+            numpy.rot90(trecho, 2).copy() if virado else trecho
+            for trecho, virado in zip(img, virados, strict=True)
+        ]
+        # A posição de cada letra é calculada com este lado
+        lados = [("180" if virado else "0", 1.0) for virado in virados]
+        return no_prumo, TextClsOutput(img_list=no_prumo, cls_res=lados, elapse=julgados.elapse)
 
 
 class Leitura(NamedTuple):
