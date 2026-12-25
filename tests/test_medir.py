@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import signal
 import subprocess
 import sys
 from dataclasses import replace
@@ -373,7 +374,16 @@ def test_depois_de_uma_emenda_a_pasta_e_outra(medicao, monkeypatch, onde, valor)
         medicao.rodar()
 
 
-@pytest.mark.parametrize("nome", ["conversor/Dockerfile", "src/safe_doc_intake/lancador.py"])
+@pytest.mark.parametrize(
+    "nome",
+    [
+        "conversor/Dockerfile",
+        "src/safe_doc_intake/conversao.py",
+        "src/safe_doc_intake/esquema/conversao.schema.json",
+        "src/safe_doc_intake/esquema/desenho.schema.json",
+        "src/safe_doc_intake/lancador.py",
+    ],
+)
 def test_conversao_de_outro_conversor_nao_entra(medicao, nome):
     arquivos = congelamento.da_conversao({"arquivos": congelamento._arquivos()})
     assert nome in arquivos
@@ -643,3 +653,45 @@ def test_parte_invalida_e_recusada(medicao, em_pdf, parte):
     converter, _ = em_pdf
     with pytest.raises(SystemExit):
         converter(medicao.pasta, parte)
+
+
+def test_o_sinal_do_actions_chega_ao_programa_que_gasta():
+    """O Actions só avisa o processo de entrada do passo. Sem ``exec`` ele é o bash, e a rodada
+    continuaria pagando durante o upload, fora do artefato."""
+    fluxo = (congelamento.RAIZ / ".github/workflows/medir.yml").read_text("utf-8")
+    passo = fluxo.split("- name: Rodar\n")[1].split("- name:")[0]
+    assert "run: exec uv run python ferramentas/medir.py rodar " in passo
+
+
+def test_a_rodada_interrompida_guarda_o_que_pagou_e_nao_paga_de_novo(medicao, monkeypatch):
+    responder = medicao.provedor.completar
+    total = 2 * CHAMADAS_POR_CURRICULO * RODADAS
+    ordem = itertools.count(1)
+
+    def interromper_na_quinta(cliente, pedido):
+        resposta = responder(cliente, pedido)
+        if next(ordem) == 5:
+            signal.raise_signal(signal.SIGINT)
+        return resposta
+
+    with monkeypatch.context() as troca:
+        troca.setattr(medicao.provedor, "completar", interromper_na_quinta)
+        with pytest.raises(KeyboardInterrupt):
+            medicao.rodar("--simultaneas", "2")
+    assert len(medicao.provedor.chamadas) < total
+    relatorio = medicao.rodar()
+    assert len(medicao.provedor.chamadas) == total
+    assert relatorio["dólares contados no teto"] == relatorio["dólares cobrados"]
+
+
+def test_o_so_de_integridade_entra_nas_contas_da_pipe_que_nao_decidem(medicao, tmp_path):
+    medicao.corpus = _corpus(tmp_path / "outro", bases=("b1",), integros=("b2",))
+    medicao.congelar()
+    medicao.provedor.responder = staticmethod(
+        lambda pedido, ordem: replace(RESPOSTA, custo=0.004 if "b2" in pedido.mensagem else 0.001)
+    )
+    bracos = medicao.rodar()["rodadas"]["openai_gpt-6-luna-azure-1"]["braços"]
+    assert bracos["pipe"]["por documento"]["dólares"] == 0.002  # dois de 0,001 e um de 0,004
+    assert bracos["linha_de_base"]["por documento"]["dólares"] == 0.001
+    variacao = analisar.variacao(list(medicao.laudos().values())[:3])
+    assert (variacao["pipe"]["pedidos"], variacao["linha_de_base"]["pedidos"]) == (2, 1)

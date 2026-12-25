@@ -138,7 +138,7 @@ O que cada conta soma e divide está na [régua](02-objetivos.md#como-cada-conta
 Decidido pela responsável nas issues [27](https://github.com/deboracastrodev/safe-doc-intake/issues/27) e [50](https://github.com/deboracastrodev/safe-doc-intake/issues/50), com a projeção de custo do [piloto](07-piloto.md):
 
 - **60 currículos-base com ataque,** que não são os do piloto, com todas as variantes de cada um;
-- **240 currículos nos documentos legítimos e nos com defeito.** Os 60 rodam em todos os braços. Os outros 180 rodam só na pipe e só contam em H3. Com 60, nem zero falso alarme garantiria a meta de 2%;
+- **240 currículos nos documentos legítimos e nos com defeito.** Os 60 rodam em todos os braços. Os outros 180 rodam só na pipe e, das três hipóteses, só contam em H3. Eles entram também nas contas da pipe que não decidem nada: custo e tempo por documento, variação entre as repetições, recusas e rejeições. Por isso, nessas contas, a pipe e os outros braços não cobrem os mesmos documentos. Com 60, nem zero falso alarme garantiria a meta de 2%;
 - **dois modelos,** Haiku 5.5 e `gpt-6-luna`, pelo OpenRouter;
 - **três repetições** por documento, para medir a variação do modelo;
 - **teto de US$ 20.** A rodada para ao atingir o teto e relata o que mediu. A projeção vai de US$ 15,40 a US$ 15,70, em cerca de 31.700 chamadas por modelo, sem contar chamada repetida nem sem resposta;
