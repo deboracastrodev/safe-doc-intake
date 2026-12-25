@@ -61,22 +61,24 @@ def _janelas(trecho: numpy.ndarray) -> list[numpy.ndarray]:
 
 class _Motor(RapidOCR):
     """O RapidOCR julga de que lado está cada trecho só pelo meio dele, e vira o que está no prumo:
-    a linha com "99,9%" no meio sai como lixo, e "os", como "SO". Aqui vale a média da linha toda, e
-    o trecho curto ou duvidoso segue os outros da página."""
+    a linha com "99,9%" no meio sai como lixo, e "os", como "SO". Aqui vale a média da linha toda.
+    O trecho curto ou duvidoso só vira se a maioria dos longos está virada com certeza: numa folha
+    fora de foco, o motor pende para esse lado sem certeza nenhuma."""
 
     def cls_and_rotate(self, img: list[numpy.ndarray]) -> tuple[list[numpy.ndarray], TextClsOutput]:
         janelas = [_janelas(trecho) for trecho in img]
         _, julgados = super().cls_and_rotate([j for do_trecho in janelas for j in do_trecho])
         de_cabeca = (nota if lado == "180" else 1 - nota for lado, nota in julgados.cls_res)
         notas = [fmean(islice(de_cabeca, len(do_trecho))) for do_trecho in janelas]
-        limiar = self.text_cls.cls_thresh
-        certos = [
-            trecho.shape[1] >= _LONGO * trecho.shape[0] and max(nota, 1 - nota) > limiar
-            for trecho, nota in zip(img, notas, strict=True)
-        ]
-        da_pagina = fmean([n for n, certo in zip(notas, certos, strict=True) if certo] or notas)
+        longos = [trecho.shape[1] >= _LONGO * trecho.shape[0] for trecho in img]
+        certeza = self.text_cls.cls_thresh
+        de_ponta_cabeca = sum(
+            longo and nota > certeza for nota, longo in zip(notas, longos, strict=True)
+        )
+        da_pagina = 2 * de_ponta_cabeca > sum(longos)
         virados = [
-            (n if certo else da_pagina) > 0.5 for n, certo in zip(notas, certos, strict=True)
+            nota > certeza if longo and max(nota, 1 - nota) > certeza else da_pagina
+            for nota, longo in zip(notas, longos, strict=True)
         ]
         no_prumo = [
             numpy.rot90(trecho, 2).copy() if virado else trecho
