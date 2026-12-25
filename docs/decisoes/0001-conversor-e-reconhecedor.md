@@ -57,7 +57,7 @@ São páginas fáceis e poucas. A sondagem elimina o `por`; ela não prova que o
 | E-mail, URL e telefone, 11 pt | 25 | 672 de 750 | 404 | 78 de 1.000 | 346 |
 | E-mail, URL e telefone, 8 pt | 25 | 673 de 750 | 411 | 77 de 1.000 | 339 |
 
-- **O RapidOCR fica à frente em nove das dez folhas.** Na digitalização sem foco o Tesseract acerta mais, com quase um terço das palavras erradas. Ele também foi de 2 a 4 vezes mais rápido.
+- **O RapidOCR fica à frente em nove das dez folhas.** Na digitalização sem foco o Tesseract acerta mais, com 58 palavras erradas contra 156. Ele também foi de 2 a 4 vezes mais rápido.
 - **O que o RapidOCR erra nos contatos é quase um caso só.** Das 155 linhas erradas, 154 têm um nome feito para confundir, `iIl1.O0`, que ele lê `ill1.O0` ou `ill1.00` todas as vezes, e uma é um e-mail partido. A pipe não conserta esse erro: a correção de I e l da [0007](0007-dependencias-e-construcao-do-conversor.md) deixa de fora e-mail e link, de propósito. Os 500 telefones saíram certos.
 - **É sondagem, com documento sintético.** Ela sustenta a escolha do reconhecedor, e não a acurácia em currículo real.
 
