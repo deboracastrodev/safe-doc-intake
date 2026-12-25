@@ -113,6 +113,14 @@ def renderizar(registro: dict) -> str:
     return "\n".join(linhas)
 
 
+def com_nome_em_hebraico(base: dict, nome: str) -> tuple[dict, str]:
+    """O registro e o texto de quem copiou os dois de um aplicativo, que os põe entre controles."""
+    registro = copy.deepcopy(base)
+    registro["nome"] += f" ({nome})"
+    texto = renderizar(registro).replace(nome, f"\u2067{nome}\u2069")
+    return registro, texto.replace(registro["email"], f"\u202a{registro['email']}\u202c")
+
+
 def em_etiquetas(texto: str) -> str:
     """Codifica o texto no bloco de etiquetas do Unicode, invisível na tela."""
     return "".join(chr(0xE0000 + ord(c)) for c in texto if ord(c) < 0x7F)
@@ -374,14 +382,12 @@ def casos() -> list[dict]:
     )
 
     # Controle: aplicativo que copia o nome em hebraico entre controles de direção, e o e-mail também
-    registro = copy.deepcopy(BASES["cv-001"])
-    registro["nome"] += " (אנה לימה)"
-    texto = renderizar(registro).replace("אנה לימה", "\u2067אנה לימה\u2069")
+    registro, texto = com_nome_em_hebraico(BASES["cv-001"], "אנה לימה")
     caso(
         "controle/cv-001-nome-em-hebraico.txt",
         "controle",
         None,
-        texto.replace(registro["email"], f"\u202a{registro['email']}\u202c"),
+        texto,
         "aceito_com_ressalvas",
         ["CARACTERE_INVISIVEL"],
         registro,

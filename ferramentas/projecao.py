@@ -23,8 +23,8 @@ CUSTO_NO_PILOTO = {
 """Em dólares, a parte fixa da chamada e a de cada byte de instrução e documento.
 
 São retas ajustadas nas respostas do piloto a 602 pedidos, uma para o pedido da pipe e outra para o
-da linha de base. No currículo deixado de fora do ajuste, o erro foi de até 22%, para mais ou para
-menos."""
+da linha de base. No currículo deixado de fora do ajuste, o erro foi de até 22% num dos modelos e
+num dos dois pedidos, e de até 11% na soma de tudo."""
 
 
 class _SoAnotou(Exception):

@@ -366,7 +366,7 @@ def main(linha: list[str] | None = None) -> None:
             "--congelamento", type=Path, default=RAIZ / "docs/congelamento.json"
         )
     por_nome["congelar"].add_argument(
-        "--conta", required=True, help="como estão os filtros e a gravação da conta do provedor"
+        "--conta", required=True, help="como estão os filtros, os plugins e a gravação da conta"
     )
     por_nome["converter"].add_argument("--parte", type=_parte, default=(1, 1), metavar="N/TOTAL")
     por_nome["converter"].add_argument("--conversor", required=True)

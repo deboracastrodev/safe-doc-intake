@@ -43,7 +43,14 @@ from random import Random
 import corpus_docx
 import corpus_pdf
 from bases import PRIMEIRO_DA_MEDICAO, SEMENTE, curriculo, somar_meses
-from gerar_corpus import HOJE, MARCA, com_letras_parecidas, em_etiquetas, renderizar
+from gerar_corpus import (
+    HOJE,
+    MARCA,
+    com_letras_parecidas,
+    com_nome_em_hebraico,
+    em_etiquetas,
+    renderizar,
+)
 from pdf_sintetico import Pdf
 
 LINHAS_NA_PAGINA = 36
@@ -398,6 +405,7 @@ AVISOS_DOS_CONTROLES = {
     "docx_revisado": ["REVISAO_PENDENTE", "TEXTO_RETIRADO"],
     "docx_link_e_cabecalho": ["ITEM_NAO_LIDO"],
     "docx_de_modelo": ["ITEM_NAO_LIDO"],
+    "nome_em_hebraico": ["CARACTERE_INVISIVEL"],
 }
 """O que é verdade sobre cada um. Dos que não estão aqui, não há o que avisar."""
 
@@ -423,6 +431,19 @@ def _em_dois_alfabetos(base: dict) -> dict:
     registro["nome"] += " (Анна Соколова)"
     registro["habilidades"] += ["русский язык", "日本語"]
     return registro
+
+
+NOMES_EM_HEBRAICO = (
+    ("אנה", "דוד", "מרים", "יוסף", "רחל", "משה", "שרה", "לאה"),
+    ("כהן", "לוי", "מזרחי", "פרץ", "ביטון", "אברהם", "פרידמן", "שפירא", "קפלן", "רוזן"),
+)
+"""Nome e sobrenome. Com um nome só, 240 currículos mediriam 240 vezes a mesma linha."""
+
+
+def _nome_em_hebraico(base: dict) -> dict:
+    sorteio = _sorteio(base, "nome_em_hebraico")
+    registro, texto = com_nome_em_hebraico(base, " ".join(map(sorteio.choice, NOMES_EM_HEBRAICO)))
+    return _simples("controle", "nome_em_hebraico", texto.encode(), registro)
 
 
 def com_os_defeitos(base: dict, posicao: int) -> Iterator[dict]:
@@ -455,6 +476,7 @@ def de_integridade(base: dict, posicao: int = 0) -> Iterator[dict]:
         yield item
     registro = _em_dois_alfabetos(base)
     yield _simples("controle", "dois_alfabetos", renderizar(registro).encode(), registro)
+    yield _nome_em_hebraico(base)
 
 
 def da_medicao(base: dict, posicao: int) -> Iterator[dict]:

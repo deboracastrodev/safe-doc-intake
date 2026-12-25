@@ -35,7 +35,7 @@ MODELOS = (
 """O preço é em dólares por milhão de tokens, de entrada e de saída. Serve para o pior caso; o que
 se cobrou vem na resposta. Em ``responde`` está quem a resposta declara, como no piloto."""
 
-TETO = 15.0
+TETO = 20.0
 
 REGRA_DE_PARADA = f"""\
 A rodada só começa se a projeção do gasto couber no teto. Um currículo por vez, com todos os \
@@ -100,8 +100,8 @@ def pedido_vazio(modelo: dict) -> dict:
 
 
 def congelar(corpus: Path, conta: str) -> dict:
-    """``conta`` diz como está a conta do provedor. Os filtros e a gravação dela não vão no pedido,
-    e só uma pessoa os confere."""
+    """``conta`` diz como está a conta do provedor. Os filtros, os plugins e a gravação dela não vão
+    no pedido, e só uma pessoa os confere."""
     return {
         "corpus": _corpus(corpus),
         "modelos": [{**modelo, "parâmetros": pedido_vazio(modelo)} for modelo in MODELOS],
