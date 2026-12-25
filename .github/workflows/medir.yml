@@ -178,7 +178,8 @@ jobs:
         timeout-minutes: 320
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: uv run python ferramentas/medir.py rodar corpus-medido medicao
+        # Com `exec`, o sinal do fim do tempo chega ao programa, que para de gastar antes do upload
+        run: exec uv run python ferramentas/medir.py rodar corpus-medido medicao
       - name: Analisar
         run: uv run python ferramentas/analisar.py corpus-medido medicao/laudos/*.jsonl | tee medicao/resultado.json
       # Também quando para no meio: as respostas pagas não se perdem, e a rodada continua delas

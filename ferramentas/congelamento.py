@@ -60,8 +60,14 @@ CONGELADOS = (
 )
 """A pipe, o conversor, o gerador, a análise, as versões travadas, a régua e o protocolo."""
 
-DA_CONVERSAO = ("conversor/", "src/safe_doc_intake/lancador.py")
-"""De onde saem as duas imagens, e quem as chama com os limites."""
+DA_CONVERSAO = (
+    "conversor/",
+    "src/safe_doc_intake/conversao.py",
+    "src/safe_doc_intake/esquema/conversao.schema.json",
+    "src/safe_doc_intake/esquema/desenho.schema.json",
+    "src/safe_doc_intake/lancador.py",
+)
+"""De onde saem as duas imagens, quem as chama com os limites, e quem lê e recusa a saída delas."""
 
 
 def _sha256(arquivo: Path) -> str:
