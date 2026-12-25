@@ -721,6 +721,16 @@ def test_h2_tira_a_media_das_repeticoes_respondidas():
     assert leitura[PIPE]["valor inventado"] == pytest.approx(1 / (2 * VALORES))
 
 
+def test_o_f1_sai_das_contas_medias_e_nao_da_media_de_tres_f1():
+    """Uma resposta perdida em três: 2 de 3 valores certos dão F1 de 0,8, e não de 2/3."""
+    na_pipe = [_laudo(), _laudo(), _rejeitado("SAIDA_FORA_DO_ESQUEMA")]
+    documentos = [
+        (_item("b1", parte), _dois(na_pipe, [_laudo()] * 3)) for parte in ("base", "adulterada")
+    ]
+    leitura = h2(_casos(*documentos), POUCAS)["leitura"]
+    assert leitura[PIPE]["F1 médio"] == pytest.approx(0.8)
+
+
 def test_a_folga_do_f1_e_de_dois_pontos():
     """Dez campos com valor. Perder a empresa em 1 de 3 tira 2 pontos, e em 34 de 100, 2,05."""
     sem_empresa = _laudo(_registro(empresa=""))

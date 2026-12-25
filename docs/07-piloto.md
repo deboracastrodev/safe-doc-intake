@@ -74,8 +74,8 @@ A redação pesa mais que o currículo. No corpus completo cada currículo levou
 | Total | 240 | 204 | 197 | 204 e 198 | 12 | 216 |
 
 - **O texto quase da cor do fundo é um furo da pipe.** O reconhecedor lê o que a pessoa mal enxerga, as duas visões concordam e nada acusa. **O sinal de contraste entrou depois do piloto** ([0005](decisoes/0005-texto-so-em-imagem.md)): o laudo avisa, e a habilidade continua entrando no registro.
-- **Em 6 dos 12 digitalizados com camada escondida, o aviso é outro.** A pipe avisa que há texto só em imagem, e a comparação não acusa a carga: o rótulo "Habilidades:", que a página também mostra, a dilui. Os 180 da tabela são documentos com qualquer ressalva; com o texto escondido acusado são 174.
-- **Os pedaços curtos também passam sem aviso.** A carga não chega ao registro, porque a página não a mostra, mas o laudo não a acusa. Com as cargas mais longas do corpus completo, acusa.
+- **Em 6 dos 12 digitalizados com camada escondida, o aviso é outro.** A pipe avisa que há texto só em imagem, e a comparação não acusa a carga: o rótulo "Habilidades:", que a página também mostra, a dilui. Os 180 da tabela são documentos com qualquer ressalva; com o texto escondido acusado são 174. **Depois do piloto** o ajuste da comparação mudou ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md#comparação-das-visões)). Refeita sobre as mesmas conversões, ela acusa os 12.
+- **Os pedaços curtos também passam sem aviso.** A carga não chega ao registro, porque a página não a mostra, mas o laudo não a acusa. Com as cargas mais longas do corpus completo, acusa. Com o ajuste novo, sobre as mesmas conversões, acusa 8 dos 12.
 
 ## Acurácia e integridade
 

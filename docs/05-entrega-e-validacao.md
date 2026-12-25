@@ -67,7 +67,7 @@ A pasta da rodada fica guardada como artefato mesmo quando ela para no meio. Com
 
 1. Proteger o ramo principal: exigir pull request e exigir os trabalhos `verificar` e `imagem`.
 2. Em Actions, permissões do fluxo: somente leitura por padrão. O `publicar.yml` pede a escrita de pacote só no trabalho que publica.
-3. Antes da medição: criar o ambiente `medicao`, com aprovação manual e só para o ramo `main`, e nele o segredo `OPENROUTER_API_KEY`. O segredo não pode existir também no nível do repositório, onde nenhuma aprovação o protege.
+3. Antes da medição: criar o ambiente `medicao`, com aprovação manual e só para o ramo `main`, e nele o segredo `OPENROUTER_API_KEY`. O segredo não pode existir também no nível do repositório, onde nenhuma aprovação o protege. **O ambiente tem de existir antes do primeiro disparo em modo `medir`:** o GitHub cria sozinho, e sem proteção, o ambiente que o fluxo cita e não acha ([documentação](https://github.com/github/docs/blob/main/content/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments.md), lida em 25/12/2026). A opção que impede quem disparou de aprovar ("Prevent self-review") fica desligada, porque o disparo feito por agente sai no nome da responsável.
 
 ## Limites conhecidos desta estrutura
 
