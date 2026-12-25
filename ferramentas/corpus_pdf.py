@@ -34,6 +34,7 @@ BORDA = 20
 LARGURA_DA_COLUNA = 45
 COLUNA = 95
 """Caracteres por linha. O texto mais largo que isso quebra."""
+LINHAS_NA_PAGINA = 40
 
 
 def linhas_do_curriculo(registro: dict) -> list[str]:
@@ -230,6 +231,13 @@ def linhas_da_coluna_esquerda(registro: dict) -> int:
     linhas = linhas_do_curriculo(registro)
     esquerda = linhas[: linhas.index("Formação")]
     return sum(len(textwrap.wrap(linha, LARGURA_DA_COLUNA)) or 1 for linha in esquerda)
+
+
+def cabe(registro: dict, layout: str) -> bool:
+    """Só o layout corrido passa para outra página. Nos demais, o que não cabe seria cortado."""
+    duas = layout == "duas colunas"
+    linhas = linhas_da_coluna_esquerda(registro) if duas else len(linhas_do_curriculo(registro))
+    return layout == "corrido" or linhas <= LINHAS_NA_PAGINA
 
 
 def folha_em_duas_colunas(registro: dict) -> tuple[Pdf, Pagina, float]:

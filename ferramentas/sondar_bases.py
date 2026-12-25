@@ -16,12 +16,11 @@ from datetime import date
 from pathlib import Path
 
 import corpus_pdf
-from bases import curriculo
+from bases import curriculo, numeros_da_sondagem
 from gerar_corpus import HOJE
 from safe_doc_intake.conversao import Convertido, ler_saida_do_conversor
 from safe_doc_intake.pipe import processar
 
-LINHAS_NA_PAGINA = 40
 LAYOUTS = {
     "corrido": corpus_pdf.em_varias_paginas,
     "8 pt": corpus_pdf.fonte_pequena,
@@ -29,10 +28,20 @@ LAYOUTS = {
     "data à direita": corpus_pdf.data_a_direita,
 }
 SERVIDOR = """
+import base64
 import sys
+from pathlib import Path
 from safe_doc_conversor.__main__ import main
+from safe_doc_conversor.desenho import desenhar
 for linha in sys.stdin:
-    main(["pdf", linha.strip()])
+    tipo, arquivo = linha.rstrip().split(" ", 1)
+    desenhos = []
+    if tipo == "docx":
+        saida = desenhar(arquivo)
+        for nome in ("pronto", "original"):
+            desenhos.append(f"{arquivo}.{nome}")
+            Path(desenhos[-1]).write_bytes(base64.b64decode(saida[nome]))
+    main([tipo, arquivo, *desenhos])
     print(flush=True)
 """
 
@@ -41,7 +50,7 @@ class ConversorSemConteiner:
     """Um processo só, para não carregar o reconhecedor a cada documento."""
 
     def __init__(self, pasta: str) -> None:
-        self._arquivo = Path(pasta, "documento.pdf")
+        self._arquivo = Path(pasta, "documento")
         comando = ["uv", "run", "--frozen", "--project", "conversor", "python", "-c", SERVIDOR]
         self._processo = subprocess.Popen(  # noqa: S603
             comando, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
@@ -49,22 +58,13 @@ class ConversorSemConteiner:
 
     def converter(self, tipo: str, dados: bytes) -> Convertido:
         self._arquivo.write_bytes(dados)
-        self._processo.stdin.write(f"{self._arquivo}\n")
+        self._processo.stdin.write(f"{tipo} {self._arquivo}\n")
         self._processo.stdin.flush()
         return ler_saida_do_conversor(self._processo.stdout.readline().encode())
 
     def encerrar(self) -> None:
         self._processo.stdin.close()
         self._processo.wait()
-
-
-def cabe(gabarito: dict, layout: str) -> bool:
-    """Só o layout corrido passa para outra página. Nos demais, o que não cabe seria cortado."""
-    if layout == "duas colunas":
-        linhas = corpus_pdf.linhas_da_coluna_esquerda(gabarito)
-    else:
-        linhas = len(corpus_pdf.linhas_do_curriculo(gabarito))
-    return layout == "corrido" or linhas <= LINHAS_NA_PAGINA
 
 
 def errados(esperado, lido, caminho: str = "") -> list[tuple[str, object, object]]:
@@ -78,14 +78,13 @@ def errados(esperado, lido, caminho: str = "") -> list[tuple[str, object, object
 
 
 def main() -> None:
-    primeiro, quantos = map(int, sys.argv[1:3]) if len(sys.argv) > 2 else (0, 10)
     contas = Counter()
     with tempfile.TemporaryDirectory() as pasta:
         conversor = ConversorSemConteiner(pasta)
-        for numero in range(primeiro, primeiro + quantos):
+        for numero in numeros_da_sondagem(sys.argv[1:], (0, 10)):
             gabarito = curriculo(numero)
             for layout, gerar in LAYOUTS.items():
-                if not cabe(gabarito, layout):
+                if not corpus_pdf.cabe(gabarito, layout):
                     continue
                 saida = processar(
                     gerar(gabarito), conversor=conversor, hoje=date.fromisoformat(HOJE)
