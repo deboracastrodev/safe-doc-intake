@@ -1,7 +1,7 @@
 """Extrator com modelo de linguagem, neutro quanto ao provedor (estágio 3).
 
 Este módulo não conhece provedor nenhum. Quem fala com um provedor implementa ``Cliente`` e
-traduz o ``Pedido`` e a ``Resposta``, como faz o ``openrouter``.
+traduz o ``Pedido`` e a ``Resposta``, como fazem o ``openrouter`` e o ``anthropic``.
 """
 
 from __future__ import annotations
@@ -80,7 +80,8 @@ class Resposta:
     """Quem serviu o modelo, quando há intermediário."""
 
     custo: float | None = None
-    """Dólares cobrados, como o provedor declara. Nulo quando ele não diz."""
+    """Dólares cobrados, como o provedor declara, ou calculados pelo cliente com os tokens que ele
+    declara e o preço de tabela. Nulo quando não se sabe."""
 
 
 class Cliente(Protocol):

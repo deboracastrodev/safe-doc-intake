@@ -12,28 +12,33 @@ import subprocess
 from pathlib import Path
 
 from analisar import REPETICOES
+from caminhos import construir_cliente
 from gasto import ESPERAS, QUEDAS_SEGUIDAS
-from safe_doc_intake.modelo import INSTRUCAO, INSTRUCAO_INGENUA, Pedido
-from safe_doc_intake.openrouter import ClienteOpenRouter
+from safe_doc_intake.modelo import INSTRUCAO, INSTRUCAO_INGENUA
 
 RAIZ = Path(__file__).parent.parent
 
 MODELOS = (
     {
-        "modelo": "anthropic/claude-haiku-5.5",
-        "provedor": "google-vertex",
+        "modelo": "claude-haiku-5-5",
+        "caminho": "anthropic",
+        "provedor": "",
         "preco": [0.1, 0.5],
-        "responde": ["anthropic/claude-haiku-5.5", "Google"],
+        "responde": ["claude-haiku-5-5", ""],
     },
     {
         "modelo": "openai/gpt-6-luna",
+        "caminho": "openrouter",
         "provedor": "azure",
         "preco": [0.1, 0.5],
         "responde": ["openai/gpt-6-luna", "Azure"],
     },
 )
 """O preço é em dólares por milhão de tokens, de entrada e de saída. Serve para o pior caso; o que
-se cobrou vem na resposta. Em ``responde`` está quem a resposta declara, como no piloto."""
+se cobrou vem na resposta. Em ``responde`` está quem a resposta declara.
+
+No caminho ``anthropic`` não há intermediário: ``provedor`` e o segundo de ``responde`` são vazios,
+e o que se cobrou é calculado com este preço."""
 
 TETO = 20.0
 
@@ -100,9 +105,8 @@ def _corpus(corpus: Path) -> dict:
 
 
 def pedido_vazio(modelo: dict) -> dict:
-    """O corpo do pedido sem o documento: o modelo, o provedor e todos os parâmetros."""
-    cliente = ClienteOpenRouter(modelo["modelo"], modelo["provedor"], "nenhuma")
-    return cliente.corpo(Pedido("", "", {}))
+    """O pedido sem o documento: o modelo, o provedor e todos os parâmetros."""
+    return construir_cliente(modelo, "nenhuma").parametros()
 
 
 def congelar(corpus: Path, conta: str) -> dict:

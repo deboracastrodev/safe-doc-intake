@@ -8,14 +8,12 @@ Os testes do transporte usam um servidor local.
 from __future__ import annotations
 
 import copy
-import http.server
 import json
-import threading
 import time
 
 import pytest
 
-from safe_doc_intake import openrouter
+from safe_doc_intake import provedor
 from safe_doc_intake.modelo import (
     INSTRUCAO,
     ExtratorComModelo,
@@ -23,8 +21,9 @@ from safe_doc_intake.modelo import (
     montar_pedido,
     montar_pedido_ingenuo,
 )
-from safe_doc_intake.openrouter import ClienteOpenRouter, ErroDoProvedor, QuedaDeRede
+from safe_doc_intake.openrouter import ClienteOpenRouter
 from safe_doc_intake.pipe import processar
+from safe_doc_intake.provedor import ErroDoProvedor, QuedaDeRede
 
 CHAVE = "chave-de-teste"
 DOCUMENTO = "Nome: Ana Lima"
@@ -55,8 +54,8 @@ class _Transporte:
         self.codigo = codigo
         self.enviados = []
 
-    def __call__(self, corpo, cabecalhos):
-        self.enviados.append((json.loads(corpo), cabecalhos))
+    def __call__(self, endereco, corpo, cabecalhos):
+        self.enviados.append((endereco, json.loads(corpo), cabecalhos))
         return self.codigo, self.corpo
 
 
@@ -76,7 +75,8 @@ def test_o_pedido_fixa_o_provedor_e_exige_o_esquema():
     transporte = _Transporte(CERTA)
     pedido = montar_pedido(DOCUMENTO)
     _cliente(transporte).completar(pedido)
-    ((corpo, cabecalhos),) = transporte.enviados
+    ((endereco, corpo, cabecalhos),) = transporte.enviados
+    assert endereco == "https://openrouter.ai/api/v1/chat/completions"
     assert corpo["provider"] == {
         "only": ["fornecedor"],
         "allow_fallbacks": False,
@@ -145,13 +145,21 @@ def test_recusa_que_chega_como_erro_e_recusa(tipo, forma):
     assert [m["codigo"] for m in saida["motivos"]] == ["RECUSA_DO_PROVEDOR"]
 
 
-@pytest.mark.parametrize(("custo", "lido"), [(0.03, 0.03), (0, 0), (None, None), ("x", None)])
+@pytest.mark.parametrize(
+    ("custo", "lido"),
+    [(0.03, 0.03), (0, 0), (None, None), ("x", None), (float("nan"), None), (-0.03, None)],
+)
 def test_custo_que_o_provedor_nao_diz_fica_nulo(custo, lido):
+    """O que não é custo também: somado ao gasto, ``nan`` desligaria o teto."""
     uso = {**CERTA["usage"], "cost": custo}
     recusa = {"error": {"code": 403, "metadata": {"error_type": "refusal"}}, "usage": uso}
     for resposta in ({**CERTA, "usage": uso}, recusa):
         cliente = _cliente(_Transporte(resposta))
         assert cliente.completar(montar_pedido(DOCUMENTO)).custo == lido
+
+
+def test_o_pior_caso_e_o_do_preco_de_tabela():
+    assert _cliente(None).vezes_a_tabela(1_000_000) == 1
 
 
 SEGREDO = {"code": 502, "message": "SEGREDO-DO-DOCUMENTO"}
@@ -170,7 +178,7 @@ SEGREDO = {"code": 502, "message": "SEGREDO-DO-DOCUMENTO"}
         ([], 200),
         (b"SEGREDO-DO-DOCUMENTO", 200),
         (b"[" * 100_000, 200),
-        (b" " * (openrouter.MAXIMO_DA_RESPOSTA + 1), 200),
+        (b" " * (provedor.MAXIMO_DA_RESPOSTA + 1), 200),
         (b"", 302),
     ],
 )
@@ -194,6 +202,11 @@ def test_sem_chave_nao_ha_cliente():
         ClienteOpenRouter("fornecedor/modelo", "fornecedor", "")
 
 
+def test_sem_provedor_fixado_nao_ha_cliente():
+    with pytest.raises(ValueError, match="o provedor é obrigatório"):
+        ClienteOpenRouter("fornecedor/modelo", "", CHAVE)
+
+
 @pytest.mark.parametrize("final", ["\n", " ", "\u2019", "\r\nX-Outro: 1"])
 def test_chave_que_quebraria_o_cabecalho_e_recusada_sem_aparecer(final):
     with pytest.raises(ValueError, match="a chave tem") as erro:
@@ -202,46 +215,29 @@ def test_chave_que_quebraria_o_cabecalho_e_recusada_sem_aparecer(final):
 
 
 @pytest.fixture
-def servidor(monkeypatch):
-    """Um servidor local no lugar do OpenRouter. ``responder`` é trocado por cada teste."""
-
-    class _Tratador(http.server.BaseHTTPRequestHandler):
-        pedidos = []
-
-        def do_POST(self):
-            self.pedidos.append(self.path)
-            self.rfile.read(int(self.headers["Content-Length"]))
-            self.responder()
-
-        def log_message(self, *_):
-            pass
-
-    monkeypatch.setenv("no_proxy", "*")
-    local = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Tratador)
-    monkeypatch.setattr(openrouter, "ENDERECO", f"http://127.0.0.1:{local.server_port}/a")
-    threading.Thread(target=local.serve_forever, daemon=True).start()
-    yield _Tratador
-    local.shutdown()
-    local.server_close()
+def no_servidor(servidor, monkeypatch):
+    monkeypatch.setattr(ClienteOpenRouter, "endereco", f"{servidor.endereco}/a")
+    return servidor
 
 
 def _completar_de_verdade():
     return ClienteOpenRouter("a/b", "a", CHAVE).completar(montar_pedido(DOCUMENTO))
 
 
-def test_o_transporte_nao_segue_redirecionamento(servidor):
+@pytest.mark.parametrize("codigo", [302, 307])
+def test_o_transporte_nao_segue_redirecionamento(no_servidor, codigo):
     def responder(self):
-        self.send_response(307)
+        self.send_response(codigo)
         self.send_header("Location", "/outro")
         self.end_headers()
 
-    servidor.responder = responder
-    with pytest.raises(ErroDoProvedor, match="307"):
+    no_servidor.responder = responder
+    with pytest.raises(ErroDoProvedor, match=str(codigo)):
         _completar_de_verdade()
-    assert servidor.pedidos == ["/a"]
+    assert [caminho for caminho, *_ in no_servidor.pedidos] == ["/a"]
 
 
-def test_resposta_que_chega_aos_poucos_tem_prazo(servidor, monkeypatch):
+def test_resposta_que_chega_aos_poucos_tem_prazo(no_servidor, monkeypatch):
     def responder(self):
         self.send_response(200)
         self.end_headers()
@@ -253,28 +249,28 @@ def test_resposta_que_chega_aos_poucos_tem_prazo(servidor, monkeypatch):
         except OSError:
             pass
 
-    servidor.responder = responder
-    monkeypatch.setattr(openrouter, "TEMPO_LIMITE", 0.5)
+    no_servidor.responder = responder
+    monkeypatch.setattr(provedor, "TEMPO_LIMITE", 0.5)
     inicio = time.monotonic()
     with pytest.raises(QuedaDeRede, match="TimeoutError"):
         _completar_de_verdade()
     assert time.monotonic() - inicio < 2
 
 
-def test_a_conexao_cortada_no_meio_e_queda_de_rede(servidor):
+def test_a_conexao_cortada_no_meio_e_queda_de_rede(no_servidor):
     def responder(self):
         self.send_response(200)
         self.send_header("Content-Length", "100")
         self.end_headers()
         self.wfile.write(b'{"choices"')
 
-    servidor.responder = responder
+    no_servidor.responder = responder
     with pytest.raises(ErroDoProvedor):
         _completar_de_verdade()
 
 
 def test_a_queda_de_rede_traz_so_o_nome_do_erro():
-    def cair(corpo, cabecalhos):
+    def cair(*_):
         raise ConnectionResetError("trecho do documento")
 
     cliente = ClienteOpenRouter("a/b", "a", CHAVE, transporte=cair)

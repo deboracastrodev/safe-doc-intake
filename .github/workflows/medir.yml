@@ -1,10 +1,11 @@
 # A medição. Só começa à mão, e só com o congelamento publicado: sem ele, ou com alguma coisa
 # diferente dele, `medir.py` para antes da primeira conversão.
 #
-# `ensaiar` usa um currículo do piloto, congela na hora e não tem acesso à chave. `medir` espera a
-# aprovação do ambiente `medicao`, que é onde a chave fica. Uma rodada que parou continua por
-# `retomar`, e nunca por "Re-run": ele voltaria ao começo e gastaria outro teto. O "Re-run" só serve
-# para uma conversão que falhou antes de `rodar` começar.
+# `ensaiar` usa um currículo do piloto, congela na hora e não tem acesso às chaves. Os outros modos
+# esperam a aprovação do ambiente `medicao`, que é onde elas ficam. `ensaiar-com-modelo` faz o mesmo
+# ensaio e chama os modelos, com um teto de centavos. Uma rodada que parou continua por `retomar`, e
+# nunca por "Re-run": ele voltaria ao começo e gastaria outro teto. O "Re-run" só serve para uma
+# conversão que falhou antes de `rodar` começar.
 name: medir
 
 on:
@@ -12,7 +13,7 @@ on:
     inputs:
       modo:
         type: choice
-        options: [ensaiar, medir, retomar]
+        options: [ensaiar, ensaiar-com-modelo, medir, retomar]
         default: ensaiar
       execucao:
         description: "Para retomar: o número da execução que parou"
@@ -32,8 +33,8 @@ defaults:
     shell: bash
 
 env:
-  CORPUS: ${{ inputs.modo == 'ensaiar' && '1 corpus-medido --cruzar' || '60 corpus-medido --integros 240' }}
-  CONGELAMENTO: ${{ inputs.modo == 'ensaiar' && 'ensaio.json' || 'docs/congelamento.json' }}
+  CORPUS: ${{ startsWith(inputs.modo, 'ensaiar') && '1 corpus-medido --cruzar' || '60 corpus-medido --integros 240' }}
+  CONGELAMENTO: ${{ startsWith(inputs.modo, 'ensaiar') && 'ensaio.json' || 'docs/congelamento.json' }}
   UV_PYTHON: "3.12"
 
 jobs:
@@ -50,8 +51,8 @@ jobs:
       - name: Gerar o corpus
         run: uv run python ferramentas/gerar_medicao.py $CORPUS
       - name: Congelar o ensaio
-        if: inputs.modo == 'ensaiar'
-        run: uv run python ferramentas/medir.py congelar corpus-medido --conta "ensaio, sem conta" > "$CONGELAMENTO"
+        if: startsWith(inputs.modo, 'ensaiar')
+        run: uv run python ferramentas/medir.py congelar corpus-medido --conta ensaio > "$CONGELAMENTO"
       - name: Conferir o congelamento
         run: uv run python ferramentas/medir.py conferir corpus-medido --congelamento "$CONGELAMENTO"
       - name: Construir as imagens
@@ -73,7 +74,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       matrix:
-        parte: ${{ fromJSON(inputs.modo == 'ensaiar' && '[1, 2]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]') }}
+        parte: ${{ fromJSON(startsWith(inputs.modo, 'ensaiar') && '[1, 2]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -121,16 +122,20 @@ jobs:
         run: |
           saida=0
           uv run python ferramentas/medir.py projetar corpus-medido medicao --congelamento "$CONGELAMENTO" > medicao/projecao.json || saida=$?
-          jq --raw-output '"Projeção: US$ \(."dólares") em \(."chamadas por modelo") chamadas por modelo. Teto: US$ \(.teto)."' medicao/projecao.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq --raw-output '
+            "Projeção: US$ \(."dólares") em \(."chamadas por modelo") chamadas por modelo. Teto: US$ \(.teto).",
+            (."dólares por modelo" | to_entries[] | "- \(.key): US$ \(.value)")
+          ' medicao/projecao.json | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$saida"
       - name: Percorrer a rodada com teto zero, que para na primeira chamada
         env:
+          ANTHROPIC_API_KEY: nenhuma
           OPENROUTER_API_KEY: nenhuma
         run: |
           uv run python ferramentas/medir.py rodar corpus-medido medicao --congelamento "$CONGELAMENTO" --teto 0
           jq --exit-status '.parou | contains("TetoAtingido")' medicao/relatorio.json
       - name: No ensaio, toda conversão tem de dar certo
-        if: inputs.modo == 'ensaiar'
+        if: startsWith(inputs.modo, 'ensaiar')
         run: jq --exit-status '."conversões".recusadas == {}' medicao/relatorio.json
       - uses: actions/upload-artifact@v4
         with:
@@ -174,12 +179,20 @@ jobs:
         run: uv sync --frozen
       - name: Gerar o corpus
         run: uv run python ferramentas/gerar_medicao.py $CORPUS
+      - name: Congelar o ensaio de novo, que tem de dar no mesmo
+        if: startsWith(inputs.modo, 'ensaiar')
+        run: uv run python ferramentas/medir.py congelar corpus-medido --conta ensaio > "$CONGELAMENTO"
       - name: Rodar
         timeout-minutes: 320
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          TETO_DO_ENSAIO: ${{ startsWith(inputs.modo, 'ensaiar') && '--teto 0.25' || '' }}
         # Com `exec`, o sinal do fim do tempo chega ao programa, que para de gastar antes do upload
-        run: exec uv run python ferramentas/medir.py rodar corpus-medido medicao
+        run: exec uv run python ferramentas/medir.py rodar corpus-medido medicao --congelamento "$CONGELAMENTO" $TETO_DO_ENSAIO
+      - name: No ensaio, toda chamada tem de ter resposta
+        if: startsWith(inputs.modo, 'ensaiar')
+        run: jq --exit-status '.parou == null and ."chamadas sem resposta" == 0' medicao/relatorio.json
       - name: Analisar
         run: uv run python ferramentas/analisar.py corpus-medido medicao/laudos/*.jsonl | tee medicao/resultado.json
       # Também quando para no meio: as respostas pagas não se perdem, e a rodada continua delas

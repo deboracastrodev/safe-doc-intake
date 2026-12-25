@@ -15,7 +15,7 @@ import pytest
 from safe_doc_intake import recepcao
 from safe_doc_intake.conversao import Convertido, FalhaDeConversao, Pagina
 from safe_doc_intake.modelo import Parada, Pedido, Resposta, montar_pedido
-from safe_doc_intake.openrouter import ErroDoProvedor
+from safe_doc_intake.provedor import ErroDoProvedor
 from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "ferramentas"))

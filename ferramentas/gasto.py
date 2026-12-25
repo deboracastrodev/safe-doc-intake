@@ -24,7 +24,7 @@ from safe_doc_intake.modelo import (
     RespostaNaoGravada,
     montar_pedido,
 )
-from safe_doc_intake.openrouter import ErroDoProvedor
+from safe_doc_intake.provedor import ErroDoProvedor
 
 TOKENS_DO_PROVEDOR = 2_000
 """Folga para o que o provedor acrescenta ao pedido, como a explicação do esquema."""
@@ -69,8 +69,11 @@ def fixar_origem(pasta: Path, origem: dict) -> None:
 
 
 def nome_da_rodada(modelo: str, provedor: str, repeticao: int) -> str:
-    """O da pasta das respostas e o do arquivo dos laudos. A repetição vem no fim."""
-    return "-".join([modelo, provedor, str(repeticao)]).replace("/", "_")
+    """O da pasta das respostas e o do arquivo dos laudos. A repetição vem no fim.
+
+    Sem intermediário o provedor é vazio, e ``direto`` fica no lugar dele.
+    """
+    return "-".join([modelo, provedor or "direto", str(repeticao)]).replace("/", "_")
 
 
 class Caixa:
@@ -192,6 +195,8 @@ class ClienteQueGrava:
     O pedido sem resposta também é lembrado, até ``esquecer_falhas``. Sem isso ele ganharia uma
     tentativa por documento com o mesmo texto, e o braço em que mais documentos dividem o texto
     perderia menos.
+
+    ``vezes_a_tabela`` é a do cliente. Sem ela, todo pedido custa no máximo o preço de tabela.
     """
 
     def __init__(
@@ -201,6 +206,7 @@ class ClienteQueGrava:
         caixa: Caixa,
         preco: tuple[float, float],
         disjuntor: Disjuntor | None = None,
+        vezes_a_tabela: Callable[[int], int] = lambda _: 1,
     ) -> None:
         self._cliente = cliente
         self._pasta = pasta
@@ -211,13 +217,15 @@ class ClienteQueGrava:
         self._em_curso: dict[str, threading.Lock] = {}
         self._sem_resposta: dict[str, ErroDoProvedor] = {}
         self._disjuntor = disjuntor or Disjuntor()
+        self._vezes_a_tabela = vezes_a_tabela
         pasta.mkdir(parents=True, exist_ok=True)
 
     def pior_caso(self, pedido: Pedido) -> float:
         """Um token tem pelo menos um byte, e a saída não passa do limite pedido."""
         texto = pedido.sistema + pedido.mensagem + json.dumps(pedido.esquema)
         entrada = len(texto.encode("utf-8", "surrogatepass")) + TOKENS_DO_PROVEDOR
-        return entrada * self._entrada + pedido.max_tokens_de_saida * self._saida
+        tabela = entrada * self._entrada + pedido.max_tokens_de_saida * self._saida
+        return tabela * self._vezes_a_tabela(entrada)
 
     def completar(self, pedido: Pedido) -> Resposta:
         impressao = pedido.impressao()

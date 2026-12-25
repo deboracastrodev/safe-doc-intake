@@ -29,8 +29,8 @@ from safe_doc_intake.modelo import (
     Resposta,
     texto_da_linha_de_base,
 )
-from safe_doc_intake.openrouter import ErroDoProvedor, QuedaDeRede
 from safe_doc_intake.pipe import processar
+from safe_doc_intake.provedor import ErroDoProvedor, QuedaDeRede
 from safe_doc_intake.saneamento import MAXIMO_DE_CARACTERES
 
 BRACOS = ("pipe", "linha_de_base", "texto_do_arquivo")

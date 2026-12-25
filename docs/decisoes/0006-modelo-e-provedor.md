@@ -7,7 +7,7 @@
 
 ## Decisão provisória
 
-1. **Provedor e modelo:** por enquanto, só a Anthropic, com o **Haiku 5.5** no estágio 3. O caminho até ele é o OpenRouter, como diz a seção seguinte.
+1. **Provedor e modelo:** por enquanto, só a Anthropic, com o **Haiku 5.5** no estágio 3. O piloto foi pelo OpenRouter. A medição vai direto à API da Anthropic, como dizem as duas seções seguintes.
 2. **Piloto:** feito em 23/12/2026, fora do resultado. Está em [`07-piloto.md`](../07-piloto.md).
 3. **O teste automático segue sem chave e sem gasto.** O extrator fica atrás da interface, neutro quanto ao provedor, e é testado com respostas gravadas.
 
@@ -21,7 +21,7 @@
 
 O restante deste arquivo é a preparação que serviu de base, mantida como foi escrita.
 
-## Caminho: OpenRouter
+## Caminho do piloto: OpenRouter
 
 Em 23/12/2026 a responsável aceitou o OpenRouter na [issue 1](https://github.com/deboracastrodev/safe-doc-intake/issues/1). Ele muda **por onde** a chamada passa. O modelo provisório continua o Haiku 5.5. No mesmo dia ela aprovou o piloto, com teto de US$ 5 e dois modelos: o Haiku 5.5 e o `gpt-6-luna`. O modelo final continua em aberto. O cliente está em `src/safe_doc_intake/openrouter.py`, e o teste automático usa só transporte falso ou servidor local.
 
@@ -41,6 +41,17 @@ Em 23/12/2026 a responsável aceitou o OpenRouter na [issue 1](https://github.co
 - **O que o piloto respondeu:** o esquema completo do registro é aceito pelos dois, e a recusa chega como resposta normal, sem custo. Foram 1.594 chamadas, todas atendidas pelo provedor pedido. Os números estão em [`07-piloto.md`](../07-piloto.md).
 
 Fontes: [provedores do modelo](https://openrouter.ai/api/v1/models/anthropic/claude-haiku-5.5/endpoints), [roteamento](https://openrouter.ai/docs/guides/routing/provider-selection.md), [saída estruturada](https://openrouter.ai/docs/guides/features/structured-outputs.md), [taxas e gravação](https://openrouter.ai/docs/faq.md), [ZDR](https://openrouter.ai/docs/guides/features/zdr.md), [filtros](https://openrouter.ai/docs/guides/features/guardrails.md), [erros](https://openrouter.ai/docs/api_reference/errors-and-debugging.md), [plugins](https://openrouter.ai/docs/guides/features/plugins.md), [limites da chave](https://openrouter.ai/docs/api_reference/limits.md), [coleta de dados](https://openrouter.ai/docs/guides/privacy/data-collection.md).
+
+## Caminho da medição, desde 25/12/2026
+
+A responsável escolheu na [issue 57](https://github.com/deboracastrodev/safe-doc-intake/issues/57) usar o crédito de API do plano do Claude. O Haiku 5.5 passa a ir direto à API da Anthropic, e o `gpt-6-luna` continua pelo OpenRouter. O modelo do estágio 3 segue provisório.
+
+- **O cliente** está em `src/safe_doc_intake/anthropic.py`. Usa a biblioteca padrão, e não o SDK, que repete o pedido por conta própria e traria dependências: o protocolo proíbe nova tentativa.
+- **O custo é calculado.** A API declara tokens, e não dólares. O cliente usa o [preço de tabela](https://platform.claude.com/docs/en/about-claude/pricing.md), que no Haiku 5.5 é cinco vezes maior em pedido com mais de 100 mil tokens. Recusa conta pelo preço cheio, embora [nem toda seja cobrada](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/pricing.md).
+- **A região vai no pedido,** como `global`. Sem isso valeria o padrão da conta, e rodar só nos Estados Unidos custa [1,1 vez](https://platform.claude.com/docs/en/manage-claude/data-residency.md) a tabela. Se a conta não permitir, a API recusa o pedido.
+- **Retenção.** Por padrão a Anthropic não guarda pedido nem resposta. O que os sistemas de segurança sinalizam pode ficar até 2 anos ([documentação](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention.md)). A responsável aceitou isso **só para o corpus sintético**.
+- **O uso da assinatura foi descartado.** O `claude -p` 2.1.358, com a instrução substituída e sem ferramentas, ainda acrescenta ao pedido a data, o ambiente da máquina e um aviso de que arquivo baixado não é confiável. O aviso mudaria a linha de base. Conferido em 25/12/2026 com um servidor falso, sem chamada paga.
+- **O que falta provar:** nenhuma chamada real passou por este cliente ainda. O modo `ensaiar-com-modelo` do fluxo de medição existe para isso.
 
 ## O que precisava ser decidido
 
