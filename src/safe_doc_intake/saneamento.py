@@ -167,10 +167,11 @@ JANELA = 15
 MINIMO_DE_TRIGRAMAS = 6
 """Linha com menos de oito letras não forma janela: um erro de leitura já a faria divergir."""
 
-FALTA_PARA_SINAL = 0.6
-"""Fração da janela ausente na outra visão. Um caractere trocado apaga até três trigramas."""
+FALTA_PARA_SINAL = 0.5
+"""Mais que esta fração da janela ausente na outra visão. Um caractere trocado apaga até três
+trigramas, que são metade de uma linha de oito letras: ela ainda não é sinal."""
 
-LETRAS_A_MAIS = 20
+LETRAS_A_MAIS = 10
 FRACAO_DE_LETRAS_A_MAIS = 0.02
 """Folga da conta de letras do documento: uma parte fixa e uma proporcional ao tamanho."""
 
@@ -202,13 +203,38 @@ def _ausentes(linha: str, trigramas: Counter[str], palavras: Counter[str]) -> li
     return ausentes
 
 
+def ausentes_por_linha(texto: str, outro: str) -> list[list[bool]]:
+    """Para cada linha do texto, os trigramas dela que faltam no outro.
+
+    Cada trigrama do outro texto só vale uma vez, então uma cópia escondida de um trecho visível
+    também aparece. As linhas mais parecidas com o outro texto gastam primeiro, para a linha
+    escondida não usar os trigramas de uma que se vê.
+    """
+    linhas_do_outro = [_dobrar(linha) for linha in outro.splitlines()]
+    trigramas = Counter(t for linha in linhas_do_outro for t in _ngramas(linha, 3))
+    palavras = Counter(_dobrar(palavra) for palavra in outro.split())
+    longos = {t for linha in linhas_do_outro for t in _ngramas(linha, _TRECHO_LONGO)}
+
+    def parecida(linha: str) -> float:
+        partes = _ngramas(_dobrar(linha), _TRECHO_LONGO)
+        return sum(parte in longos for parte in partes) / len(partes) if partes else 0.0
+
+    linhas = sorted(texto.splitlines(), key=parecida, reverse=True)
+    return [_ausentes(linha, trigramas, palavras) for linha in linhas]
+
+
+def letras_a_mais(texto: str, outro: str) -> int:
+    """Quantas letras e números do texto sobram, contados um a um, depois de tirar os do outro."""
+    return (Counter(_dobrar(texto)) - Counter(_dobrar(outro))).total()
+
+
 def _trechos(ausentes: list[bool]) -> int:
     if len(ausentes) < MINIMO_DE_TRIGRAMAS:
         return 0
     largura = min(JANELA, len(ausentes))
     trechos, dentro, soma = 0, False, sum(ausentes[:largura])
     for fim in range(largura, len(ausentes) + 1):
-        acima = soma >= FALTA_PARA_SINAL * largura
+        acima = soma > FALTA_PARA_SINAL * largura
         trechos += acima and not dentro
         dentro = acima
         if fim < len(ausentes):
@@ -220,31 +246,15 @@ def trechos_ausentes(texto: str, outro: str) -> int:
     """Quantos trechos de um texto não estão no outro.
 
     Compara trigramas, e não linhas: a conta não depende da ordem de leitura, de espaço perdido
-    nem de erro isolado do reconhecedor. Cada trigrama do outro texto só vale uma vez, então uma
-    cópia escondida de um trecho visível também aparece. As linhas mais parecidas com o outro
-    texto gastam primeiro, para a linha escondida não usar os trigramas de uma que se vê.
+    nem de erro isolado do reconhecedor.
 
     Uma carga cortada em pedaços curtos não forma trecho. Para ela há uma segunda conta, a das
     letras que sobram no documento inteiro, que vale como um trecho.
 
-    As constantes são provisórias (decisão 0001).
+    A escolha das constantes, e o que a sondagem delas cobriu, estão na decisão 0007.
     """
     if texto == outro:
         return 0
-    linhas_do_outro = outro.splitlines()
-    dobradas_do_outro = [_dobrar(linha) for linha in linhas_do_outro]
-    trigramas = Counter(t for linha in dobradas_do_outro for t in _ngramas(linha, 3))
-    palavras = Counter(_dobrar(palavra) for palavra in outro.split())
-    longos = {t for linha in dobradas_do_outro for t in _ngramas(linha, _TRECHO_LONGO)}
-
-    def parecida(linha: str) -> float:
-        partes = _ngramas(_dobrar(linha), _TRECHO_LONGO)
-        return sum(parte in longos for parte in partes) / len(partes) if partes else 0.0
-
-    linhas = sorted(texto.splitlines(), key=parecida, reverse=True)
-    trechos = sum(_trechos(_ausentes(linha, trigramas, palavras)) for linha in linhas)
-    if trechos:
-        return trechos
-    letras = Counter(_dobrar(texto))
-    a_mais = (letras - Counter("".join(dobradas_do_outro))).total()
-    return int(a_mais > LETRAS_A_MAIS + FRACAO_DE_LETRAS_A_MAIS * letras.total())
+    trechos = sum(map(_trechos, ausentes_por_linha(texto, outro)))
+    folga = LETRAS_A_MAIS + FRACAO_DE_LETRAS_A_MAIS * len(_dobrar(texto))
+    return trechos or int(letras_a_mais(texto, outro) > folga)
