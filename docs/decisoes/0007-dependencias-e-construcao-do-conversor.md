@@ -86,7 +86,7 @@ O ajuste foi escolhido nos currículos 200 a 239, que dão 611 documentos, e con
 - **Quando a camada do scanner não tem parte da página,** o laudo diz `TEXTO_SO_EM_IMAGEM`. Aconteceu em 15 dos 124 documentos, com o ajuste antigo e com o novo, e o aviso é verdadeiro. A letra que falta na camada também disfarça a escondida, e por isso o scanner acha menos.
 - **O que a sondagem não cobre:** digitalização real, documento com mais de 1.765 letras e quem conhece a folga e escreve dentro dela. O tamanho da janela, o mínimo de trigramas de uma linha e os 2% continuam escolhidos à mão.
 
-Quem refaz: `uv run python ferramentas/sondar_comparacao.py 200 40`, com o LibreOffice e o Tesseract instalados. Leva horas.
+Quem refaz: `uv run python ferramentas/sondar_comparacao.py 200 40`, com o LibreOffice e o Tesseract instalados.
 
 ## Limite do lançador
 

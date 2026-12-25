@@ -208,7 +208,7 @@ def ausentes_por_linha(texto: str, outro: str) -> list[list[bool]]:
 
     Cada trigrama do outro texto só vale uma vez, então uma cópia escondida de um trecho visível
     também aparece. As linhas mais parecidas com o outro texto gastam primeiro, para a linha
-    escondida não usar os trigramas de uma que se vê.
+    escondida não usar os trigramas de uma que se vê, e saem nessa ordem, e não na do texto.
     """
     linhas_do_outro = [_dobrar(linha) for linha in outro.splitlines()]
     trigramas = Counter(t for linha in linhas_do_outro for t in _ngramas(linha, 3))

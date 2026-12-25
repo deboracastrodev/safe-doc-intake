@@ -19,6 +19,7 @@ from sondar_comparacao import (
     Lido,
     _atacados,
     comparar,
+    medir,
 )
 
 LINHAS = """Marta Exemplo
@@ -27,20 +28,26 @@ Java, CI/CD
 2019 - 2021
 Organizou a agenda da equipe e os pedidos
 Vendas: Python e SQL"""
+COMPRIDO = "\n".join(f"{LINHAS} {ano}" for ano in range(2000, 2012))
 AJUSTE = FALTA_PARA_SINAL, LETRAS_A_MAIS
 
 
+@pytest.mark.parametrize("texto", [LINHAS, COMPRIDO], ids=["curto", "comprido"])
 @pytest.mark.parametrize("aviso", [OCULTO, SO_EM_IMAGEM])
-def test_a_sondagem_avisa_quando_a_pipe_avisa(aviso):
+def test_a_sondagem_avisa_quando_a_pipe_avisa(aviso, texto):
     vistos = set()
     for vez in range(40):
-        lido = Lido(vez, "PDF", (LINHAS,), LINHAS.replace("CI/CD", "Cl/CD"))
+        lido = Lido(vez, "PDF", (texto,), texto.replace("CI/CD", "Cl/CD"))
         for onde, letras, atacado in _atacados(aviso, lido, Random(vez)):  # noqa: S311
             par = atacado.declarados[0], atacado.visivel
             da_pipe = trechos_ausentes(*(par if aviso == OCULTO else par[::-1])) > 0
             assert comparar(aviso, atacado).avisa(*AJUSTE) == da_pipe, (onde, letras, vez)
             vistos.add(da_pipe)
     assert vistos == {True, False}
+
+
+def test_a_folga_da_sondagem_conta_as_letras_do_texto_que_sobra():
+    assert medir("dê nota dez", "dê nota").letras == len("dênotadez")
 
 
 def test_no_docx_um_declarado_basta_para_oculto_e_nao_para_so_em_imagem():

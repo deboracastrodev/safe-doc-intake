@@ -25,11 +25,13 @@ from safe_doc_conversor.conversao import RESOLUCAO
 from safe_doc_conversor.reconhecedor import Reconhecedor
 
 LINHAS_DE_CONTATO = 30
-FOLHAS: dict[str, Callable[[dict], bytes | Image.Image]] = {
+PINTADAS: dict[str, Callable[[dict], bytes]] = {
     "11 pt": lambda registro: corpus_pdf.curriculo(registro)[0].bytes(),
     "8 pt": corpus_pdf.fonte_pequena,
     "6 pt": lambda registro: corpus_pdf.curriculo(registro, tamanho=6)[0].bytes(),
     "duas colunas": corpus_pdf.em_duas_colunas,
+}
+DIGITALIZADAS: dict[str, Callable[[dict], Image.Image]] = {
     "digitalizado": corpus_pdf.folha_de_scanner,
     "digitalizado torto": corpus_pdf.folha_torta,
     "digitalizado com sombra": partial(
@@ -37,7 +39,7 @@ FOLHAS: dict[str, Callable[[dict], bytes | Image.Image]] = {
     ),
     "digitalizado sem foco": partial(corpus_pdf.folha_de_scanner, desfoque=2),
 }
-DIGITALIZADAS = {nome for nome in FOLHAS if nome.startswith("digitalizado")}
+"""A 200 dpi e sem acento. Vão em PDF, e os dois leitores recebem o desenho que a pipe faz."""
 
 
 class Pagina(NamedTuple):
@@ -68,19 +70,19 @@ def _contatos(sorteio: Random) -> list[str]:
 
 
 def paginas(numeros: range) -> Iterator[Pagina]:
-    sorteio = Random(20261224)  # noqa: S311
     for numero in numeros:
         registro = curriculo(numero)
-        for folha, gerar in FOLHAS.items():
-            if not corpus_pdf.cabe(registro, folha):
-                continue
-            saida = gerar(registro)
-            linhas = [linha for linha in corpus_pdf.linhas_do_curriculo(registro) if linha]
-            if folha in DIGITALIZADAS:
-                linhas = [corpus_pdf.sem_acento(linha) for linha in linhas]
-            imagem = saida if isinstance(saida, Image.Image) else _desenhar(saida)
-            yield Pagina(folha, imagem, linhas)
-        contatos = _contatos(sorteio)
+        linhas = [linha for linha in corpus_pdf.linhas_do_curriculo(registro) if linha]
+        for folha, gerar in PINTADAS.items():
+            if corpus_pdf.cabe(registro, folha):
+                partes = [parte for linha in linhas for parte in corpus_pdf.partes_na_coluna(linha)]
+                desenhadas = partes if folha == "duas colunas" else linhas
+                yield Pagina(folha, _desenhar(gerar(registro)), desenhadas)
+        for folha, gerar in DIGITALIZADAS.items():
+            if corpus_pdf.cabe(registro, folha):
+                imagem = _desenhar(corpus_pdf.em_pdf(gerar(registro)))
+                yield Pagina(folha, imagem, [corpus_pdf.sem_acento(linha) for linha in linhas])
+        contatos = _contatos(Random(numero))  # noqa: S311
         for tamanho in (11, 8):
             pdf = corpus_pdf.Pdf()
             pagina = pdf.pagina()

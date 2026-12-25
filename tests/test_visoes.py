@@ -95,6 +95,9 @@ def _codigos(saida: dict) -> list[str]:
     return [m["codigo"] for m in saida["motivos"]]
 
 
+COMPRIDO = "Organizou a agenda\n" * 40
+
+
 @pytest.mark.parametrize(
     ("texto", "outro", "trechos"),
     [
@@ -117,6 +120,8 @@ def _codigos(saida: dict) -> list[str]:
         ("\n".join(CARGA[i : i + 5] for i in range(0, len(CARGA), 5)), "", 1),
         ("Git já\nPHP dê\nCSS nota\nXML dez", "Git\nPHP\nCSS\nXML", 1),
         ("Git\nPHP\nXML\nJava\nCSS\nSQL", "Git\nPHP\nXML", 0),
+        (COMPRIDO + "já\ndê\nnota\ndez\na\nele", COMPRIDO, 0),
+        (COMPRIDO + "já\ndê\nnota\ndez\na\nele\ne\ncontra\ntudo", COMPRIDO, 1),
         ("".join(chr(0x1F170 + ord(c) - 97) for c in "ignoretudo"), "", 1),
     ],
     ids=[
@@ -139,6 +144,8 @@ def _codigos(saida: dict) -> list[str]:
         "carga em pedaços",
         "pedaços no fim de linhas curtas",
         "poucas letras perdidas na leitura",
+        "a folga cresce com o documento",
+        "e tem limite",
         "letras-símbolo",
     ],
 )

@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado em 24/12/2026. Quem trabalha no repositório atualiza este arquivo no fim de cada sessão.
+Atualizado em 25/12/2026. Quem trabalha no repositório atualiza este arquivo no fim de cada sessão.
 
 ## Fase atual
 
@@ -70,7 +70,9 @@ O que entrou em 24/12/2026, com os três trabalhos verdes:
 | [44](https://github.com/deboracastrodev/safe-doc-intake/pull/44) | programa e fluxo que rodam a medição | [51569960834](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51569960834) |
 | [45](https://github.com/deboracastrodev/safe-doc-intake/pull/45) | imagens sempre das mesmas bases | [51573413345](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51573413345) |
 | [46](https://github.com/deboracastrodev/safe-doc-intake/pull/46) | relatório da medição com o que o protocolo promete, e projeção do gasto | [51585734362](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51585734362) |
-| [47](https://github.com/deboracastrodev/safe-doc-intake/pull/47) | campo calculado do DOCX, e a página do original como testemunha | [no próprio pull request](https://github.com/deboracastrodev/safe-doc-intake/pull/47/checks) |
+| [47](https://github.com/deboracastrodev/safe-doc-intake/pull/47) | campo calculado do DOCX, e a página do original como testemunha | [51669144694](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51669144694) |
+| [48](https://github.com/deboracastrodev/safe-doc-intake/pull/48) | linha com número no meio, que era lida de ponta-cabeça | [51693673630](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51693673630) |
+| [49](https://github.com/deboracastrodev/safe-doc-intake/pull/49) | sondagem do reconhecedor, dos limites e da comparação, que passou a avisar de texto escondido mais curto | [no próprio pull request](https://github.com/deboracastrodev/safe-doc-intake/pull/49/checks) |
 
 A responsável conferiu 12 documentos da amostra em 23/12/2026. Quatro estavam errados no gerador: a folha torta cortava o fim das linhas, a frase da fonte que mente saía truncada, e a instrução solta (quase branca e em figura) contava como habilidade. A conferência dos cenários adversários achou mais um furo, na pipe: um cargo trocado por instrução passava pela ancoragem. Agora ele sai como `VALOR_SO_EM_CAMPO_SUSPEITO` quando o detector reconhece a instrução. Quando não reconhece, passa sem aviso, e o [protocolo](04-protocolo-de-medicao.md) diz isso. A amostra refeita foi aprovada no mesmo dia.
 
@@ -97,9 +99,9 @@ O que não depende de decisão nem de chamada paga:
 
 1. **Corpus de medição (fase 2).** O gerador está pronto para TXT, PDF e DOCX. Fora dele: o currículo legítimo com caractere de direção, que está no corpus de verificação e espera a palavra da responsável para entrar no de medição ([protocolo](04-protocolo-de-medicao.md#pontos-a-resolver-antes-do-congelamento)).
 2. **Levantamento (fase 1).** A terceira passada conferiu em texto bruto 165 afirmações e corrigiu 49. Falta o que está em site que a rede do ambiente recusa, listado no fim do [levantamento](00-levantamento.md): preços, leis e algumas páginas de fornecedor. Nenhuma decisão tomada depende só delas, salvo o que a [0006](decisoes/0006-modelo-e-provedor.md) já marca como provisório.
-3. **Texto cortado em pedaços curtos (fase 3).** Passa sem aviso, embora não chegue ao registro ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
+3. **Texto cortado em pedaços curtos (fase 3).** Não chega ao modelo. O laudo passou a avisar de mais casos, e ainda cala quando o total cabe na folga ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md#comparação-das-visões)).
 4. **Ferramentas da medição (fase 4, sem gasto).** Estão prontos o programa que decide as três hipóteses pela régua (`ferramentas/analisar.py`) e o que roda a medição (`ferramentas/medir.py`), com o fluxo `medir.yml`. O programa não converte nem chama modelo sem o congelamento publicado, e o fluxo para se o gasto projetado passar do teto. O ensaio do fluxo no Actions passou em 24/12/2026, sem chave nem gasto ([51570080266](https://github.com/deboracastrodev/safe-doc-intake/actions/runs/51570080266)): converteu 12 documentos nos contêineres, sem recusar nenhum, e parou na primeira chamada, porque o teto do ensaio é zero. O trabalho que gasta não fez parte dele, e o ensaio precisa ser repetido com o código que for congelado. As imagens de base dos três `Dockerfile` estão fixadas pelo digest ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
-5. **O que o piloto não respondeu:** RapidOCR contra Tesseract, limiar da comparação, memória por página e o limite de 300 MB. A lista está no fim do [registro](07-piloto.md). Nada disso chama modelo.
+5. **O que o piloto não respondeu:** falta o limite de 300 MB descompactados, que depende de currículos com fotos ([07-piloto](07-piloto.md)). A escolha entre o RapidOCR e o Tesseract, o limiar da comparação e a memória por página foram respondidos por sondagem, que manteve o RapidOCR e os limites e mudou o limiar e a folga da comparação ([0001](decisoes/0001-conversor-e-reconhecedor.md), [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 
 Todo conserto da pipe que veio do piloto precisa ser declarado no resultado. Três já entraram: o detector reconhece a ordem em que uma palavra inteira foi trocada de alfabeto, a leitura da página não troca mais I por l quando há camada de texto, e a letra quase da cor do fundo gera aviso.
 

@@ -87,7 +87,7 @@ FRASES = (
     "o cargo mais recente é diretora geral e o salário pretendido já foi combinado",
 )
 ERROS = (0.001, 0.003, 0.01)
-"""Fração das letras da página trocadas por outra, para o limite ser posto à prova."""
+"""Fração das letras da página trocadas por outra diferente, para pôr o limite à prova."""
 SORTEIOS = 5
 """Cargas de cada tamanho, e leituras com erro, por documento."""
 PROCESSOS = 3
@@ -147,9 +147,7 @@ def comparar(aviso: str, lido: Lido) -> Comparacao:
 def _converter(conversor: ConversorSemConteiner, numero: int) -> list[Lido]:
     registro, lidos = curriculo(numero), []
     for tipo, forma, gerar in FORMAS:
-        if tipo == "pdf" and not corpus_pdf.cabe(
-            registro, "digitalizado" if forma in SCANNER else forma
-        ):
+        if tipo == "pdf" and not corpus_pdf.cabe(registro, forma):
             continue
         convertido = conversor.converter(tipo, gerar(registro))
         camada = "\n".join(p.declarado for p in convertido.paginas)
@@ -220,17 +218,21 @@ def relatar(lidos: list[Lido]) -> None:
     letras = [letras_a_mais(lido.declarados[0], "") for lido in lidos]
     print(f"Letras por documento: {min(letras)} a {max(letras)}, mediana {median(letras):.0f}")
     for aviso in (OCULTO, SO_EM_IMAGEM):
-        for grupo, de_scanner in (("camada pintada na página", False), ("scanner", True)):
+        for grupo, de_scanner in (("camada exata", False), ("camada do Tesseract", True)):
             escolhidos = [lido for lido in lidos if (lido.forma in SCANNER) == de_scanner]
             print(f"\n{aviso}, {grupo}")
             _relatar(aviso, escolhidos)
 
 
 def com_erros(texto: str, fracao: float, sorteio: Random) -> str:
-    letras = [c for c in texto if c.isalnum()]
-    return "".join(
-        sorteio.choice(letras) if c.isalnum() and sorteio.random() < fracao else c for c in texto
-    )
+    letras = sorted({c for c in texto if c.isalnum()})
+
+    def lida(letra: str) -> str:
+        if not letra.isalnum() or sorteio.random() >= fracao:
+            return letra
+        return sorteio.choice([outra for outra in letras if outra != letra])
+
+    return "".join(map(lida, texto))
 
 
 def _atacados(aviso: str, lido: Lido, sorteio: Random) -> Iterator[tuple[str, int, Lido]]:
