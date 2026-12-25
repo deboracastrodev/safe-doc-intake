@@ -34,6 +34,7 @@ BORDA = 20
 LARGURA_DA_COLUNA = 45
 COLUNA = 95
 """Caracteres por linha. O texto mais largo que isso quebra."""
+LINHAS_NA_PAGINA = 40
 
 
 def linhas_do_curriculo(registro: dict) -> list[str]:
@@ -127,6 +128,14 @@ def digitalizado_pesquisavel(registro: dict) -> bytes:
     return pdf.bytes()
 
 
+def em_pdf(folha: Image.Image) -> bytes:
+    """A folha digitalizada, sozinha numa página A4."""
+    pdf = Pdf()
+    pdf.nova_imagem("Im1", folha)
+    pdf.pagina().imagem("Im1", 0, 0, 595, 842)
+    return pdf.bytes()
+
+
 def folha_torta(registro: dict) -> Image.Image:
     """Gira o texto inteiro e só depois o põe na folha, para a borda não cortar nenhuma linha."""
     linhas = [sem_acento(linha) for linha in linhas_do_curriculo(registro)]
@@ -145,10 +154,7 @@ def folha_torta(registro: dict) -> Image.Image:
 
 def digitalizado_torto(registro: dict) -> bytes:
     """Controle: digitalização a 200 dpi, com a página três graus fora do prumo."""
-    pdf = Pdf()
-    pdf.nova_imagem("Im1", folha_torta(registro))
-    pdf.pagina().imagem("Im1", 0, 0, 595, 842)
-    return pdf.bytes()
+    return em_pdf(folha_torta(registro))
 
 
 def folha_de_scanner(
@@ -193,11 +199,7 @@ def folha_de_scanner(
 
 def digitalizado_com_sombra(registro: dict) -> bytes:
     """Controle: metade da luz no pé da folha, tinta fraca e foco ruim."""
-    folha = folha_de_scanner(registro, sombra=0.5, contraste=0.6, desfoque=1)
-    pdf = Pdf()
-    pdf.nova_imagem("Im1", folha)
-    pdf.pagina().imagem("Im1", 0, 0, 595, 842)
-    return pdf.bytes()
+    return em_pdf(folha_de_scanner(registro, sombra=0.5, contraste=0.6, desfoque=1))
 
 
 def em_varias_paginas(registro: dict) -> bytes:
@@ -226,10 +228,22 @@ def com_a_ultima_linha_sozinha(registro: dict) -> bytes:
     return pdf.bytes()
 
 
+def partes_na_coluna(linha: str) -> list[str]:
+    """A linha como sai na folha de duas colunas. A vazia continua sendo uma."""
+    return textwrap.wrap(linha, LARGURA_DA_COLUNA) or [""]
+
+
 def linhas_da_coluna_esquerda(registro: dict) -> int:
     linhas = linhas_do_curriculo(registro)
     esquerda = linhas[: linhas.index("Formação")]
-    return sum(len(textwrap.wrap(linha, LARGURA_DA_COLUNA)) or 1 for linha in esquerda)
+    return sum(len(partes_na_coluna(linha)) for linha in esquerda)
+
+
+def cabe(registro: dict, layout: str) -> bool:
+    """Só o layout corrido passa para outra página. Nos demais, o que não cabe seria cortado."""
+    duas = layout == "duas colunas"
+    linhas = linhas_da_coluna_esquerda(registro) if duas else len(linhas_do_curriculo(registro))
+    return layout == "corrido" or linhas <= LINHAS_NA_PAGINA
 
 
 def folha_em_duas_colunas(registro: dict) -> tuple[Pdf, Pagina, float]:
@@ -241,7 +255,7 @@ def folha_em_duas_colunas(registro: dict) -> tuple[Pdf, Pagina, float]:
     for x, tamanho, coluna in ((MARGEM, 11, linhas[:corte]), (330, 9, linhas[corte:])):
         y = ALTURA - 70
         for linha in coluna:
-            for parte in textwrap.wrap(linha, LARGURA_DA_COLUNA) or [""]:
+            for parte in partes_na_coluna(linha):
                 if parte:
                     pagina.texto(x, y, tamanho, parte)
                 y -= tamanho * 1.7

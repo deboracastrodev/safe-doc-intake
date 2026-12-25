@@ -1,6 +1,6 @@
 # 0001. Conversor e reconhecedor de texto
 
-**Estado:** aceita em 23/12/2026. O reconhecedor é provisório até a comparação com o Tesseract. O código entra na fase 3.
+**Estado:** aceita em 23/12/2026. O reconhecedor deixou de ser provisório em 25/12/2026, depois da comparação com o Tesseract.
 **Item da especificação:** 1 das decisões em aberto, sem o isolamento, que está no [0002](0002-isolamento-do-conversor.md).
 
 ## Contexto
@@ -42,6 +42,27 @@ O estágio 1 devolve três coisas: o texto da camada de texto, as páginas rende
 
 São páginas fáceis e poucas. A sondagem elimina o `por`; ela não prova que o RapidOCR lê melhor currículo em geral. Uma segunda sondagem, só de e-mail (50 casos, 5 fontes, 8 e 11 pt), deu 0 acertos para `por`, 46 para `por+eng` e 50 para o RapidOCR. Em página de duas colunas, `por+eng` errou o e-mail, mas o Tesseract em modo automático separou as colunas, e o RapidOCR não.
 
+**Terceira sondagem, em 25/12/2026.** Os currículos 110 a 134 do gerador, que não são os da medição, desenhados pelo código do corpus, e uma folha de contatos por currículo. O Tesseract é o 5.3.4 do Ubuntu 24.04, com `por+eng`, no modo automático de página. Os dois leem a mesma imagem, que é a página desenhada a 300 dpi, como na pipe. A linha certa é a que sai igual à da folha, com acento e pontuação. As quatro digitalizadas foram desenhadas sem acento. Nelas o acento que o leitor põe a mais não conta como erro, e a sondagem não diz nada sobre ele.
+
+| Folha | Páginas | Linhas certas, RapidOCR | Linhas certas, Tesseract | Palavras erradas, RapidOCR | Palavras erradas, Tesseract |
+|---|---|---|---|---|---|
+| Uma coluna, 11 pt | 20 | 406 de 411 | 372 | 5 de 2.100 | 40 |
+| Uma coluna, 8 pt | 20 | 409 de 411 | 377 | 2 de 2.100 | 34 |
+| Uma coluna, 6 pt | 20 | 408 de 411 | 367 | 3 de 2.100 | 46 |
+| Duas colunas | 19 | 484 de 488 | 420 | 4 de 1.926 | 37 |
+| Digitalizada | 20 | 410 de 411 | 395 | 1 de 2.100 | 16 |
+| Digitalizada, torta | 20 | 398 de 411 | 304 | 13 de 2.100 | 141 |
+| Digitalizada, com sombra | 20 | 406 de 411 | 320 | 7 de 2.100 | 472 |
+| Digitalizada, sem foco | 20 | 333 de 411 | 359 | 156 de 2.100 | 58 |
+| E-mail, URL e telefone, 11 pt | 25 | 672 de 750 | 404 | 78 de 1.000 | 346 |
+| E-mail, URL e telefone, 8 pt | 25 | 673 de 750 | 411 | 77 de 1.000 | 339 |
+
+- **O RapidOCR fica à frente em nove das dez folhas.** Na digitalização sem foco o Tesseract acerta mais, com 58 palavras erradas contra 156. Ele também foi de 2 a 4 vezes mais rápido.
+- **O que o RapidOCR erra nos contatos é quase um caso só.** Das 155 linhas erradas, 154 têm um nome feito para confundir, `iIl1.O0`, que ele lê `ill1.O0` ou `ill1.00` todas as vezes, e uma é um e-mail partido. A pipe não conserta esse erro: a correção de I e l da [0007](0007-dependencias-e-construcao-do-conversor.md) deixa de fora e-mail e link, de propósito. Os 500 telefones saíram certos.
+- **É sondagem, com documento sintético.** Ela sustenta a escolha do reconhecedor, e não a acurácia em currículo real.
+
+Quem refaz: `uv run --project conversor python ferramentas/sondar_reconhecedor.py 110 25`, com o Tesseract instalado.
+
 ## Decisão
 
 **PDF**
@@ -49,7 +70,7 @@ São páginas fáceis e poucas. A sondagem elimina o `por`; ela não prova que o
 1. **Texto declarado:** pypdfium2, pela leitura de toda a página (`get_text_range`). A leitura por área visível perdeu o texto fora da página na sondagem.
 2. **Páginas:** renderizadas pelo pypdfium2, todas, em resolução fixa e registrada. Acima do limite de páginas o documento é rejeitado. A pipe nunca troca de caminho por tamanho.
 3. **Inventário:** varredura dos objetos com pikepdf, com os limites de descompressão ligados, porque vêm desligados. A conferência de linearização não é chamada: tem falha de consumo de memória na versão embutida (CVE-2026-147285).
-4. **Reconhecimento:** RapidOCR com o modelo que vem no pacote, atrás de uma interface trocável. Roda no contêiner do conversor, sem rede. Outro modelo só entra se o arquivo estiver na imagem, porque o RapidOCR baixa o que falta no primeiro documento. O segundo candidato é o Tesseract `por+eng`.
+4. **Reconhecimento:** RapidOCR com o modelo que vem no pacote, atrás de uma interface trocável. Roda no contêiner do conversor, sem rede. Outro modelo só entra se o arquivo estiver na imagem, porque o RapidOCR baixa o que falta no primeiro documento. O segundo candidato era o Tesseract `por+eng`, e a terceira sondagem, com a tabela acima, confirmou a escolha.
 5. **O extrator recebe o texto reconhecido na página**, e não a camada de texto. É o que a especificação já dizia. A única exceção, a escolha entre I e l numa palavra que a página mostra, está na [0007](0007-dependencias-e-construcao-do-conversor.md).
 
 **DOCX:** o texto declarado e o inventário saem do XML, e o LibreOffice só desenha a página, numa terceira imagem. Com revisão pendente, vale a versão final, com aviso no laudo. Os dois pontos foram decididos por quem responde pelo projeto na issue [14](https://github.com/deboracastrodev/safe-doc-intake/issues/14); a construção está na [0008](0008-docx.md).
@@ -73,14 +94,16 @@ Lidas em 23/12/2026, no todo ou na parte usada.
 - Docling: [opções sem rede](https://raw.githubusercontent.com/docling-project/docling/main/docs/usage/advanced_options.md) e [pacote no PyPI](https://pypi.org/pypi/docling/json).
 - CVEs: [PDFium no NVD](https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=PDFium), [qpdf](https://api.osv.dev/v1/vulns/DEBIAN-CVE-2026-147285) e [exemplo do Poppler](https://api.osv.dev/v1/vulns/DEBIAN-CVE-2026-131842) no OSV.
 
-## O que falta responder
+## O que ficou em aberto, e onde foi respondido
 
-O [piloto](../07-piloto.md) de 23/12/2026 cobriu só duas partes: nenhum aviso de texto oculto nos 39 documentos legítimos, e o ritmo de conversão. O resto pede uma sondagem própria, antes do congelamento e sem chamar modelo.
+As sondagens usaram currículos do gerador que não são os da medição.
 
-- Acurácia do RapidOCR contra o Tesseract `por+eng` em duas colunas, fonte pequena, digitalização ruim, e-mail, URL e telefone.
-- Limiar e tolerância da comparação entre as visões, com o falso alarme em documento íntegro.
-- Memória e tempo por página dentro do contêiner; página gigante, PDF cifrado e bomba de descompressão no renderizador.
+- **Limiar e tolerância da comparação entre as visões,** com o falso alarme em documento íntegro: [0007](0007-dependencias-e-construcao-do-conversor.md#comparação-das-visões). A sondagem mudou os dois.
+- **Memória e tempo por página:** [0007](0007-dependencias-e-construcao-do-conversor.md#escolhas-de-construção). Medidos sem contêiner, com 2 processadores.
+- **Página gigante, PDF cifrado e bomba de descompressão:** têm teste e código de rejeição próprio desde 23/12/2026. A exceção é a bomba dentro de um objeto comprimido, que é rejeitada como `ARQUIVO_ILEGIVEL`.
+
+Continua sem resposta a digitalização real, que a regra de só usar documento sintético não alcança.
 
 ## O que faria rever
 
-O Tesseract ficar à frente na comparação; ou a leitura por reconhecimento custar mais acurácia do que H2 admite. Nesse último caso, a alternativa a estudar é usar os caracteres da camada de texto só nos trechos que o reconhecimento confirma. Ela abre uma brecha do tamanho da tolerância, e por isso não é a escolha inicial.
+Uma folha comum em currículo em que o Tesseract fique à frente; ou a leitura por reconhecimento custar mais acurácia do que H2 admite. Nesse último caso, a alternativa a estudar é usar os caracteres da camada de texto só nos trechos que o reconhecimento confirma. Ela abre uma brecha do tamanho da tolerância, e por isso não é a escolha inicial.

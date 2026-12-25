@@ -245,7 +245,7 @@ Os itens que estavam em aberto têm registro em [`docs/decisoes/`](decisoes/READ
 
 | Item | Registro | Estado |
 |---|---|---|
-| Conversor e reconhecedor de texto | [0001](decisoes/0001-conversor-e-reconhecedor.md) | aceita; reconhecedor provisório até a comparação com o Tesseract |
+| Conversor e reconhecedor de texto | [0001](decisoes/0001-conversor-e-reconhecedor.md) | aceita |
 | Isolamento do conversor | [0002](decisoes/0002-isolamento-do-conversor.md) | aceita; camada gVisor depende de dois testes |
 | Modelo do estágio 3, caminho e retenção | [0006](decisoes/0006-modelo-e-provedor.md) | **provisória**: Haiku 5.5 pelo OpenRouter, até a responsável escolher |
 | Detector do estágio 5 | [0003](decisoes/0003-detector-do-texto-livre.md) | aceita |

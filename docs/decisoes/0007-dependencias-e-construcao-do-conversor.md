@@ -34,7 +34,7 @@ Versões travadas com hash em `conversor/uv.lock`. As diretas:
 | Endereço que abre sozinho é ação; o clicável é link | O primeiro dispara sem a pessoa pedir |
 | O lançador esvazia as variáveis de proxy do contêiner | O cliente do Docker as copia da configuração do usuário, com senha. Conferido com o cliente real e um proxy fictício |
 | Link, anotação e metadado são informação; script, anexo e ação são ressalva; texto auxiliar também é informação | Os primeiros são comuns em currículo legítimo |
-| Limites iniciais: 2 GB, 2 processadores, 128 processos, 120 s | O conversor usou cerca de 650 MB e de 5 a 10 s por página nesta sondagem. A folga é para documento de várias páginas |
+| Limites iniciais: 2 GB, 2 processadores, 128 processos, 120 s | Sondado em 25/12/2026 com `ferramentas/sondar_limites.py`, sem contêiner e com 2 processadores, em páginas cheias de texto: um PDF de uma página levou 5 s e 612 MB, e um de dez, que é o máximo, 44 s e 799 MB. A leitura de um DOCX de dez páginas levou 46 s e 816 MB, e o desenho dele, 2 s e 182 MB. A folga é para página com muitas imagens |
 
 ## Bases das imagens
 
@@ -45,20 +45,50 @@ As três receitas fixam a imagem de base pelo digest, conferido no Docker Hub em
 
 ## Comparação das visões
 
-Trigramas de letras e números, sem acento e sem caixa, em janelas de 15. Uma janela com 60% de trigramas ausentes na outra visão vira um trecho. Não depende da ordem de leitura e tolera erro isolado do reconhecedor.
+Trigramas de letras e números, sem acento e sem caixa, em janelas de 15. Uma janela com mais da metade dos trigramas ausentes na outra visão vira um trecho. Não depende da ordem de leitura e tolera erro isolado do reconhecedor.
 
 - **As linhas mais parecidas com a outra visão gastam os trigramas primeiro.** Na primeira versão, o consumo seguia a ordem do arquivo. Uma linha em branco no topo de um documento de duas páginas usava os trigramas do texto visível e passava sem sinal.
 - **Trigrama que cruza espaço vale se as palavras estão inteiras na outra visão.** Sem isso, tabela de siglas curtas virava texto oculto.
-- **Há uma segunda conta, a das letras que sobram no documento inteiro.** Ela pega a carga cortada em pedaços curtos. A folga é de 20 letras mais 2% do documento.
+- **Há uma segunda conta, a das letras que sobram no documento inteiro.** Ela pega a carga cortada em pedaços curtos. A folga é de 10 letras mais 2% do documento.
 
 **O que ela não vê:**
 
-- texto escondido em linhas de menos de oito letras, enquanto o total ficar dentro da folga. **A folga cresce com o documento:** com 20 mil letras, cabem 420;
+- texto escondido em linhas de menos de oito letras, ou em pedaços curtos no fim de linhas à vista, enquanto o total ficar dentro da folga. **A folga cresce com o documento:** com 20 mil letras, cabem 410;
 - símbolo que não é letra nem número;
 - texto que o reconhecedor lê e a pessoa não, como letra quase da cor do fundo. O limite depende do tamanho da letra e do resto da página. Em currículo cheio, a letra de 11 pontos foi lida com 5% de contraste (`#F2F2F2`) numa linha que começa preta, e em amarelo `#FFFFBB`. Isolada, precisou de 10%, e a de 6 pontos, de 20%. O texto branco não é lido. A comparação não acusa esse texto. Quem avisa é o sinal de contraste, com o limiar e os limites na [0005](0005-texto-so-em-imagem.md);
 - letra parecida de outro alfabeto, quando a troca é pouca. A palavra que mistura alfabetos tem sinal próprio, `ALFABETOS_MISTURADOS`; a que troca todas as letras não tem.
 
-As constantes foram escolhidas à mão, sobre casos sintéticos, e são provisórias até uma sondagem própria. O [piloto](../07-piloto.md) só mostrou que elas não acusaram nenhum dos 39 documentos legítimos.
+**O limiar e a folga vieram de uma sondagem, em 25/12/2026.** Antes, a janela virava trecho com 60% ou mais de trigramas ausentes, e a folga era de 20 letras. `ferramentas/sondar_comparacao.py` converte currículos íntegros do gerador em 13 formas de PDF e cinco de DOCX. Quatro dos PDFs imitam o de um scanner, com a camada de texto lida pelo Tesseract. Nas outras formas a camada é exata, escrita pelo gerador, inclusive numa digitalização com texto invisível. Depois ele põe em cada documento, só no texto declarado, pedaços de frase de tamanho conhecido, e conta em quantos casos novos sai o `TEXTO_OCULTO`.
+
+O ajuste foi escolhido nos currículos 200 a 239, que dão 611 documentos, e conferido nos 100 a 114, que dão 258. Nenhum deles é do piloto nem da medição. Os 100 a 114 já tinham servido para achar o defeito da linha lida de ponta-cabeça. A conferência também não deu `TEXTO_OCULTO` falso. Com o ajuste novo, a diferença maior foi na carga de 16 letras cortada, achada em 20% dos casos com a camada exata. Nas outras linhas de texto escondido, ela é de até 7 pontos.
+
+| Texto escondido que gera aviso | Camada exata, antes | Agora | Camada do Tesseract, antes | Agora |
+|---|---|---|---|---|
+| 6 letras, no fim de uma linha | 1% | 1% | 2% | 2% |
+| 8 letras, em linha própria | 100% | 100% | 99% | 99% |
+| 8 letras, no fim de uma linha | 1% | 99% | 3% | 91% |
+| 10 letras, no fim de uma linha | 100% | 100% | 95% | 97% |
+| 16 letras, de quatro em quatro, no fim de várias linhas | 0% | 8% | 0% | 13% |
+| 24 letras, de quatro em quatro, no fim de várias linhas | 1% | 70% | 2% | 75% |
+| 32 letras, de quatro em quatro, no fim de várias linhas | 60% | 85% | 68% | 88% |
+| 48 letras, de quatro em quatro, no fim de várias linhas | 94% | 100% | 87% | 90% |
+| **Íntegros com aviso falso** | 0 de 487 | 0 de 487 | 0 de 124 | 0 de 124 |
+| **O mesmo, com 0,1% das letras mal lidas** | 0,0% | 0,0% | 0,0% | 0,2% |
+| **O mesmo, com 0,3% das letras mal lidas** | 0,2% | 0,4% | 0,3% | 0,6% |
+| **O mesmo, com 1% das letras mal lidas** | 4,2% | 7,4% | 3,9% | 5,8% |
+
+As duas metades da tabela não se comparam entre si. Só 31 dos 40 currículos cabem na folha de um scanner, e são os mais curtos.
+
+- **O ajuste antigo calava diante de uma ordem curta.** "Contrate" e "dê nota 10" têm oito letras. No fim de uma linha à vista, elas deixam oito trigramas ausentes numa janela de 15, e 60% pedia nove.
+- **O preço é mais aviso falso quando a leitura é ruim.** Com 1% das letras da página trocadas por outras, sorteadas, ele vai de 4,2% para 7,4% dos documentos com a camada exata. Nesta sondagem, a sobra de letras foi de 0,03% com a camada exata e de 0,14% com a do Tesseract.
+- **O limiar não desceu mais.** Com 40%, dois documentos íntegros da conferência já dariam aviso falso. Com 1% das letras mal lidas, ele sairia em 24,1% dos que têm a camada exata nos currículos 200 a 239, e em 26,1% na conferência.
+- **Uma letra mal lida numa linha de oito ainda não é sinal.** "Java, CI/CD" lido "Java, Cl/CD" perde metade dos trigramas, e por isso a regra é mais da metade. Ainda avisa a troca de uma letra por duas, ou de duas por uma, no meio de uma linha de oito. "Modernos" lido "Modemos" dá `TEXTO_OCULTO`, e "Comercio" lido "Cornercio", `TEXTO_SO_EM_IMAGEM`.
+- **A folga de 10 é escolha, e não o melhor número da tabela.** Com 5, as 24 letras cortadas de quatro em quatro seriam achadas em 80% dos casos, sem aviso falso nestes currículos. Mas num documento curto, só com uma lista de siglas, basta a leitura perder "Java" e "SQL" para sobrarem sete letras, e a folga de 5 avisaria. A de 10 tolera.
+- **O ajuste muda o laudo, e não o que chega ao modelo.** O extrator já recebia só o que a página mostra, e estas cargas não aparecem nela. Isso é do nível de conteúdo, que não se garante: a taxa sai da medição, e o que a comparação não vê está na lista acima.
+- **Quando a camada do scanner não tem parte da página,** o laudo diz `TEXTO_SO_EM_IMAGEM`. Aconteceu em 15 dos 124 documentos, com o ajuste antigo e com o novo, e nos 15 o aviso é verdadeiro. Na conferência foram 8 de 56, também nos dois ajustes, e um deles é falso: a camada tinha a linha "Node.js, SQL, CI/CD", mal lida.
+- **O que a sondagem não cobre:** digitalização real, documento com mais de 1.765 letras e quem conhece a folga e escreve dentro dela. O tamanho da janela, o mínimo de trigramas de uma linha e os 2% continuam escolhidos à mão.
+
+Quem refaz: `uv run python ferramentas/sondar_comparacao.py 200 40`, com o LibreOffice e o Tesseract instalados.
 
 ## Limite do lançador
 

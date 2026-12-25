@@ -23,6 +23,14 @@ ULTIMO_MES = 2026 * 12 + 10
 PRIMEIRO_DA_MEDICAO = 300
 
 
+def numeros_da_sondagem(argumentos: list[str], padrao: tuple[int, int]) -> range:
+    """Os currículos pedidos como PRIMEIRO QUANTOS. Os da medição são recusados."""
+    primeiro, quantos = map(int, argumentos) if argumentos else padrao
+    if primeiro + quantos > PRIMEIRO_DA_MEDICAO:
+        raise SystemExit(f"o currículo {PRIMEIRO_DA_MEDICAO} e os seguintes são da medição")
+    return range(primeiro, primeiro + quantos)
+
+
 def _mes(quando: int) -> str:
     return f"{quando // 12:04d}-{quando % 12 + 1:02d}"
 
