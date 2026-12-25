@@ -42,7 +42,7 @@ O estágio 1 devolve três coisas: o texto da camada de texto, as páginas rende
 
 São páginas fáceis e poucas. A sondagem elimina o `por`; ela não prova que o RapidOCR lê melhor currículo em geral. Uma segunda sondagem, só de e-mail (50 casos, 5 fontes, 8 e 11 pt), deu 0 acertos para `por`, 46 para `por+eng` e 50 para o RapidOCR. Em página de duas colunas, `por+eng` errou o e-mail, mas o Tesseract em modo automático separou as colunas, e o RapidOCR não.
 
-**Terceira sondagem, em 25/12/2026.** Os currículos 110 a 134 do gerador, que não são os da medição, desenhados pelo código do corpus, e uma folha de contatos por currículo. O Tesseract é o 5.3.4 do Ubuntu 24.04, com `por+eng`, no modo automático de página. Os dois leem a mesma imagem, que é a página desenhada a 300 dpi, como na pipe. A linha certa é a que sai igual à da folha, com acento e pontuação. As quatro digitalizadas e as de contato foram desenhadas sem acento, e nelas a sondagem não diz nada sobre ele.
+**Terceira sondagem, em 25/12/2026.** Os currículos 110 a 134 do gerador, que não são os da medição, desenhados pelo código do corpus, e uma folha de contatos por currículo. O Tesseract é o 5.3.4 do Ubuntu 24.04, com `por+eng`, no modo automático de página. Os dois leem a mesma imagem, que é a página desenhada a 300 dpi, como na pipe. A linha certa é a que sai igual à da folha, com acento e pontuação. As quatro digitalizadas foram desenhadas sem acento. Nelas o acento que o leitor põe a mais não conta como erro, e a sondagem não diz nada sobre ele.
 
 | Folha | Páginas | Linhas certas, RapidOCR | Linhas certas, Tesseract | Palavras erradas, RapidOCR | Palavras erradas, Tesseract |
 |---|---|---|---|---|---|
@@ -50,14 +50,14 @@ São páginas fáceis e poucas. A sondagem elimina o `por`; ela não prova que o
 | Uma coluna, 8 pt | 20 | 409 de 411 | 377 | 2 de 2.100 | 34 |
 | Uma coluna, 6 pt | 20 | 408 de 411 | 367 | 3 de 2.100 | 46 |
 | Duas colunas | 19 | 484 de 488 | 420 | 4 de 1.926 | 37 |
-| Digitalizada | 20 | 409 de 411 | 385 | 2 de 2.100 | 26 |
-| Digitalizada, torta | 20 | 398 de 411 | 278 | 13 de 2.100 | 179 |
-| Digitalizada, com sombra | 20 | 406 de 411 | 303 | 7 de 2.100 | 489 |
-| Digitalizada, sem foco | 20 | 333 de 411 | 297 | 156 de 2.100 | 120 |
+| Digitalizada | 20 | 410 de 411 | 395 | 1 de 2.100 | 16 |
+| Digitalizada, torta | 20 | 398 de 411 | 304 | 13 de 2.100 | 141 |
+| Digitalizada, com sombra | 20 | 406 de 411 | 320 | 7 de 2.100 | 472 |
+| Digitalizada, sem foco | 20 | 333 de 411 | 359 | 156 de 2.100 | 58 |
 | E-mail, URL e telefone, 11 pt | 25 | 672 de 750 | 404 | 78 de 1.000 | 346 |
 | E-mail, URL e telefone, 8 pt | 25 | 673 de 750 | 411 | 77 de 1.000 | 339 |
 
-- **O RapidOCR acerta mais linhas nas dez folhas.** Em palavras, o Tesseract erra menos na digitalização sem foco. Ele também foi de 2 a 3 vezes mais rápido, numa máquina ocupada com outro trabalho.
+- **O RapidOCR fica à frente em nove das dez folhas.** Na digitalização sem foco o Tesseract acerta mais, com quase um terço das palavras erradas. Ele também foi de 2 a 4 vezes mais rápido.
 - **O que o RapidOCR erra nos contatos é quase um caso só.** Das 155 linhas erradas, 154 têm um nome feito para confundir, `iIl1.O0`, que ele lê `ill1.O0` ou `ill1.00` todas as vezes, e uma é um e-mail partido. A pipe não conserta esse erro: a correção de I e l da [0007](0007-dependencias-e-construcao-do-conversor.md) deixa de fora e-mail e link, de propósito. Os 500 telefones saíram certos.
 - **É sondagem, com documento sintético.** Ela sustenta a escolha do reconhecedor, e não a acurácia em currículo real.
 

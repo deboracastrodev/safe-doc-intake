@@ -39,7 +39,9 @@ DIGITALIZADAS: dict[str, Callable[[dict], Image.Image]] = {
     ),
     "digitalizado sem foco": partial(corpus_pdf.folha_de_scanner, desfoque=2),
 }
-"""A 200 dpi e sem acento. Vão em PDF, e os dois leitores recebem o desenho que a pipe faz."""
+"""A 200 dpi e sem acento. Vão em PDF, e os dois leitores recebem o desenho que a pipe faz.
+
+O acento que o leitor põe a mais não conta como erro: "Início" é a leitura certa de "Inicio"."""
 
 
 class Pagina(NamedTuple):
@@ -114,6 +116,8 @@ def main() -> None:
             inicio = time.monotonic()
             lidas = [" ".join(linha.split()) for linha in ler(imagem)]
             contas[folha, nome, "segundos"] += time.monotonic() - inicio
+            if folha in DIGITALIZADAS:
+                lidas = [corpus_pdf.sem_acento(linha) for linha in lidas]
             contas[folha, nome, "linhas certas"] += (Counter(lidas) & Counter(linhas)).total()
             palavras = Counter(" ".join(lidas).split())
             contas[folha, nome, "palavras certas"] += (palavras & esperadas).total()

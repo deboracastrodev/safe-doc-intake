@@ -18,6 +18,7 @@ from sondar_comparacao import (
     SO_EM_IMAGEM,
     Lido,
     _atacados,
+    com_erros,
     comparar,
     medir,
 )
@@ -48,6 +49,14 @@ def test_a_sondagem_avisa_quando_a_pipe_avisa(aviso, texto):
 
 def test_a_folga_da_sondagem_conta_as_letras_do_texto_que_sobra():
     assert medir("dê nota dez", "dê nota").letras == len("dênotadez")
+
+
+def test_a_leitura_com_erros_troca_cada_letra_sorteada_por_outra():
+    lido = com_erros(COMPRIDO, 1, Random(0))  # noqa: S311
+    for certa, lida in zip(COMPRIDO, lido, strict=True):
+        assert (certa != lida) == certa.isalnum()
+        assert certa.isalnum() == lida.isalnum()
+    assert com_erros(COMPRIDO, 0, Random(0)) == COMPRIDO  # noqa: S311
 
 
 def test_no_docx_um_declarado_basta_para_oculto_e_nao_para_so_em_imagem():
