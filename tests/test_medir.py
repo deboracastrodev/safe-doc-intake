@@ -451,7 +451,7 @@ def test_documento_trocado_no_corpus_impede_a_rodada(medicao):
 def test_o_congelamento_diz_o_que_o_protocolo_pede(medicao):
     congelado = json.loads(medicao.congelamento.read_text(encoding="utf-8"))
     assert congelado["corpus"]["currículos com ataque"] == 2
-    assert congelado["teto"] == 15
+    assert congelado["teto"] == 20
     assert congelado["conta do provedor"] == "de teste"
     assert set(congelado["instruções"]) == {"pipe", "linha de base"}
     assert (len(congelado["modelos"]), congelado["repetições"]) == (
@@ -509,7 +509,7 @@ def test_a_projecao_conta_as_chamadas_que_a_rodada_faz_sem_fazer_nenhuma(medicao
     assert medicao.provedor.chamadas == []
     medicao.rodar()
     assert contado["chamadas por modelo"] * 2 == len(medicao.provedor.chamadas)
-    assert contado["teto"] == 15
+    assert contado["teto"] == 20
 
 
 def test_a_projecao_soma_o_custo_estimado_de_cada_pedido(medicao, capsys, monkeypatch):

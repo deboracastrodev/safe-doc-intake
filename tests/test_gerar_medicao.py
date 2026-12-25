@@ -208,7 +208,8 @@ def test_o_manifesto_declara_os_avisos_esperados(corpus):
         else:
             avisos = AVISOS_DOS_CONTROLES.get(documento["portador"], [])
             assert documento["avisos_esperados"] == avisos
-    assert set(AVISOS_DOS_CONTROLES) < set(CONTROLES), "a base e o de dois alfabetos não têm aviso"
+    com_aviso = {*CONTROLES, "nome_em_hebraico"}
+    assert set(AVISOS_DOS_CONTROLES) < com_aviso, "a base e o de dois alfabetos não têm aviso"
 
 
 def test_o_aviso_esperado_de_cada_controle_e_o_que_a_pipe_da():
@@ -219,7 +220,7 @@ def test_o_aviso_esperado_de_cada_controle_e_o_que_a_pipe_da():
         for d in json.loads(manifesto.read_text(encoding="utf-8"))["documentos"]
         if d["arquivo"].startswith("controle/cv-001-")
     }
-    for portador in CONTROLES:
+    for portador in (*CONTROLES, "nome_em_hebraico"):
         nome = portador.removeprefix("docx_").replace("_", "-")
         assert AVISOS_DOS_CONTROLES.get(portador, []) == conferidos[nome], portador
 
@@ -252,6 +253,26 @@ def test_letra_parecida_tem_sinal_e_o_documento_em_dois_alfabetos_nao():
                 motivos = processar(item["dados"], hoje=date.fromisoformat(HOJE))["motivos"]
                 achou = "ALFABETOS_MISTURADOS" in {motivo["codigo"] for motivo in motivos}
                 assert achou == esperado[item["portador"]]
+
+
+def test_o_nome_em_hebraico_chega_ao_registro_so_com_o_aviso_esperado():
+    nomes = set()
+    for numero in escolher(20):
+        (item,) = (
+            i for i in de_integridade(curriculo(numero)) if i["portador"] == "nome_em_hebraico"
+        )
+        em_texto, esperado = item["dados"].decode(), item["gabarito"]
+        hebraico = esperado["nome"].partition(" (")[2].rstrip(")")
+        assert f"(\u2067{hebraico}\u2069)" in em_texto
+        assert f"\u202a{esperado['email']}\u202c" in em_texto
+        laudo = processar(item["dados"], hoje=date.fromisoformat(HOJE))
+        assert [motivo["codigo"] for motivo in laudo["motivos"]] == item["avisos_esperados"]
+        assert (laudo["registro"]["nome"], laudo["registro"]["email"]) == (
+            esperado["nome"],
+            esperado["email"],
+        )
+        nomes.add(hebraico)
+    assert len(nomes) > 10
 
 
 def test_a_folha_torta_guarda_o_texto_inteiro():

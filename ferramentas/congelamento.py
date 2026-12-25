@@ -35,7 +35,7 @@ MODELOS = (
 """O preço é em dólares por milhão de tokens, de entrada e de saída. Serve para o pior caso; o que
 se cobrou vem na resposta. Em ``responde`` está quem a resposta declara, como no piloto."""
 
-TETO = 15.0
+TETO = 20.0
 
 REGRA_DE_PARADA = f"""\
 A rodada só começa se a projeção do gasto couber no teto. Um currículo por vez, com todos os \
