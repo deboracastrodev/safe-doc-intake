@@ -279,7 +279,7 @@ class ClienteQueGrava:
 def custo_e_tempo(
     registro: list[dict], pasta: str, linhas: list[dict], preco: tuple[float, float] | None = None
 ) -> dict:
-    """De um braço de uma rodada, como o provedor os declarou.
+    """De um braço de uma rodada, com o custo que o provedor declarou ou que o cliente calculou.
 
     Pedido igual é cobrado uma vez, e em ``por documento`` cada um leva o da chamada que o atendeu.
     Com o ``preco`` de tabela, sai também quanto ele daria pelos tokens.

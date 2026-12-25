@@ -415,7 +415,7 @@ def test_outro_provedor_nao_herda_as_respostas(tmp_path, corpus, monkeypatch, ca
             super().__init__()
             self.provedor = provedor
 
-        def corpo(self, pedido):
+        def parametros(self):
             return {"provedor": self.provedor}
 
         def completar(self, pedido):

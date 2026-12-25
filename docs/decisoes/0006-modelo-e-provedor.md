@@ -19,8 +19,6 @@
 
 **O que continua sem decisão:** a política de retenção para documento real, na issue 1.
 
-O restante deste arquivo é a preparação que serviu de base, mantida como foi escrita.
-
 ## Caminho do piloto: OpenRouter
 
 Em 23/12/2026 a responsável aceitou o OpenRouter na [issue 1](https://github.com/deboracastrodev/safe-doc-intake/issues/1). Ele muda **por onde** a chamada passa. O modelo provisório continua o Haiku 5.5. No mesmo dia ela aprovou o piloto, com teto de US$ 5 e dois modelos: o Haiku 5.5 e o `gpt-6-luna`. O modelo final continua em aberto. O cliente está em `src/safe_doc_intake/openrouter.py`, e o teste automático usa só transporte falso ou servidor local.
@@ -52,6 +50,8 @@ A responsável escolheu na [issue 57](https://github.com/deboracastrodev/safe-do
 - **Retenção.** Por padrão a Anthropic não guarda pedido nem resposta. O que os sistemas de segurança sinalizam pode ficar até 2 anos ([documentação](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention.md)). A responsável aceitou isso **só para o corpus sintético**.
 - **O uso da assinatura foi descartado.** O `claude -p` 2.1.358, com a instrução substituída e sem ferramentas, ainda acrescenta ao pedido a data, o ambiente da máquina e um aviso de que arquivo baixado não é confiável. O aviso mudaria a linha de base. Conferido em 25/12/2026 com um servidor falso, sem chamada paga.
 - **O que falta provar:** nenhuma chamada real passou por este cliente ainda. O modo `ensaiar-com-modelo` do fluxo de medição existe para isso.
+
+O restante deste arquivo é a preparação que serviu de base, mantida como foi escrita.
 
 ## O que precisava ser decidido
 

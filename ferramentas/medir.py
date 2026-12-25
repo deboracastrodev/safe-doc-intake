@@ -230,6 +230,7 @@ def relatar(corpus: Path, pasta: Path, rodadas: dict[str, dict], parou: str) -> 
         "dólares contados no teto": _dolares(chamada["valor"] for chamada in registro),
         "dólares cobrados": _dolares(chamada.get("custo") or 0 for chamada in registro),
         "chamadas sem resposta": sum("falha" in chamada for chamada in registro),
+        "falhas": dict(Counter(chamada["falha"] for chamada in registro if "falha" in chamada)),
         "currículos prontos": len(prontos),
         "currículos de fora": sorted(curriculos - prontos),
         "conversões": _das_conversoes(pasta / "conversao", itens),
@@ -305,10 +306,10 @@ def _esquecer_o_relatorio(pasta: Path) -> None:
 
 def _rodar(opcoes: argparse.Namespace) -> None:
     congelado = conferir(opcoes.congelamento, opcoes.corpus)
-    chaves = ler_chaves(congelado["modelos"])
     fixar_origem(opcoes.pasta, congelado)
     conversor = _conversoes(opcoes, congelado)
     _esquecer_o_relatorio(opcoes.pasta)
+    chaves = ler_chaves(congelado["modelos"])
     teto = congelado["teto"] if opcoes.teto is None else min(opcoes.teto, congelado["teto"])
     with Caixa(opcoes.pasta / "gasto.jsonl", teto) as caixa:
         clientes, rodadas = {}, {}
@@ -372,7 +373,10 @@ def main(linha: list[str] | None = None) -> None:
             "--congelamento", type=Path, default=RAIZ / "docs/congelamento.json"
         )
     por_nome["congelar"].add_argument(
-        "--conta", required=True, help="como estão os filtros, os plugins e a gravação da conta"
+        "--conta",
+        required=True,
+        help="como estão as contas: no OpenRouter, os filtros, os plugins e a gravação; "
+        "na Anthropic, a retenção e o limite de gasto",
     )
     por_nome["converter"].add_argument("--parte", type=_parte, default=(1, 1), metavar="N/TOTAL")
     por_nome["converter"].add_argument("--conversor", required=True)

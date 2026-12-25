@@ -218,6 +218,7 @@ def test_falha_passageira_e_repetida_uma_vez_no_fim_do_curriculo(medicao):
     assert len(chamadas) == 2 * do_primeiro + 1
     assert chamadas.index(chamadas[do_primeiro]) < do_primeiro, "no fim do primeiro currículo"
     assert relatorio["chamadas sem resposta"] == 1
+    assert relatorio["falhas"] == {"ErroDoProvedor: código 502": 1}
     assert relatorio["dólares contados no teto"] > relatorio["dólares cobrados"] + 0.008
 
 
@@ -654,6 +655,15 @@ def test_a_chave_que_falta_impede_a_rodada_antes_de_gastar(
     assert not (pelos_dois.pasta / "gasto.jsonl").exists()
 
 
+def test_a_chave_que_falta_nao_deixa_o_relatorio_de_antes(pelos_dois, monkeypatch):
+    """O do teto zero diria que esta rodada parou no teto."""
+    pelos_dois.rodar("--teto", "0")
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    with pytest.raises(SystemExit, match="falta a chave"):
+        pelos_dois.rodar()
+    assert not (pelos_dois.pasta / "relatorio.json").exists()
+
+
 def test_so_se_exige_a_chave_do_caminho_usado(monkeypatch):
     for caminho, variavel in caminhos.VARIAVEIS.items():
         monkeypatch.setenv(variavel, f"chave-{caminho}")
@@ -762,6 +772,15 @@ def test_o_custo_cresce_com_o_pedido():
                 for tamanho in (300, 900)
             )
             assert 0 < menor < maior < 0.001
+
+
+def test_o_custo_estimado_e_o_do_modelo_certo():
+    """No piloto o Haiku custou o dobro, e cada modelo sai de uma conta."""
+    for montar in (montar_pedido, montar_pedido_ingenuo):
+        haiku, luna = (
+            projecao.custo_estimado(montar("a" * 900), modelo["modelo"]) for modelo in (HAIKU, LUNA)
+        )
+        assert haiku > 1.5 * luna
 
 
 def test_projecao_acima_do_teto_falha_antes_da_aprovacao(medicao, capsys, monkeypatch):
@@ -880,6 +899,14 @@ def test_o_sinal_do_actions_chega_ao_programa_que_gasta():
     fluxo = (congelamento.RAIZ / ".github/workflows/medir.yml").read_text("utf-8")
     passo = fluxo.split("- name: Rodar\n")[1].split("- name:")[0]
     assert "run: exec uv run python ferramentas/medir.py rodar " in passo
+
+
+def test_o_ensaio_com_modelo_gasta_no_maximo_centavos():
+    """Sem o teto dele valeria o congelado, e a aprovação foi de centavos."""
+    fluxo = (congelamento.RAIZ / ".github/workflows/medir.yml").read_text("utf-8")
+    assert "TETO_DO_ENSAIO: ${{ startsWith(inputs.modo, 'ensaiar') && '0.25' || '' }}" in fluxo
+    [comando] = [linha for linha in fluxo.splitlines() if "run: exec " in linha]
+    assert comando.endswith('${TETO_DO_ENSAIO:+--teto "$TETO_DO_ENSAIO"}')
 
 
 def test_so_o_passo_que_chama_os_modelos_recebe_as_chaves_e_recebe_todas():

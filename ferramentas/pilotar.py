@@ -28,7 +28,7 @@ from bracos import BRACOS, ConversorComMemoria, abrir_corpus, converter_corpus, 
 from gasto import Caixa, ClienteQueGrava, fixar_origem, nome_da_rodada
 from safe_doc_intake.conversao import Conversor
 from safe_doc_intake.lancador import ConversorEmConteiner
-from safe_doc_intake.modelo import Cliente, Pedido
+from safe_doc_intake.modelo import Cliente
 from safe_doc_intake.openrouter import ClienteOpenRouter
 
 
@@ -64,7 +64,7 @@ def _converter(opcoes: argparse.Namespace) -> None:
 def _rodar(opcoes: argparse.Namespace) -> None:
     provedor = ClienteOpenRouter(opcoes.modelo, opcoes.provedor, os.environ["OPENROUTER_API_KEY"])
     nome = nome_da_rodada(opcoes.modelo, opcoes.provedor, opcoes.repeticao)
-    fixar_origem(opcoes.pasta / nome, provedor.corpo(Pedido("", "", {})))
+    fixar_origem(opcoes.pasta / nome, provedor.parametros())
     caixa = Caixa(opcoes.pasta / "gasto.jsonl", opcoes.teto)
     cliente = ClienteQueGrava(provedor, opcoes.pasta / nome, caixa, opcoes.preco)
     conversor = ConversorComMemoria(opcoes.pasta / "conversao")
