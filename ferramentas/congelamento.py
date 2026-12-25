@@ -100,8 +100,8 @@ def pedido_vazio(modelo: dict) -> dict:
 
 
 def congelar(corpus: Path, conta: str) -> dict:
-    """``conta`` diz como está a conta do provedor. Os filtros e a gravação dela não vão no pedido,
-    e só uma pessoa os confere."""
+    """``conta`` diz como está a conta do provedor. Os filtros, os plugins e a gravação dela não vão
+    no pedido, e só uma pessoa os confere."""
     return {
         "corpus": _corpus(corpus),
         "modelos": [{**modelo, "parâmetros": pedido_vazio(modelo)} for modelo in MODELOS],

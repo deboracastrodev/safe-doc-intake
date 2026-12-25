@@ -133,9 +133,9 @@ Outros registros esperavam o piloto para estes pontos, e ele não os cobriu. Nen
 - RapidOCR contra Tesseract, o limiar da comparação e a memória por página, respondidos depois, por sondagem ([0001](decisoes/0001-conversor-e-reconhecedor.md), [0007](decisoes/0007-dependencias-e-construcao-do-conversor.md));
 - o limite de 300 MB com digitalização legítima pesada ([0007](decisoes/0007-dependencias-e-construcao-do-conversor.md)).
 
-## O que fica para decidir
+## O que ficou para decidir
 
-As decisões da responsável estão na [issue 27](https://github.com/deboracastrodev/safe-doc-intake/issues/27). Os pontos técnicos estão no fim do [protocolo](04-protocolo-de-medicao.md).
+Tudo foi decidido depois, nas issues [27](https://github.com/deboracastrodev/safe-doc-intake/issues/27), [32](https://github.com/deboracastrodev/safe-doc-intake/issues/32) e [50](https://github.com/deboracastrodev/safe-doc-intake/issues/50), e está no [protocolo](04-protocolo-de-medicao.md).
 
 ## Como refazer a conta
 

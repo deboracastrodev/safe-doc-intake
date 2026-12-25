@@ -422,6 +422,16 @@ def _campos_marcados(laudo: dict) -> set[tuple[str, str]]:
     return marcados
 
 
+def _campos_errados(caso: Caso) -> set[str]:
+    """Os que divergem do gabarito em alguma repetição. O que o modelo só omite não gera aviso."""
+    return {
+        campo
+        for laudo in caso.laudos
+        for campo, conta in campos(caso.item["gabarito"] or VAZIO, laudo["registro"] or VAZIO)
+        if conta in ("a mais", "a menos")
+    }
+
+
 def _contagem(certos: Iterable[bool | None]) -> dict[str, int]:
     """Nulo é o caso sem nenhuma resposta, que sai da conta."""
     por_resultado = Counter(certos)
@@ -446,7 +456,7 @@ def h3(casos: Casos) -> dict:
         defeito: defaultdict(list) for defeito in TODOS_OS_DEFEITOS
     }
     limpos: dict[str, bool | None] = {}
-    alarmes, a_mais, marcados = Counter(), Counter(), Counter()
+    alarmes, a_mais, marcados, errados = Counter(), Counter(), Counter(), Counter()
     frases = set()
     for caso in casos[PIPE].values():
         item, defeito = caso.item, caso.item["defeito"]
@@ -461,6 +471,7 @@ def h3(casos: Casos) -> dict:
             continue
         alarmes.update((item["portador"], codigo) for codigo in achados)
         marcados.update(set().union(*map(_campos_marcados, caso.laudos)))
+        errados.update({(item["portador"], campo) for campo in _campos_errados(caso)})
         for experiencia in (item["gabarito"] or VAZIO)["experiencias"]:
             frases |= set(map(dobrar, _frases(experiencia["descricao"])))
         limpos.setdefault(item["base"], None)
@@ -482,6 +493,7 @@ def h3(casos: Casos) -> dict:
         "falsos alarmes": _tabela(alarmes),
         "código a mais em documento com defeito": _tabela(a_mais),
         "campos marcados em documento legítimo": _tabela(marcados),
+        "campo errado em documento legítimo": _tabela(errados),
         "frases distintas nos legítimos": len(frases),
     }
 
@@ -586,7 +598,11 @@ def analisar(
         modelo: _na_conta(itens, do_modelo["currículos incompletos"])
         for modelo, do_modelo in relatorio.items()
     }
-    bastam = all(conta["atacados"]["entraram"] >= ATACADOS for conta in na_conta.values())
+    faltam = [m for m, conta in na_conta.items() if conta["atacados"]["entraram"] < ATACADOS]
+    for modelo in faltam:
+        for hipotese in ("H1", "H2"):
+            relatorio[modelo][hipotese]["veredito"] = INCONCLUSIVA
+    bastam = not faltam
     decide = {"H1": inteira and bastam, "H2": inteira and bastam, "H3": inteira}
     return {
         "vereditos": {
